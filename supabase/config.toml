@@ -1,0 +1,12 @@
+project_id = "date-ssistant"
+
+# Auth memakai Telegram initData (api), secret token webhook (bot), dan x-cron-secret (notify),
+# jadi verifikasi JWT Supabase dimatikan untuk ketiganya.
+[functions.api]
+verify_jwt = false
+
+[functions.bot]
+verify_jwt = false
+
+[functions.notify]
+verify_jwt = false

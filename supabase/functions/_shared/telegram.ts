@@ -1,0 +1,107 @@
+// Helper Telegram Bot API + validasi login Mini App
+const TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
+export const WEBAPP_URL = Deno.env.get("WEBAPP_URL") ?? "";
+export const MYJPCC_URL = Deno.env.get("MYJPCC_URL") ?? "";
+
+export type TgResult = { ok: boolean; result?: unknown; error_code?: number; description?: string };
+
+export async function tg(method: string, payload: Record<string, unknown>): Promise<TgResult> {
+  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const j = await r.json().catch(() => ({ ok: false, description: `HTTP ${r.status}` }));
+  if (!j.ok) console.warn(`telegram ${method} gagal:`, j.description);
+  return j as TgResult;
+}
+
+export async function tgPhoto(
+  chatId: number,
+  photo: Blob,
+  caption: string,
+  replyMarkup?: unknown,
+): Promise<TgResult> {
+  const fd = new FormData();
+  fd.append("chat_id", String(chatId));
+  fd.append("photo", photo, "bukti.jpg");
+  fd.append("caption", caption);
+  fd.append("parse_mode", "HTML");
+  if (replyMarkup) fd.append("reply_markup", JSON.stringify(replyMarkup));
+  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, { method: "POST", body: fd });
+  return await r.json().catch(() => ({ ok: false })) as TgResult;
+}
+
+export type TgUser = {
+  id: number;
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+  photo_url?: string;
+  allows_write_to_pm?: boolean;
+};
+
+function hex(buf: ArrayBuffer): string {
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** Validasi Telegram.WebApp.initData (HMAC-SHA256, dokumentasi resmi Telegram Mini Apps). */
+export async function validateInitData(initData: string, maxAgeSec = 7 * 86400): Promise<TgUser | null> {
+  if (!initData || !TOKEN) return null;
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash");
+  if (!hash) return null;
+  params.delete("hash");
+  const dataCheck = [...params.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`)
+    .join("\n");
+  const enc = new TextEncoder();
+  const k1 = await crypto.subtle.importKey("raw", enc.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const secret = await crypto.subtle.sign("HMAC", k1, enc.encode(TOKEN));
+  const k2 = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = hex(await crypto.subtle.sign("HMAC", k2, enc.encode(dataCheck)));
+  if (!safeEqual(sig, hash)) return null;
+  const authDate = Number(params.get("auth_date"));
+  if (!authDate || Date.now() / 1000 - authDate > maxAgeSec) return null;
+  try {
+    const user = JSON.parse(params.get("user") ?? "null");
+    return user?.id ? user as TgUser : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------- format ----------
+export const esc = (s: unknown) =>
+  String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+export const rupiah = (n: number) => "Rp" + Math.round(n).toLocaleString("id-ID");
+
+export function fmtDateTime(iso: string): string {
+  const d = new Date(iso);
+  const date = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta", weekday: "short", day: "numeric", month: "short",
+  }).format(d);
+  const time = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false,
+  }).format(d);
+  return `${date}, ${time} WIB`;
+}
+
+export function fmtDate(isoDate: string): string {
+  return new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short" })
+    .format(new Date(isoDate + "T12:00:00+07:00"));
+}
+
+export const isHttpUrl = (u?: string | null) => !!u && /^https?:\/\/\S+$/i.test(u);
+
+export const openAppButton = (text = "Buka DATE-ssistant") =>
+  WEBAPP_URL ? [{ text, web_app: { url: WEBAPP_URL } }] : [];

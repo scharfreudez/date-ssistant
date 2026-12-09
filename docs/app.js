@@ -1,7 +1,7 @@
 /* DATE-ssistant — Telegram Mini App (vanilla JS, tanpa build step) */
 (() => {
   "use strict";
-  const CFG = Object.assign({ version: 7 }, window.DATE_CONFIG || {});
+  const CFG = Object.assign({ version: 8 }, window.DATE_CONFIG || {});
   const TG = window.Telegram && window.Telegram.WebApp;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -435,7 +435,7 @@
         ${joinBtn(e)}
         ${notesBtn}
       </div>` : ""}
-      ${lead() ? `<div class="actions" style="border-top:1.5px solid var(--line);padding-top:8px;margin-top:12px">
+      ${lead() ? `<div class="actions" style="border-top:1.5px solid var(--line);padding-top:12px;margin-top:16px">
         ${!cancelled ? `<button class="btn link" data-act="edit-event" data-id="${e.id}">Edit</button>` : ""}
         ${!cancelled ? `<button class="btn link" data-act="new-duty" data-event="${e.id}">+ Jadwal tugas</button>` : ""}
         ${!cancelled && !past && c.belum ? `<button class="btn link" data-act="nudge-event" data-id="${e.id}" data-n="${c.belum}">🔔 Ingatkan ${c.belum} yang belum</button>` : ""}
@@ -470,7 +470,7 @@
     let kind = ev ? ev.kind : "date";
     const defTitle = (k) => (EVENT_KINDS.find((x) => x.k === k) || {}).title || "";
     openSheet(ev ? "Edit acara" : "Buat acara", `
-      <div class="chips" id="e-kind" style="margin-bottom:14px">${EVENT_KINDS.map((x) =>
+      <div class="chips" id="e-kind" style="margin-bottom:18px">${EVENT_KINDS.map((x) =>
         `<button class="chip" data-k="${x.k}" aria-pressed="${x.k === kind}">${x.label}</button>`).join("")}</div>
       <label class="field"><span>Judul</span><input type="text" id="e-title" maxlength="120" value="${esc(ev ? ev.title : defTitle(kind))}" placeholder="mis. Natal bersama"/></label>
       <div class="two"><label class="field"><span>Tanggal</span><input type="date" id="e-date" value="${p.date}"/></label>
@@ -561,7 +561,7 @@
         <button class="btn sm" data-act="chat" data-id="${d.id}">💬${d.message_count ? " " + d.message_count : ""}</button></div>
       <div class="pills" style="margin-top:6px">${d.assignees.map((a) =>
         `<span class="pill ${a.status === "confirmed" ? "ok" : a.status === "declined" ? "danger" : "warn"}" title="${esc(a.reason || "")}">${esc(a.name)}${a.status === "declined" ? " ✕" : a.status === "confirmed" ? " ✓" : " ?"}</span>`).join("")}</div>
-      <div class="row" style="gap:2px"><button class="btn link" data-act="edit-duty" data-id="${d.id}">Ubah</button>
+      <div class="row" style="gap:10px;margin-top:4px"><button class="btn link" data-act="edit-duty" data-id="${d.id}">Ubah</button>
         <button class="btn link danger-text" data-act="delete-duty" data-id="${d.id}">Hapus</button>
         ${d.assignees.some((a) => a.me) ? `<button class="btn link" data-act="${d.assignees.find((a) => a.me).status === "confirmed" ? "duty-no" : "duty-yes"}" data-id="${d.id}">${d.assignees.find((a) => a.me).status === "confirmed" ? "Saya tidak bisa" : "Saya siap"}</button>` : ""}</div>
     </div>`;
@@ -605,7 +605,7 @@
     openSheet(duty ? "Ubah jadwal tugas" : "Jadwal tugas baru", `
       <label class="field"><span>Acara</span><select id="d-event" ${duty ? "disabled" : ""}>${(duty ? state.duties.events : events).map((e) =>
         `<option value="${e.id}" ${e.id === evId ? "selected" : ""}>${esc(e.title)} · ${fmt(e.starts_at, false)}</option>`).join("")}</select></label>
-      <label class="field"><span>Tugas</span><div class="chips" id="d-presets" style="margin-bottom:8px">${DUTY_PRESETS.map((p) =>
+      <label class="field"><span>Tugas</span><div class="chips" id="d-presets" style="margin-bottom:12px">${DUTY_PRESETS.map((p) =>
         `<button class="chip" data-preset="${esc(p)}" aria-pressed="${p === role}">${esc(p)}</button>`).join("")}</div>
         <input type="text" id="d-role" maxlength="60" value="${esc(role)}"/></label>
       <label class="field"><span>Catatan untuk yang bertugas (opsional)</span><textarea id="d-notes" maxlength="500" style="min-height:60px" placeholder="mis. untuk 15 orang, budget dari kas Rp300.000">${esc(duty ? duty.notes || "" : "")}</textarea></label>
@@ -680,11 +680,11 @@
     openSheet("📝 Notes acara", `
       <div class="title">${esc(d.event.title)}</div><div class="meta">${fmt(d.event.starts_at)}${d.event.location ? " · " + esc(d.event.location) : ""}</div>
       <div class="meta" style="margin:6px 0 12px">Semua anggota bisa membaca &amp; menambah notes di sini, tampil dengan namamu. Cocok untuk bahan pertanyaan, ayat, dan link.</div>
-      ${d.notes.length ? d.notes.map((n) => `<div class="card" style="box-shadow:var(--bshadow);margin-bottom:12px">
+      ${d.notes.length ? d.notes.map((n) => `<div class="card" style="box-shadow:var(--bshadow);margin-bottom:16px">
         <div class="row between" style="align-items:flex-start"><div class="grow"><span class="title">${n.mine ? "Kamu" : esc(n.name)}</span>
           ${n.duty_roles.map((r) => `<span class="pill accent" style="margin-left:6px">${esc(r)}</span>`).join("")}
           <div class="meta">${new Date(n.created_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${n.edited ? " · diedit" : ""}</div></div>
-          <div class="row" style="gap:2px">${n.mine ? `<button class="btn link" data-act="enote-edit" data-event="${eventId}" data-id="${n.id}">Ubah</button>` : ""}
+          <div class="row" style="gap:10px">${n.mine ? `<button class="btn link" data-act="enote-edit" data-event="${eventId}" data-id="${n.id}">Ubah</button>` : ""}
             ${n.can_delete ? `<button class="btn link danger-text" data-act="enote-del" data-event="${eventId}" data-id="${n.id}">Hapus</button>` : ""}</div></div>
         <div class="pre" style="margin-top:8px">${linkify(n.body)}</div></div>`).join("") : `<div class="card empty" style="box-shadow:none">Belum ada notes untuk acara ini.</div>`}
       <label class="field" style="margin-top:6px"><span>${editing ? "Ubah notes-mu" : "Tambah notes"}</span>

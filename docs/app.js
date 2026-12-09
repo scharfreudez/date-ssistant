@@ -1,7 +1,7 @@
 /* DATE-ssistant — Telegram Mini App (vanilla JS, tanpa build step) */
 (() => {
   "use strict";
-  const CFG = Object.assign({ version: 6 }, window.DATE_CONFIG || {});
+  const CFG = Object.assign({ version: 7 }, window.DATE_CONFIG || {});
   const TG = window.Telegram && window.Telegram.WebApp;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -60,7 +60,19 @@
     { key: "relasi", ico: "🤝", label: "Relasi & Keluarga" },
     { key: "gaya_hidup", ico: "✨", label: "Gaya Hidup & Pengalaman" },
   ];
-  const KIND = { patungan: "Patungan", kas: "Uang Kas", piutang: "Piutang", date: "DATE", hangout: "Hangout" };
+  const KIND = { patungan: "Patungan", kas: "Uang Kas", piutang: "Piutang", date: "DATE offline", date_online: "DATE online", hangout: "Hangout", other: "Acara lain" };
+  const EVENT_KINDS = [
+    { k: "date", label: "DATE offline", title: "DATE Mingguan" },
+    { k: "date_online", label: "DATE online", title: "DATE Online" },
+    { k: "hangout", label: "Hangout", title: "Hangout" },
+    { k: "other", label: "Acara lain", title: "" },
+  ];
+  const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+  const conf = () => (state.home && state.home.config) || {};
+  /** Lokasi atau tanda online untuk baris meta acara. */
+  const where = (e) => e.kind === "date_online" ? " · 💻 Online" : e.location ? " · " + esc(e.location) : "";
+  const joinBtn = (e) => e.kind === "date_online" && e.online_url
+    ? `<button class="btn sm" data-act="absen" data-url="${esc(e.online_url)}">🔗 Gabung online</button>` : "";
   const ROLE = { dl: "Date Leader (DL)", ct: "Core Team (CT)", dm: "Date Member (DM)", probation: "Probation" };
   const DUTY_PRESETS = ["Konsumsi", "Firman / Sharing", "Fasilitator / Coach", "Worship", "Doa pembuka", "Ice breaking", "MC"];
   const thisYear = new Date().getFullYear();
@@ -235,7 +247,8 @@
       ${!m.bot_started ? `<button class="mi" data-act="enable-notif">Aktifkan notifikasi bot <span class="pill warn">Belum aktif</span></button>` : ""}
       <hr><button class="mi" data-act="copy" data-text="${m.telegram_id}">Telegram ID <span class="meta">${m.telegram_id}</span></button>
       <div class="mi" style="cursor:default">Peran <span class="meta">${esc(ROLE[m.role])}</span></div>
-      ${m.is_lead ? `<hr><button class="mi" data-goto="team">Kelola tim &amp; peran <span class="meta">DL/CT</span></button>` : ""}`;
+      ${m.is_lead ? `<hr><button class="mi" data-goto="team">Kelola tim &amp; peran <span class="meta">DL/CT</span></button>
+        <button class="mi" data-act="settings">Pengaturan acara <span class="meta">${esc(HARI[conf().weekly_day] || "Kamis")} ${esc(conf().weekly_time || "")}</span></button>` : ""}`;
   }
   function toggleMenu() {
     const el = $("#menu");
@@ -332,6 +345,12 @@
     const nothing = !unpaid.length && !p.unconfirmed.length && !p.toVerify.length && !p.todayHadir.length && !p.dutiesPending.length && !p.dutiesToday.length;
     let h = "";
     const L = state.home.lead;
+    if (L && L.plan) {
+      h += `<div class="card" style="background:var(--warnbg);color:var(--warnfg)"><b>🗓 Acara ${esc(L.plan.label)} belum ditentukan.</b>
+        DL/CT diingatkan tiap 08.00 sampai acara dibuat atau ditandai libur.
+        <div class="actions"><button class="btn primary sm" data-act="new-event" data-date="${L.plan.target}">Buat acara</button>
+          <button class="btn sm" data-act="plan-skip" data-date="${L.plan.target}">Libur minggu ini</button></div></div>`;
+    }
     if (L && L.pending_members) {
       h += `<div class="card clickable" data-goto="team" style="background:var(--accbg);color:var(--accfg)"><b>${L.pending_members} orang menunggu persetujuan.</b> Ketuk untuk terima atau tolak.</div>`;
     }
@@ -350,8 +369,8 @@
     if (p.todayHadir.length || p.dutiesToday.length) {
       h += `<div class="group-title">Hari ini</div>`;
       h += p.todayHadir.map((e) => `<div class="card"><div class="title">${esc(e.title)}</div>
-        <div class="meta">${fmt(e.starts_at)}${e.location ? " · " + esc(e.location) : ""}</div>
-        <div class="actions">${absenUrl(e) ? `<button class="btn primary sm" data-act="absen" data-url="${esc(absenUrl(e))}">📝 Absen di myJPCC</button>` : ""}
+        <div class="meta">${fmt(e.starts_at)}${where(e)}</div>
+        <div class="actions">${joinBtn(e)}${absenUrl(e) ? `<button class="btn primary sm" data-act="absen" data-url="${esc(absenUrl(e))}">📝 Absen di myJPCC</button>` : ""}
           <button class="btn sm" data-act="event-notes" data-id="${e.id}">Notes acara</button></div></div>`).join("");
       h += p.dutiesToday.map((d) => `<div class="card"><div class="pills"><span class="pill accent">Tugasmu</span></div>
         <div class="title">${esc(d.role)}</div><div class="meta">${esc(d.event.title)}${d.partners.length ? " · bareng " + esc(d.partners.join(", ")) : ""}</div>
@@ -365,7 +384,7 @@
     if (p.unconfirmed.length) {
       h += `<div class="group-title">Konfirmasi kehadiran</div>`;
       h += p.unconfirmed.map((e) => `<div class="card"><div class="pills"><span class="pill accent">${KIND[e.kind]}</span></div>
-        <div class="title">${esc(e.title)}</div><div class="meta">${fmt(e.starts_at)}${e.location ? " · " + esc(e.location) : ""}</div>
+        <div class="title">${esc(e.title)}</div><div class="meta">${fmt(e.starts_at)}${where(e)}</div>
         <div class="actions"><button class="btn primary sm" data-act="rsvp" data-id="${e.id}" data-status="hadir" data-fx="stamp">✅ Hadir</button>
           <button class="btn sm" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-fx="shake">Tidak bisa</button></div></div>`).join("");
     }
@@ -401,7 +420,7 @@
       <div class="pills"><span class="pill accent">${KIND[e.kind]}</span>${cancelled ? '<span class="pill danger">Dibatalkan</span>' : ""}
         ${e.my_status === "hadir" ? '<span class="pill ok">Kamu hadir</span>' : e.my_status === "tidak" ? '<span class="pill">Kamu tidak hadir</span>' : (!cancelled && !past ? '<span class="pill warn">Belum konfirmasi</span>' : "")}</div>
       <div class="title ${cancelled ? "strike" : ""}">${esc(e.title)}</div>
-      <div class="meta">${fmt(e.starts_at)}${e.location ? " · " + esc(e.location) : ""}</div>
+      <div class="meta">${fmt(e.starts_at)}${where(e)}</div>
       ${e.description ? `<div class="meta pre" style="margin-top:6px">${esc(e.description)}</div>` : ""}
       ${lead() ? `<button class="btn link" style="padding-left:0;margin-top:4px" data-act="toggle-att" data-id="${e.id}">${c.hadir} hadir · ${c.tidak} tidak · ${c.belum} belum ${open ? "▴" : "▾"}</button>
         ${open ? `<div class="names"><b>Hadir:</b> ${e.hadir.map(esc).join(", ") || "-"}<br>
@@ -413,6 +432,7 @@
         <button class="btn sm ${e.my_status === "hadir" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="hadir" data-fx="stamp">✅ Hadir</button>
         <button class="btn sm ${e.my_status === "tidak" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-ask="1" data-fx="shake">Tidak bisa</button>
         ${e.my_status === "hadir" && link ? `<button class="btn primary sm" data-act="absen" data-url="${esc(link)}">📝 Absen myJPCC</button>` : ""}
+        ${joinBtn(e)}
         ${notesBtn}
       </div>` : ""}
       ${lead() ? `<div class="actions" style="border-top:1.5px solid var(--line);padding-top:8px;margin-top:12px">
@@ -437,43 +457,80 @@
     return h;
   };
 
-  function nextFriday() {
+  /** Tanggal hari acara mingguan berikutnya (default Kamis), mulai besok. */
+  function nextWeekly() {
+    const wd = Number.isInteger(conf().weekly_day) ? conf().weekly_day : 4;
     const d = new Date(Date.now() + 7 * 3600e3);
-    d.setUTCDate(d.getUTCDate() + ((5 - d.getUTCDay() + 7) % 7 || 7));
+    d.setUTCDate(d.getUTCDate() + ((wd - d.getUTCDay() + 7) % 7 || 7));
     return d.toISOString().slice(0, 10);
   }
-  function eventSheet(ev) {
-    const p = ev ? wibParts(ev.starts_at) : { date: nextFriday(), time: "19:30" };
+  function eventSheet(ev, presetDate) {
+    const c = conf();
+    const p = ev ? wibParts(ev.starts_at) : { date: presetDate || nextWeekly(), time: c.weekly_time || "19:30" };
+    let kind = ev ? ev.kind : "date";
+    const defTitle = (k) => (EVENT_KINDS.find((x) => x.k === k) || {}).title || "";
     openSheet(ev ? "Edit acara" : "Buat acara", `
-      <div class="seg" id="e-kind"><button data-k="date" class="${!ev || ev.kind === "date" ? "active" : ""}">DATE mingguan</button>
-        <button data-k="hangout" class="${ev && ev.kind === "hangout" ? "active" : ""}">Hangout</button></div>
-      <label class="field"><span>Judul</span><input type="text" id="e-title" maxlength="120" value="${esc(ev ? ev.title : "DATE Mingguan")}"/></label>
+      <div class="chips" id="e-kind" style="margin-bottom:14px">${EVENT_KINDS.map((x) =>
+        `<button class="chip" data-k="${x.k}" aria-pressed="${x.k === kind}">${x.label}</button>`).join("")}</div>
+      <label class="field"><span>Judul</span><input type="text" id="e-title" maxlength="120" value="${esc(ev ? ev.title : defTitle(kind))}" placeholder="mis. Natal bersama"/></label>
       <div class="two"><label class="field"><span>Tanggal</span><input type="date" id="e-date" value="${p.date}"/></label>
         <label class="field"><span>Jam (WIB)</span><input type="time" id="e-time" value="${p.time}"/></label></div>
-      <label class="field"><span>Lokasi</span><input type="text" id="e-loc" maxlength="200" value="${esc(ev ? ev.location || "" : "")}"/></label>
+      <label class="field" id="f-loc"><span id="l-loc">Lokasi</span><input type="text" id="e-loc" maxlength="200" value="${esc(ev ? ev.location || "" : "")}"/></label>
+      <label class="field" id="f-url"><span>Link online</span><input type="url" id="e-url" maxlength="500" value="${esc(ev ? ev.online_url || "" : "")}"/></label>
       <label class="field"><span>Keterangan (opsional)</span><textarea id="e-desc" maxlength="1000" style="min-height:60px">${esc(ev ? ev.description || "" : "")}</textarea></label>
       <label class="field"><span>Link absen myJPCC ${CFG.myjpccUrl ? "(kosongkan = link default)" : ""}</span><input type="url" id="e-absen" maxlength="500" placeholder="https://…" value="${esc(ev ? ev.absen_url || "" : "")}"/></label>
-      <label class="check"><input type="checkbox" id="e-bc" ${ev ? "" : "checked"}/><span>${ev ? "Kabari ulang semua anggota" : "Kirim undangan ke semua anggota sekarang"}</span></label>
-      <button class="btn primary block" id="e-save">${ev ? "Simpan" : "Buat acara"}</button>`, (el) => {
-      let kind = ev ? ev.kind : "date";
-      $$("#e-kind button", el).forEach((b) => (b.onclick = () => {
+      <label class="check"><input type="checkbox" id="e-bc" ${ev ? "" : "checked"}/><span>${ev ? "Kabari ulang semua anggota soal perubahan ini" : "Kirim undangan ke semua anggota sekarang"}</span></label>
+      <button class="btn primary block" id="e-save">${ev ? "Simpan perubahan" : "Buat acara"}</button>`, (el) => {
+      const sync = () => {
+        $("#f-loc", el).hidden = kind === "date_online";
+        $("#f-url", el).hidden = kind !== "date_online";
+        $("#l-loc", el).textContent = kind === "date" ? `Lokasi (kosong = ${c.default_location || "lokasi default"})` : kind === "hangout" ? "Lokasi (wajib)" : "Lokasi (opsional)";
+        $("#e-loc", el).placeholder = kind === "date" ? (c.default_location || "") : "";
+        $("#e-url", el).placeholder = c.discord_url || "https://…";
+      };
+      sync();
+      $$("#e-kind .chip", el).forEach((b) => (b.onclick = () => {
+        const prevDefault = defTitle(kind);
         kind = b.dataset.k;
-        $$("#e-kind button", el).forEach((x) => x.classList.toggle("active", x === b));
+        $$("#e-kind .chip", el).forEach((x) => x.setAttribute("aria-pressed", x === b));
         const t = $("#e-title", el);
-        if (!ev && (t.value === "DATE Mingguan" || t.value === "Hangout")) t.value = kind === "date" ? "DATE Mingguan" : "Hangout";
+        if (!ev && (!t.value || t.value === prevDefault)) t.value = defTitle(kind);
+        sync();
       }));
       $("#e-save", el).onclick = () => act(async () => {
         const date = $("#e-date", el).value, time = $("#e-time", el).value;
         if (!date || !time) throw new Error("Tanggal dan jam wajib diisi.");
+        if (!$("#e-title", el).value.trim()) throw new Error("Judul acara wajib diisi.");
+        if (kind === "hangout" && !$("#e-loc", el).value.trim()) throw new Error("Lokasi hangout wajib diisi.");
         const payload = {
           kind, title: $("#e-title", el).value, starts_at: `${date}T${time}:00+07:00`,
-          location: $("#e-loc", el).value, description: $("#e-desc", el).value, absen_url: $("#e-absen", el).value,
-          broadcast: $("#e-bc", el).checked,
+          location: kind === "date_online" ? "" : $("#e-loc", el).value, online_url: kind === "date_online" ? $("#e-url", el).value : "",
+          description: $("#e-desc", el).value, absen_url: $("#e-absen", el).value, broadcast: $("#e-bc", el).checked,
         };
         const r = ev ? await api("events.update", { ...payload, id: ev.id }) : await api("events.create", payload);
         hapticN("success"); closeSheet();
         toast(r.sent ? `Tersimpan · undangan terkirim ke ${r.sent} orang` : "Tersimpan");
         await reloadAll("events", "home");
+      });
+    });
+  }
+
+  function settingsSheet() {
+    const c = conf();
+    openSheet("Pengaturan acara", `
+      <div class="meta" style="margin-bottom:12px">Setiap Minggu 08.00, DL & CT diingatkan menentukan acara di hari ini, lalu diingatkan tiap pagi sampai acara dibuat atau ditandai libur.</div>
+      <div class="two"><label class="field"><span>Hari acara mingguan</span><select id="s-day">${HARI.map((h, i) => `<option value="${i}" ${i === c.weekly_day ? "selected" : ""}>${h}</option>`).join("")}</select></label>
+        <label class="field"><span>Jam default (WIB)</span><input type="time" id="s-time" value="${esc(c.weekly_time || "19:30")}"/></label></div>
+      <label class="field"><span>Lokasi default DATE offline</span><input type="text" id="s-loc" maxlength="200" value="${esc(c.default_location || "")}"/></label>
+      <label class="field"><span>Link default DATE online</span><input type="url" id="s-url" maxlength="500" value="${esc(c.discord_url || "")}"/></label>
+      <label class="field"><span>Link absen myJPCC default</span><input type="url" id="s-absen" maxlength="500" placeholder="https://…" value="${esc(c.myjpcc_url || "")}"/></label>
+      <button class="btn primary block" id="s-save">Simpan</button>`, (el) => {
+      $("#s-save", el).onclick = () => act(async () => {
+        await api("settings.update", {
+          weekly_day: Number($("#s-day", el).value), weekly_time: $("#s-time", el).value,
+          default_location: $("#s-loc", el).value, discord_url: $("#s-url", el).value, myjpcc_url: $("#s-absen", el).value,
+        });
+        hapticN("success"); closeSheet(); toast("Pengaturan disimpan"); await reloadAll("home");
       });
     });
   }
@@ -1049,7 +1106,11 @@
       case "new-bill": return act(newBillSheet);
       case "toggle-att": state.openEvent = state.openEvent === id ? null : id; return rerender();
       case "toggle-past": state.showPast = !state.showPast; return rerender();
-      case "new-event": return eventSheet(null);
+      case "new-event": return eventSheet(null, el.dataset.date);
+      case "settings": return settingsSheet();
+      case "plan-skip":
+        if (!(await confirmBox("Tandai acara minggu ini libur? Pengingat perencanaan berhenti sampai minggu depan."))) return;
+        return act(async () => { await api("plan.skip", { target: el.dataset.date }); toast("Ditandai libur"); await reloadAll("home"); });
       case "edit-event": return eventSheet(state.events.events.find((x) => x.id === id));
       case "repeat-event":
         if (!(await confirmBox("Buat acara yang sama 7 hari setelahnya dan kirim undangan?"))) return;

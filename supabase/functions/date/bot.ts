@@ -1,10 +1,11 @@
 // Webhook Telegram bot: /start, /status, tombol RSVP, tombol konfirmasi transfer.
 // GET ?setup=<CRON_SECRET> => daftarkan webhook, menu button, dan daftar perintah.
 import {
-  approveMember, buildReminder, confirmPayment, isActive, loadRuntime, memberName, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
+  approveMember, buildReminder, confirmPayment, db, isActive, isLead, loadRuntime, memberName, planningStatus, quickCreateWeekly, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
   setRsvp, snapshot, upsertMember,
 } from "./core.ts";
-import { esc, hasBotToken, openAppButton, RUNTIME, tg } from "./telegram.ts";
+import { esc, fmtDateTime, hasBotToken, openAppButton, RUNTIME, tg } from "./telegram.ts";
+import { invalidateConfig } from "./db.ts";
 
 async function setup(projectUrl: string, webhookSecret: string) {
   const WEBAPP_URL = RUNTIME.webappUrl;
@@ -77,6 +78,26 @@ async function handleCallback(cq: any) {
           text: !res.changed ? `${memberName(res.member)} sudah diproses sebelumnya (${res.member.status}).`
             : accept ? `✅ ${memberName(res.member)} diterima sebagai Probation oleh ${memberName(me)}.` : `${memberName(res.member)} ditolak oleh ${memberName(me)}.`,
         });
+      }
+    } else if (type === "w") { // perencanaan acara mingguan (khusus DL/CT)
+      if (!isLead(me)) throw new HttpError(403, "Khusus Date Leader dan Core Team.");
+      const conf = await loadRuntime();
+      const target = val;
+      const clear = () => cq.message && tg("editMessageReplyMarkup", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
+      if (id === "x") {
+        const p = await planningStatus(conf, target);
+        if (p.events.length) throw new HttpError(400, `Sudah ada acara: ${p.events[0].title}`);
+        await db.from("settings").upsert({ key: "skip_date", value: target }, { onConflict: "key" });
+        invalidateConfig();
+        await answer("Ditandai libur");
+        await clear();
+        await sendTo(me, `🚫 ${esc(p.targetLabel)} ditandai <b>libur</b>. Pengingat perencanaan berhenti sampai minggu depan.`);
+      } else {
+        const { ev, sent } = await quickCreateWeekly(conf, me, target, id === "o" ? "date_online" : "date");
+        await answer("Acara dibuat ✅");
+        await clear();
+        await sendTo(me, `✅ <b>${esc(ev.title)}</b> dibuat untuk ${fmtDateTime(ev.starts_at)}. Undangan terkirim ke ${sent} anggota.\nUbah detailnya di app kalau perlu.`,
+          { inline_keyboard: [openAppButton("Buka app")].filter((r) => r.length) });
       }
     } else if (type === "r") {
       const status = val === "h" ? "hadir" : "tidak";

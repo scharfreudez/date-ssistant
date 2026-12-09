@@ -153,8 +153,13 @@ export const db = { from: (table: string) => new Query(table) };
 export type Config = {
   cronSecret: string; webhookSecret: string; projectUrl: string;
   webappUrl: string; myjpccUrl: string; dlIds: string[];
+  /** Acara mingguan: hari (0=Minggu..6=Sabtu), jam "HH:MM", lokasi & link default, tanggal yang diliburkan. */
+  weeklyDay: number; weeklyTime: string; defaultLocation: string; discordUrl: string; skipDate: string;
 };
 let cache: { at: number; c: Config } | null = null;
+
+/** Panggil setelah mengubah date.settings agar request berikutnya membaca nilai baru. */
+export function invalidateConfig() { cache = null; }
 
 export async function config(): Promise<Config> {
   if (cache && Date.now() - cache.at < 5 * 60e3) return cache.c;
@@ -172,6 +177,11 @@ export async function config(): Promise<Config> {
     webappUrl: set.webapp_url ?? "",
     myjpccUrl: set.myjpcc_url ?? "",
     dlIds: (set.dl_telegram_ids ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+    weeklyDay: Number.isInteger(Number(set.weekly_day)) && set.weekly_day !== "" ? Number(set.weekly_day) : 4,
+    weeklyTime: /^\d\d:\d\d$/.test(set.weekly_time ?? "") ? set.weekly_time : "19:30",
+    defaultLocation: set.default_location ?? "Brokoli House",
+    discordUrl: set.discord_url ?? "",
+    skipDate: set.skip_date ?? "",
   };
   cache = { at: Date.now(), c };
   return c;

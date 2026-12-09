@@ -1,9 +1,9 @@
 // API untuk Mini App. Setiap request membawa header x-telegram-init-data yang divalidasi.
 // Aturan visibilitas: DL & CT melihat semuanya; DM & Probation hanya melihat data miliknya sendiri.
-import { BUCKET, storage } from "./db.ts";
+import { BUCKET, config, invalidateConfig, storage } from "./db.ts";
 import {
   activeLeads, activeMembers, approveMember, broadcastEvent, confirmPayment, db, loadRuntime, dutyAccess, HttpError, isActive, isLead,
-  memberName, must, notifyDutyAssigned, rsvpButtons,
+  memberName, must, notifyDutyAssigned, planningStatus, rsvpButtons,
   pendingFor, respondDuty, ROLE_LABEL, sendTo, setRsvp, snapshot, THEMES, upsertMember,
   type Bill, type BillItem, type Duty, type DutyAssignee, type EventRow, type Member, type Role,
 } from "./core.ts";
@@ -34,17 +34,27 @@ const fullMember = (m: Member) => ({
 const allMembers = activeMembers;
 const everyone = async () => must(await db.from("members").select("*").order("first_name")) as Member[];
 
-function parseEventInput(b: Body) {
+const KINDS = ["date", "date_online", "hangout", "other"];
+
+/** Validasi form acara. DATE offline tanpa lokasi → lokasi default; DATE online tanpa link → link Discord default. */
+async function parseEventInput(b: Body) {
+  const conf = await config();
+  const kind = KINDS.includes(b.kind) ? b.kind : "date";
   const title = str(b.title, 120);
   const starts = new Date(str(b.starts_at, 40));
   if (!title) throw new HttpError(400, "Judul acara wajib diisi.");
   if (isNaN(starts.getTime())) throw new HttpError(400, "Tanggal atau jam acara belum valid.");
   const absen = optStr(b.absen_url, 500);
   if (absen && !isHttpUrl(absen)) throw new HttpError(400, "Link absen harus diawali https://");
+  let location = optStr(b.location, 200);
+  let online = optStr(b.online_url, 500);
+  if (kind === "date") { location ||= conf.defaultLocation || null; online = null; }
+  if (kind === "date_online") { online ||= conf.discordUrl || null; location = null; }
+  if (kind === "hangout") { online = null; if (!location) throw new HttpError(400, "Lokasi hangout wajib diisi."); }
+  if (online && !isHttpUrl(online)) throw new HttpError(400, "Link online harus diawali https://");
   return {
-    kind: b.kind === "hangout" ? "hangout" : "date",
-    title, starts_at: starts.toISOString(),
-    location: optStr(b.location, 200), description: optStr(b.description, 1000), absen_url: absen,
+    kind, title, starts_at: starts.toISOString(), location, online_url: online,
+    description: optStr(b.description, 1000), absen_url: absen,
   };
 }
 
@@ -56,9 +66,17 @@ const handlers: Record<string, Handler> = {
     const pendingMembers = isLead(me)
       ? (must(await db.from("members").select("id").eq("status", "pending")) as unknown[]).length
       : 0;
+    const conf = await config();
+    const plan = isLead(me) ? await planningStatus(conf) : null;
     return {
-      config: { myjpcc_url: RUNTIME.myjpccUrl },
-      lead: isLead(me) ? { pending_members: pendingMembers } : null,
+      config: {
+        myjpcc_url: RUNTIME.myjpccUrl, weekly_day: conf.weeklyDay, weekly_time: conf.weeklyTime,
+        default_location: conf.defaultLocation, discord_url: conf.discordUrl,
+      },
+      lead: isLead(me) ? {
+        pending_members: pendingMembers,
+        plan: plan && plan.needed ? { target: plan.target, label: plan.targetLabel } : null,
+      } : null,
       me: { ...fullMember(me), bank_info: me.bank_info, theme: me.theme, is_lead: isLead(me) },
       pending: {
         outstanding: p.outstanding.map((i) => ({
@@ -158,6 +176,45 @@ const handlers: Record<string, Handler> = {
     return { ok: true };
   },
 
+  /** Pengaturan acara mingguan & link (DL/CT). */
+  async "settings.update"(me, b) {
+    requireLead(me);
+    const rows: Record<string, string> = {};
+    if ("weekly_day" in b) {
+      const d = Number(b.weekly_day);
+      if (!Number.isInteger(d) || d < 0 || d > 6) throw new HttpError(400, "Hari tidak valid.");
+      rows.weekly_day = String(d);
+    }
+    if ("weekly_time" in b) {
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(str(b.weekly_time, 5))) throw new HttpError(400, "Jam tidak valid (format 19:30).");
+      rows.weekly_time = str(b.weekly_time, 5);
+    }
+    if ("default_location" in b) rows.default_location = str(b.default_location, 200);
+    for (const k of ["discord_url", "myjpcc_url"]) {
+      if (k in b) {
+        const v = str(b[k], 500);
+        if (v && !isHttpUrl(v)) throw new HttpError(400, "Link harus diawali https://");
+        rows[k] = v;
+      }
+    }
+    for (const [key, value] of Object.entries(rows)) {
+      must(await db.from("settings").upsert({ key, value }, { onConflict: "key" }));
+    }
+    invalidateConfig();
+    await loadRuntime();
+    return { ok: true };
+  },
+
+  /** Tandai acara mingguan berikutnya libur (pengingat perencanaan berhenti). */
+  async "plan.skip"(me, b) {
+    requireLead(me);
+    const target = str(b.target, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(target)) throw new HttpError(400, "Tanggal tidak valid.");
+    must(await db.from("settings").upsert({ key: "skip_date", value: target }, { onConflict: "key" }));
+    invalidateConfig();
+    return { ok: true };
+  },
+
   async "bot.ping"(me) {
     const r = await sendTo(me, "👋 Notifikasi DATE-ssistant aktif. Pengingat masuk jam 08.00 dan 18.00 WIB, hanya kalau ada yang perlu ditindaklanjuti.");
     return { ok: r.ok };
@@ -202,14 +259,14 @@ const handlers: Record<string, Handler> = {
 
   async "events.create"(me, b) {
     requireLead(me);
-    const ev = must(await db.from("events").insert({ ...parseEventInput(b), created_by: me.id }).select("*").single()) as EventRow;
+    const ev = must(await db.from("events").insert({ ...(await parseEventInput(b)), created_by: me.id }).select("*").single()) as EventRow;
     const sent = b.broadcast === false ? 0 : await broadcastEvent(ev);
     return { event: ev, sent };
   },
 
   async "events.update"(me, b) {
     requireLead(me);
-    const ev = must(await db.from("events").update(parseEventInput(b)).eq("id", str(b.id, 64)).select("*").single()) as EventRow;
+    const ev = must(await db.from("events").update(await parseEventInput(b)).eq("id", str(b.id, 64)).select("*").single()) as EventRow;
     const sent = b.broadcast ? await broadcastEvent(ev, "ada perubahan") : 0;
     return { event: ev, sent };
   },
@@ -258,7 +315,7 @@ const handlers: Record<string, Handler> = {
     const src = must(await db.from("events").select("*").eq("id", str(b.id, 64)).single()) as EventRow;
     const next = new Date(new Date(src.starts_at).getTime() + 7 * 86400e3).toISOString();
     const ev = must(await db.from("events").insert({
-      kind: src.kind, title: src.title, starts_at: next, location: src.location,
+      kind: src.kind, title: src.title, starts_at: next, location: src.location, online_url: src.online_url,
       description: src.description, absen_url: src.absen_url, created_by: me.id,
     }).select("*").single()) as EventRow;
     const sent = await broadcastEvent(ev);

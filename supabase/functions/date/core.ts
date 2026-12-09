@@ -1,5 +1,5 @@
 // Logika bersama: DB, anggota & peran, pending items, reminder, RSVP, jadwal tugas, konfirmasi bayar
-import { config, db } from "./db.ts";
+import { type Config, config, db } from "./db.ts";
 import {
   esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, RUNTIME, tg, type TgUser,
 } from "./telegram.ts";
@@ -29,8 +29,8 @@ export type Member = {
   status: "pending" | "active" | "inactive";
 };
 export type EventRow = {
-  id: string; kind: "date" | "hangout"; title: string; starts_at: string; location: string | null;
-  description: string | null; absen_url: string | null; status: string; created_by: string | null;
+  id: string; kind: "date" | "date_online" | "hangout" | "other"; title: string; starts_at: string; location: string | null;
+  online_url: string | null; description: string | null; absen_url: string | null; status: string; created_by: string | null;
 };
 export type Bill = {
   id: string; kind: "patungan" | "kas" | "piutang"; title: string; description: string | null;
@@ -248,7 +248,13 @@ export function pendingFor(s: Snapshot, memberId: string): Pending {
 export const absenLink = (e: Pick<EventRow, "absen_url">) =>
   isHttpUrl(e.absen_url) ? e.absen_url! : isHttpUrl(RUNTIME.myjpccUrl) ? RUNTIME.myjpccUrl : null;
 
-const kindLabel = (k: string) => (k === "hangout" ? "Hangout" : "DATE");
+export const KIND_LABEL: Record<string, string> = { date: "DATE offline", date_online: "DATE online", hangout: "Hangout", other: "Acara" };
+const kindLabel = (k: string) => KIND_LABEL[k] ?? "Acara";
+/** Baris lokasi/link untuk pesan bot. */
+export const whereLine = (e: Pick<EventRow, "location" | "online_url" | "kind">) =>
+  e.kind === "date_online" ? (e.online_url ? `🔗 Online: ${esc(e.online_url)}` : "🔗 Online") : e.location ? `📍 ${esc(e.location)}` : "";
+const linkButton = (e: Pick<EventRow, "online_url" | "kind">) =>
+  e.kind === "date_online" && isHttpUrl(e.online_url) ? [{ text: "🔗 Gabung online", url: e.online_url! }] : [];
 const short = (s: string, n = 16) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 export const rsvpButtons = (e: EventRow) => [
@@ -271,7 +277,7 @@ export function buildReminder(m: Member, p: Pending, slot: "pagi" | "sore") {
   const L: string[] = [`${slot === "pagi" ? "Selamat pagi" : "Selamat sore"}, ${esc(m.first_name || "teman")} 👋`];
   if (showToday.length || dutyToday.length) {
     L.push("", "🙌 <b>Hari ini kita ketemu</b>");
-    for (const e of showToday) L.push(`• ${esc(e.title)} — ${fmtDateTime(e.starts_at)}${e.location ? ` · ${esc(e.location)}` : ""}`);
+    for (const e of showToday) L.push(`• ${esc(e.title)} — ${fmtDateTime(e.starts_at)}${whereLine(e) ? ` · ${whereLine(e)}` : ""}`);
     for (const d of dutyToday) {
       L.push(`• Tugasmu: <b>${esc(d.role)}</b>${d.partners.length ? ` bareng ${esc(d.partners.join(", "))}` : ""}`);
     }
@@ -306,6 +312,8 @@ export function buildReminder(m: Member, p: Pending, slot: "pagi" | "sore") {
     ...p.unconfirmed.slice(0, 3).map(rsvpButtons),
   ];
   for (const e of showToday) {
+    const lb = linkButton(e);
+    if (lb.length) keyboard.push(lb);
     const link = absenLink(e);
     if (link) keyboard.push([{ text: `📝 Absen myJPCC · ${short(e.title, 20)}`, url: link }]);
   }
@@ -328,11 +336,68 @@ export async function setRsvp(eventId: string, member: Member, status: "hadir" |
 export function rsvpFollowUp(ev: EventRow, status: "hadir" | "tidak") {
   if (status === "tidak") return { text: `Oke, tercatat tidak hadir di <b>${esc(ev.title)}</b>. Sampai ketemu di lain waktu 🙏` };
   const link = absenLink(ev);
+  const rows = [...(link ? [[{ text: "📝 Absen di myJPCC", url: link }]] : []), ...(linkButton(ev).length ? [linkButton(ev)] : [])];
   return {
     text: `Sip, tercatat <b>hadir</b> di ${esc(ev.title)} (${fmtDateTime(ev.starts_at)}).` +
+      (whereLine(ev) ? `\n${whereLine(ev)}` : "") +
       (link ? "\n\nLanjut isi absen di aplikasi myJPCC ya 👇" : ""),
-    reply_markup: link ? { inline_keyboard: [[{ text: "📝 Absen di myJPCC", url: link }]] } : undefined,
+    reply_markup: rows.length ? { inline_keyboard: rows } : undefined,
   };
+}
+
+// ---------- perencanaan acara mingguan (DL/CT) ----------
+const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+export const dayName = (d: number) => HARI[((d % 7) + 7) % 7];
+const addDays = (ymd: string, n: number) => new Date(Date.parse(ymd + "T00:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
+const weekday = (ymd: string) => new Date(ymd + "T00:00:00Z").getUTCDay();
+
+/**
+ * Tanggal acara mingguan berikutnya (hari ini termasuk) dan apakah DL/CT perlu diingatkan.
+ * Pengingat mulai hari Minggu sebelum tanggal itu, setiap pagi, sampai ada acara di tanggal itu
+ * atau minggu itu ditandai libur.
+ */
+export async function planningStatus(conf: Config, today = todayWIB()) {
+  const wd = conf.weeklyDay;
+  const daysUntil = (wd - weekday(today) + 7) % 7;
+  const target = addDays(today, daysUntil);
+  const windowDays = wd === 0 ? 7 : wd; // jarak Minggu → hari acara
+  const inWindow = daysUntil <= windowDays;
+  const from = new Date(`${target}T00:00:00+07:00`).toISOString();
+  const to = new Date(`${target}T23:59:59+07:00`).toISOString();
+  const evs = must(await db.from("events").select("id,title,kind").eq("status", "scheduled").gte("starts_at", from).lte("starts_at", to)) as
+    { id: string; title: string; kind: string }[];
+  const skipped = conf.skipDate === target;
+  return { target, targetLabel: `${dayName(wd)}, ${fmtDate(target)}`, inWindow, events: evs, skipped, needed: inWindow && !evs.length && !skipped };
+}
+
+export function planningMessage(conf: Config, p: { target: string; targetLabel: string }) {
+  return {
+    text: `🗓 <b>Acara ${esc(p.targetLabel)} belum ditentukan.</b>\nPilih jenis acaranya. Pengingat ini muncul tiap jam 08.00 sampai ada yang membuat acara atau menandai libur.`,
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: `🏠 DATE offline · ${short(conf.defaultLocation || "lokasi", 18)} ${conf.weeklyTime}`, callback_data: `w:d:${p.target}` }],
+        [{ text: `💻 DATE online · Discord ${conf.weeklyTime}`, callback_data: `w:o:${p.target}` }],
+        ...[openAppButton("✏️ Hangout / acara lain / atur sendiri")].filter((r) => r.length),
+        [{ text: "🚫 Libur minggu ini", callback_data: `w:x:${p.target}` }],
+      ],
+    },
+  };
+}
+
+/** Buat acara mingguan cepat dari tombol bot. Menolak bila tanggal itu sudah punya acara. */
+export async function quickCreateWeekly(conf: Config, actor: Member, target: string, kind: "date" | "date_online") {
+  if (!isLead(actor) || !isActive(actor)) throw new HttpError(403, "Khusus Date Leader dan Core Team.");
+  const p = await planningStatus(conf, target);
+  if (p.events.length) throw new HttpError(400, `Sudah ada acara di tanggal itu: ${p.events[0].title}`);
+  const starts = new Date(`${target}T${conf.weeklyTime}:00+07:00`);
+  if (starts.getTime() < Date.now()) throw new HttpError(400, "Waktunya sudah lewat.");
+  const ev = must(await db.from("events").insert({
+    kind, title: kind === "date_online" ? "DATE Online" : "DATE Mingguan", starts_at: starts.toISOString(),
+    location: kind === "date" ? conf.defaultLocation || null : null,
+    online_url: kind === "date_online" ? conf.discordUrl || null : null, created_by: actor.id,
+  }).select("*").single()) as EventRow;
+  const sent = await broadcastEvent(ev);
+  return { ev, sent };
 }
 
 export async function broadcastEvent(ev: EventRow, intro = "baru dijadwalkan") {
@@ -340,12 +405,13 @@ export async function broadcastEvent(ev: EventRow, intro = "baru dijadwalkan") {
   const text = [
     `📅 <b>${kindLabel(ev.kind)}: ${esc(ev.title)}</b> ${intro}`,
     `🗓 ${fmtDateTime(ev.starts_at)}`,
-    ev.location ? `📍 ${esc(ev.location)}` : "",
+    whereLine(ev),
     ev.description ? `\n${esc(ev.description)}` : "",
     "\nKamu bisa hadir?",
   ].filter(Boolean).join("\n");
   const app = openAppButton("Lihat di app");
-  const markup = { inline_keyboard: [rsvpButtons(ev), ...(app.length ? [app] : [])] };
+  const lb = linkButton(ev);
+  const markup = { inline_keyboard: [rsvpButtons(ev), ...(lb.length ? [lb] : []), ...(app.length ? [app] : [])] };
   let sent = 0;
   for (const m of members) if ((await sendTo(m, text, markup)).ok) sent++;
   await db.from("events").update({ broadcast_at: new Date().toISOString() }).eq("id", ev.id);

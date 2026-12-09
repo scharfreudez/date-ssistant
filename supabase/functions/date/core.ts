@@ -25,6 +25,7 @@ export const THEMES = ["professional", "clean", "dark", "cute", "classic"];
 export type Member = {
   id: string; telegram_id: number; username: string | null; first_name: string; last_name: string | null;
   photo_url: string | null; role: Role; theme: string; bot_started: boolean; notify_enabled: boolean; bank_info: string | null;
+  full_name?: string | null; phone?: string | null; bank_name?: string | null; bank_account?: string | null; bank_holder?: string | null; ewallet?: string | null;
   /** pending = menunggu persetujuan DL/CT, inactive = dinonaktifkan (riwayat tetap ada). */
   status: "pending" | "active" | "inactive";
 };
@@ -35,11 +36,25 @@ export type EventRow = {
 export type Bill = {
   id: string; kind: "patungan" | "kas" | "piutang"; title: string; description: string | null;
   creditor_id: string; bank_info: string | null; due_date: string | null; closed: boolean; created_by: string | null; created_at: string;
+  place?: string | null; bill_date?: string | null; grand_total?: number | null;
 };
 export type BillItem = {
   id: string; bill_id: string; debtor_id: string; amount: number; status: "unpaid" | "submitted" | "paid";
   proof_path: string | null; note: string | null; submitted_at: string | null; paid_at: string | null; confirmed_by: string | null;
+  payment_id?: string | null; items_amount?: number | null; charges_amount?: number | null;
 };
+export type Payment = {
+  id: string; debtor_id: string; creditor_id: string; amount: number; proof_path: string; note: string | null;
+  status: "submitted" | "approved" | "rejected"; created_at: string; decided_at: string | null; decided_by: string | null;
+};
+
+/** Rekening tujuan transfer: data rekening terstruktur, atau teks bebas lama. */
+export function bankLine(m?: Partial<Member> | null): string | null {
+  if (!m) return null;
+  const main = m.bank_account ? [m.bank_name, m.bank_account, m.bank_holder ? `a.n. ${m.bank_holder}` : ""].filter(Boolean).join(" ") : (m.bank_info || "");
+  const parts = [main, m.ewallet ? `e-wallet: ${m.ewallet}` : ""].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
 export type Duty = { id: string; event_id: string; role: string; notes: string | null; created_by: string | null; created_at: string };
 export type DutyAssignee = { duty_id: string; member_id: string; status: "pending" | "confirmed" | "declined"; reason: string | null };
 
@@ -212,7 +227,7 @@ export function pendingFor(s: Snapshot, memberId: string): Pending {
     .map((i) => {
       const bill = s.bills.get(i.bill_id)!;
       const cr = s.memberById.get(bill.creditor_id);
-      return { ...i, bill, creditor_name: memberName(cr), bank: bill.bank_info || cr?.bank_info || null };
+      return { ...i, bill, creditor_name: memberName(cr), bank: bill.bank_info || bankLine(cr) };
     })
     .sort((a, b) => (a.bill.due_date ?? "9999").localeCompare(b.bill.due_date ?? "9999"));
   const mine = new Map(s.rsvps.filter((r) => r.member_id === memberId).map((r) => [r.event_id, r.status]));
@@ -267,7 +282,9 @@ export const dutyButtons = (d: Pick<Duty, "id" | "role">) => [
 ];
 
 /** Susun pesan reminder; null jika tidak ada yang perlu ditindaklanjuti (=> tidak kirim apa pun). */
-export function buildReminder(m: Member, p: Pending, slot: "pagi" | "sore") {
+/** money=false: bagian hutang/bukti transfer tidak ikut (pengingat uang hanya tanggal 25 & 1, jam 08.00). */
+export function buildReminder(m: Member, p: Pending, slot: "pagi" | "sore", money = true) {
+  if (!money) p = { ...p, outstanding: [], outstandingUnpaidTotal: 0, toVerify: [] };
   const unpaid = p.outstanding.filter((i) => i.status === "unpaid");
   const showToday = slot === "pagi" ? p.todayHadir : [];
   const dutyToday = slot === "pagi" ? p.dutiesToday : [];
@@ -303,7 +320,7 @@ export function buildReminder(m: Member, p: Pending, slot: "pagi" | "sore") {
     L.push("Kalau sudah transfer, upload buktinya di app ya 🙏");
   }
   if (p.toVerify.length) {
-    L.push("", "🧾 <b>Bukti transfer menunggu konfirmasimu</b>");
+    L.push("", "🧾 <b>Bukti transfer menunggu approve-mu</b>");
     for (const i of p.toVerify) L.push(`• ${esc(i.debtor_name)} — ${esc(i.bill.title)} ${rupiah(i.amount)}`);
   }
 
@@ -471,26 +488,33 @@ export async function respondDuty(dutyId: string, me: Member, status: "confirmed
 }
 
 // ---------- pembayaran ----------
-export async function confirmPayment(itemId: string, actor: Member, accept: boolean) {
-  const item = must(await db.from("bill_items").select("*").eq("id", itemId).maybeSingle()) as BillItem | null;
-  if (!item) throw new HttpError(404, "Data tidak ditemukan.");
-  const bill = must(await db.from("bills").select("*").eq("id", item.bill_id).single()) as Bill;
-  if (bill.creditor_id !== actor.id && !(isLead(actor) && isActive(actor))) throw new HttpError(403, "Hanya penerima dana, DL, atau CT yang bisa konfirmasi.");
-  if (item.status === "paid" && accept) return { item, bill, changed: false };
+/** Tanggal pengingat uang (WIB): tanggal 25 dan tanggal 1. */
+export const isMoneyDay = (day = todayWIB()) => day.endsWith("-25") || day.endsWith("-01");
 
-  const patch = accept
-    ? { status: "paid", paid_at: new Date().toISOString(), confirmed_by: actor.id }
-    : { status: "unpaid", paid_at: null, confirmed_by: null };
-  must(await db.from("bill_items").update(patch).eq("id", itemId));
-
+/** Approve / tolak satu pembayaran (bisa mencakup beberapa hutang). Hanya penalang (penerima dana). */
+export async function decidePayment(paymentId: string, actor: Member, accept: boolean) {
+  const pay = must(await db.from("payments").select("*").eq("id", paymentId).maybeSingle()) as Payment | null;
+  if (!pay) throw new HttpError(404, "Pembayaran tidak ditemukan.");
+  if (pay.creditor_id !== actor.id) throw new HttpError(403, "Hanya penalang (penerima transfer) yang bisa approve.");
+  if (pay.status !== "submitted") return { payment: pay, changed: false };
+  const now = new Date().toISOString();
+  const items = must(await db.from("bill_items").select("*").eq("payment_id", pay.id)) as BillItem[];
+  must(await db.from("payments").update({ status: accept ? "approved" : "rejected", decided_at: now, decided_by: actor.id }).eq("id", pay.id));
   if (accept) {
-    const left = must(await db.from("bill_items").select("id").eq("bill_id", bill.id).neq("status", "paid")) as unknown[];
-    if (!left.length) await db.from("bills").update({ closed: true }).eq("id", bill.id);
+    must(await db.from("bill_items").update({ status: "paid", paid_at: now, confirmed_by: actor.id }).eq("payment_id", pay.id));
+    for (const billId of [...new Set(items.map((i) => i.bill_id))]) {
+      const left = must(await db.from("bill_items").select("id").eq("bill_id", billId).neq("status", "paid")) as unknown[];
+      if (!left.length) await db.from("bills").update({ closed: true }).eq("id", billId);
+    }
+  } else {
+    must(await db.from("bill_items").update({ status: "unpaid", payment_id: null, submitted_at: null }).eq("payment_id", pay.id));
   }
-  const debtor = must(await db.from("members").select("*").eq("id", item.debtor_id).single()) as Member;
+  const bills = items.length ? must(await db.from("bills").select("id,title").in("id", items.map((i) => i.bill_id))) as { id: string; title: string }[] : [];
+  const what = bills.map((b) => esc(b.title)).join(", ");
+  const debtor = must(await db.from("members").select("*").eq("id", pay.debtor_id).single()) as Member;
   await sendTo(debtor, accept
-    ? `✅ Transfer <b>${rupiah(item.amount)}</b> untuk <b>${esc(bill.title)}</b> sudah dikonfirmasi ${esc(memberName(actor))}. Terima kasih!`
-    : `ℹ️ Bukti transfer untuk <b>${esc(bill.title)}</b> (${rupiah(item.amount)}) belum bisa dikonfirmasi ${esc(memberName(actor))}. Mohon cek lagi dan upload ulang ya.`,
+    ? `✅ Transfer <b>${rupiah(pay.amount)}</b> (${what}) sudah di-approve ${esc(memberName(actor))}. Hutangnya selesai, terima kasih!`
+    : `ℹ️ Transfer <b>${rupiah(pay.amount)}</b> (${what}) belum bisa di-approve ${esc(memberName(actor))}. Hutangnya kembali terbuka; cek lagi lalu upload ulang ya.`,
     { inline_keyboard: [openAppButton()].filter((r) => r.length) });
-  return { item: { ...item, ...patch }, bill, changed: true };
+  return { payment: { ...pay, status: accept ? "approved" : "rejected" }, changed: true };
 }

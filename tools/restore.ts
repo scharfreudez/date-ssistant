@@ -12,7 +12,7 @@ import postgres from "npm:postgres@3.4.5";
 
 const ORDER = [
   "settings", "members", "events", "rsvps", "event_notes", "duties", "duty_assignees", "duty_messages",
-  "bills", "bill_items", "notes", "resolutions", "resolution_status", "notification_log",
+  "bills", "bill_lines", "bill_line_shares", "payments", "bill_items", "notes", "resolutions", "resolution_status", "notification_log",
 ];
 const [file, ...flags] = Deno.args;
 if (!file) { console.error("Pakai: deno run -A tools/restore.ts <file-backup.json> [--replace]"); Deno.exit(2); }

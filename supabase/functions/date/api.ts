@@ -2,11 +2,12 @@
 // Aturan visibilitas: DL & CT melihat semuanya; DM & Probation hanya melihat data miliknya sendiri.
 import { BUCKET, config, invalidateConfig, storage } from "./db.ts";
 import {
-  activeLeads, activeMembers, approveMember, broadcastEvent, confirmPayment, db, loadRuntime, dutyAccess, HttpError, isActive, isLead,
+  activeLeads, activeMembers, approveMember, bankLine, broadcastEvent, decidePayment, db, loadRuntime, dutyAccess, HttpError, isActive, isLead,
   memberName, must, notifyDutyAssigned, planningStatus, rsvpButtons,
   pendingFor, respondDuty, ROLE_LABEL, sendTo, setRsvp, snapshot, THEMES, upsertMember,
-  type Bill, type BillItem, type Duty, type DutyAssignee, type EventRow, type Member, type Role,
+  type Bill, type BillItem, type Duty, type DutyAssignee, type EventRow, type Member, type Payment, type Role,
 } from "./core.ts";
+import { BillError, computeBill, type Line } from "./billing.ts";
 import { esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, RUNTIME, tgPhoto, validateInitData } from "./telegram.ts";
 
 const cors = {
@@ -77,7 +78,10 @@ const handlers: Record<string, Handler> = {
         pending_members: pendingMembers,
         plan: plan && plan.needed ? { target: plan.target, label: plan.targetLabel } : null,
       } : null,
-      me: { ...fullMember(me), bank_info: me.bank_info, theme: me.theme, is_lead: isLead(me) },
+      me: {
+        ...fullMember(me), bank_info: me.bank_info, theme: me.theme, is_lead: isLead(me), bank: bankLine(me),
+        full_name: me.full_name, phone: me.phone, bank_name: me.bank_name, bank_account: me.bank_account, bank_holder: me.bank_holder, ewallet: me.ewallet,
+      },
       pending: {
         outstanding: p.outstanding.map((i) => ({
           id: i.id, amount: i.amount, status: i.status, title: i.bill.title, kind: i.bill.kind,
@@ -136,7 +140,7 @@ const handlers: Record<string, Handler> = {
     const duties = das.length ? must(await db.from("duties").select("*").in("id", das.map((d) => d.duty_id))) as Duty[] : [];
     const dEvents = duties.length ? must(await db.from("events").select("*").in("id", duties.map((d) => d.event_id)).gte("starts_at", new Date().toISOString())) as EventRow[] : [];
     return {
-      member: { ...fullMember(m), bank_info: m.bank_info, created_at: (m as unknown as { created_at: string }).created_at },
+      member: { ...fullMember(m), bank_info: m.bank_info, bank: bankLine(m), full_name: m.full_name, phone: m.phone, created_at: (m as unknown as { created_at: string }).created_at },
       outstanding: items.map((i) => ({ id: i.id, amount: i.amount, status: i.status, title: bills.find((x) => x.id === i.bill_id)?.title ?? "-" })),
       attendance: past.map((e) => ({ title: e.title, starts_at: e.starts_at, status: rs.find((r) => r.event_id === e.id)?.status ?? null })),
       duties: dEvents.map((e) => {
@@ -170,6 +174,20 @@ const handlers: Record<string, Handler> = {
   async "profile.update"(me, b) {
     const patch: Record<string, unknown> = {};
     if ("bank_info" in b) patch.bank_info = optStr(b.bank_info, 300);
+    // data diri & rekening
+    for (const [k, max] of [["full_name", 120], ["bank_name", 60], ["bank_holder", 120], ["ewallet", 120]] as const) {
+      if (k in b) patch[k] = optStr(b[k], max);
+    }
+    if ("phone" in b) {
+      const v = optStr(b.phone, 30);
+      if (v && !/^\+?[0-9 ()-]{8,20}$/.test(v)) throw new HttpError(400, "Nomor HP/WA tidak valid.");
+      patch.phone = v;
+    }
+    if ("bank_account" in b) {
+      const v = optStr(b.bank_account, 40);
+      if (v && !/^[0-9 .-]{5,30}$/.test(v)) throw new HttpError(400, "Nomor rekening hanya boleh angka (spasi/strip boleh).");
+      patch.bank_account = v;
+    }
     if ("notify_enabled" in b) patch.notify_enabled = !!b.notify_enabled;
     if ("theme" in b) patch.theme = THEMES.includes(b.theme) ? b.theme : "professional";
     must(await db.from("members").update(patch).eq("id", me.id));
@@ -469,12 +487,15 @@ const handlers: Record<string, Handler> = {
   },
 
   // ---------- keuangan ----------
+  // Bill dibuat DL/CT untuk penalang siapa pun, atau anggota untuk dirinya sendiri sebagai penalang.
+  // Hutang selesai hanya setelah penalang approve bukti transfer.
   async "bills.list"(me) {
     const lead = isLead(me);
     const myItems = must(await db.from("bill_items").select("*").eq("debtor_id", me.id)) as BillItem[];
-    const managed = lead // DL/CT: semua tagihan; lainnya: tagihan yang dia terima
+    const managed = lead // DL/CT: semua tagihan; lainnya: tagihan yang dia talangi / buat
       ? must(await db.from("bills").select("*").order("created_at", { ascending: false }).limit(200)) as Bill[]
-      : must(await db.from("bills").select("*").eq("creditor_id", me.id).order("created_at", { ascending: false }).limit(100)) as Bill[];
+      : (must(await db.from("bills").select("*").order("created_at", { ascending: false }).limit(300)) as Bill[])
+        .filter((b) => b.creditor_id === me.id || b.created_by === me.id);
     const billIds = [...new Set([...myItems.map((i) => i.bill_id), ...managed.map((b) => b.id)])];
     const bills = billIds.length ? must(await db.from("bills").select("*").in("id", billIds)) as Bill[] : [];
     const billById = new Map(bills.map((b) => [b.id, b]));
@@ -482,13 +503,21 @@ const handlers: Record<string, Handler> = {
       ? must(await db.from("bill_items").select("*").in("bill_id", managed.map((b) => b.id))) as BillItem[]
       : [];
     const byId = new Map((await everyone()).map((m) => [m.id, m]));
-    const strip = (i: BillItem) => ({ ...i, has_proof: !!i.proof_path, proof_path: undefined });
+    const toApprove = must(await db.from("payments").select("*").eq("creditor_id", me.id).eq("status", "submitted").order("created_at")) as Payment[];
+    const apprItems = toApprove.length ? must(await db.from("bill_items").select("*").in("payment_id", toApprove.map((p) => p.id))) as BillItem[] : [];
+    const apprBills = apprItems.length ? must(await db.from("bills").select("id,title").in("id", apprItems.map((i) => i.bill_id))) as { id: string; title: string }[] : [];
+    const strip = (i: BillItem) => ({ ...i, has_proof: !!i.payment_id || !!i.proof_path, proof_path: undefined });
+    const billOut = (b: Bill) => ({ id: b.id, kind: b.kind, title: b.title, place: b.place, bill_date: b.bill_date, due_date: b.due_date, created_at: b.created_at, grand_total: b.grand_total, closed: b.closed });
     return {
       toPay: myItems.map((i) => {
         const bill = billById.get(i.bill_id)!;
         const cr = byId.get(bill.creditor_id);
-        return { ...strip(i), bill, creditor_name: memberName(cr), bank: bill.bank_info || cr?.bank_info || null };
+        return { ...strip(i), bill: billOut(bill), creditor_id: bill.creditor_id, creditor_name: memberName(cr), bank: bill.bank_info || bankLine(cr) };
       }).sort((a, b) => (a.status === "paid" ? 1 : 0) - (b.status === "paid" ? 1 : 0) || (b.bill.created_at.localeCompare(a.bill.created_at))),
+      toApprove: toApprove.map((p) => ({
+        id: p.id, amount: p.amount, note: p.note, created_at: p.created_at, debtor_name: memberName(byId.get(p.debtor_id)),
+        items: apprItems.filter((i) => i.payment_id === p.id).map((i) => ({ title: apprBills.find((b) => b.id === i.bill_id)?.title ?? "-", amount: i.amount })),
+      })),
       managed: managed.map((bill) => ({
         ...bill,
         mine: bill.creditor_id === me.id,
@@ -499,16 +528,18 @@ const handlers: Record<string, Handler> = {
     };
   },
 
+  /** Tagihan nominal per orang (patungan/kas/piutang). */
   async "bills.create"(me, b) {
     const kind = ["patungan", "kas", "piutang"].includes(b.kind) ? b.kind : "patungan";
     if (kind === "kas") requireLead(me);
     const title = str(b.title, 120);
     if (!title) throw new HttpError(400, "Judul tagihan wajib diisi.");
-    const creditorId = isLead(me) && b.creditor_id ? str(b.creditor_id, 64) : me.id;
+    const creditorId = await pickCreditor(me, b.creditor_id);
     const items = (Array.isArray(b.items) ? b.items : [])
       .map((i: Body) => ({ debtor_id: str(i.debtor_id, 64), amount: Math.round(Number(i.amount)) }))
       .filter((i: { debtor_id: string; amount: number }) => i.debtor_id && i.debtor_id !== creditorId && i.amount > 0);
     if (!items.length) throw new HttpError(400, "Pilih minimal satu anggota dengan nominal lebih dari 0.");
+    await requireActive(items.map((i: { debtor_id: string }) => i.debtor_id));
     const due = str(b.due_date, 10);
     const bill = must(await db.from("bills").insert({
       kind, title, description: optStr(b.description, 1000), creditor_id: creditorId,
@@ -519,32 +550,138 @@ const handlers: Record<string, Handler> = {
       await db.from("bills").delete().eq("id", bill.id);
       throw new HttpError(400, "Rincian gagal disimpan. Pastikan tidak ada anggota yang dipilih dua kali.");
     }
-    const creditor = creditorId === me.id ? me : must(await db.from("members").select("*").eq("id", creditorId).single()) as Member;
-    const bank = bill.bank_info || creditor.bank_info;
-    const debtors = must(await db.from("members").select("*").in("id", items.map((i: { debtor_id: string }) => i.debtor_id)).eq("status", "active")) as Member[];
-    for (const d of debtors) {
-      const amt = items.find((i: { debtor_id: string; amount: number }) => i.debtor_id === d.id)!.amount;
-      await sendTo(d, [
-        `💸 <b>Outstanding baru yang perlu ditransfer</b>`,
-        `${esc(title)} — <b>${rupiah(amt)}</b> ke ${esc(memberName(creditor))}`,
-        bill.due_date ? `Sebelum: ${fmtDate(bill.due_date)}` : "",
-        bank ? `Rekening: <code>${esc(bank)}</code>` : "",
-        bill.description ? `\n${esc(bill.description)}` : "",
-        `\nSetelah transfer, upload buktinya di app ya 🙏`,
-      ].filter(Boolean).join("\n"), { inline_keyboard: [openAppButton("Upload bukti")].filter((r) => r.length) });
-    }
+    await notifyDebtors(bill, items.map((i: { debtor_id: string; amount: number }) => ({ debtor_id: i.debtor_id, total: i.amount })));
     return { bill };
   },
 
-  /** Ingatkan yang belum transfer untuk satu tagihan (penerima dana atau DL/CT). */
+  /** Bill dari struk: item → orang, service/pajak dibagi proporsional, harus sama dengan grand total di struk. */
+  async "bills.create_receipt"(me, b) {
+    const place = str(b.place, 120);
+    if (!place) throw new HttpError(400, "Isi nama tempat (tempat makan / tempat main).");
+    const billDate = str(b.bill_date, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(billDate)) throw new HttpError(400, "Tanggal bill belum valid.");
+    const creditorId = await pickCreditor(me, b.creditor_id);
+    const rp = (v: unknown, name: string, allowNeg = false) => {
+      const n = Math.round(Number(v ?? 0));
+      if (!Number.isFinite(n) || (!allowNeg && n < 0) || Math.abs(n) > 1e10) throw new HttpError(400, `${name} tidak valid.`);
+      return n;
+    };
+    const rawLines = Array.isArray(b.lines) ? b.lines.slice(0, 80) : [];
+    const lines: Line[] = rawLines.map((l: Body, i: number) => {
+      const name = str(l.name, 120);
+      if (!name) throw new HttpError(400, `Nama item baris ${i + 1} masih kosong.`);
+      const qty = Math.max(1, Math.min(999, Math.round(Number(l.qty) || 1)));
+      const shares = (Array.isArray(l.shares) ? l.shares : []).map((s: Body) => ({ member_id: str(s.member_id, 64), units: Math.max(1, Math.min(999, Math.round(Number(s.units) || 1))) }))
+        .filter((s: { member_id: string }) => s.member_id);
+      if (new Set(shares.map((s: { member_id: string }) => s.member_id)).size !== shares.length) throw new HttpError(400, `Item "${name}": ada orang yang dipilih dua kali.`);
+      return { name, qty, amount: rp(l.amount, `Harga item "${name}"`), shares };
+    });
+    const charges = {
+      discount: rp(b.discount, "Diskon"), service_amount: rp(b.service_amount, "Service charge"),
+      tax_amount: rp(b.tax_amount, "Pajak"), adjust_amount: rp(b.adjust_amount, "Pembulatan", true),
+    };
+    let calc;
+    try { calc = computeBill(lines, charges); } catch (e) {
+      if (e instanceof BillError) throw new HttpError(400, e.message);
+      throw e;
+    }
+    const receiptTotal = rp(b.receipt_total, "Grand total struk");
+    if (receiptTotal !== calc.grand_total) {
+      throw new HttpError(400, `Hitungan (${rupiah(calc.grand_total)}) tidak sama dengan grand total di struk (${rupiah(receiptTotal)}), selisih ${rupiah(Math.abs(calc.grand_total - receiptTotal))}. Cek lagi harga item, diskon, service, pajak, atau pembulatan.`);
+    }
+    await requireActive([...new Set(lines.flatMap((l) => l.shares.map((s) => s.member_id)))]);
+    const debts = calc.allocations.filter((a) => a.member_id !== creditorId && a.total > 0);
+    if (!debts.length) throw new HttpError(400, "Semua item milik penalang sendiri, jadi tidak ada hutang yang perlu dibuat.");
+    const due = str(b.due_date, 10);
+    const bill = must(await db.from("bills").insert({
+      kind: "bill", title: place, place, bill_date: billDate, description: optStr(b.description, 1000), creditor_id: creditorId,
+      due_date: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null, created_by: me.id,
+      subtotal: calc.subtotal, grand_total: calc.grand_total, ...charges,
+    }).select("*").single()) as Bill;
+    try {
+      const lineRows = must(await db.from("bill_lines").insert(lines.map((l, i) => ({ bill_id: bill.id, position: i, name: l.name, qty: l.qty, amount: l.amount }))).select("id,position")) as { id: string; position: number }[];
+      const shareRows = lines.flatMap((l, i) => l.shares.map((s) => ({ line_id: lineRows.find((r) => r.position === i)!.id, member_id: s.member_id, units: s.units })));
+      must(await db.from("bill_line_shares").insert(shareRows));
+      must(await db.from("bill_items").insert(debts.map((d) => ({
+        bill_id: bill.id, debtor_id: d.member_id, amount: d.total, items_amount: d.items_amount, charges_amount: d.charges_amount,
+      }))));
+    } catch (e) {
+      await db.from("bills").delete().eq("id", bill.id);
+      throw e;
+    }
+    await notifyDebtors(bill, debts);
+    const mine = calc.allocations.find((a) => a.member_id === creditorId);
+    return { bill, debts: debts.length, creditor_share: mine?.total ?? 0 };
+  },
+
+  /** Rincian bill struk: item, siapa ikut, bagian tiap orang. Untuk peserta, penalang, pembuat, DL/CT. */
+  async "bills.detail"(me, b) {
+    const bill = must(await db.from("bills").select("*").eq("id", str(b.id, 64)).maybeSingle()) as (Bill & Record<string, unknown>) | null;
+    if (!bill) throw new HttpError(404, "Tagihan tidak ditemukan.");
+    const items = must(await db.from("bill_items").select("*").eq("bill_id", bill.id)) as BillItem[];
+    const lines = must(await db.from("bill_lines").select("*").eq("bill_id", bill.id).order("position")) as { id: string; name: string; qty: number; amount: number }[];
+    const shares = lines.length ? must(await db.from("bill_line_shares").select("*").in("line_id", lines.map((l) => l.id))) as { line_id: string; member_id: string; units: number }[] : [];
+    const involved = bill.creditor_id === me.id || bill.created_by === me.id || isLead(me) || items.some((i) => i.debtor_id === me.id) || shares.some((s) => s.member_id === me.id);
+    if (!involved) throw new HttpError(403, "Kamu tidak ikut dalam tagihan ini.");
+    const byId = new Map((await everyone()).map((m) => [m.id, m]));
+    let people: { member_id: string; name: string; items_amount: number; charges_amount: number; total: number; status: string; is_creditor: boolean }[] = [];
+    if (lines.length) { // hitung ulang bagian penalang (tidak disimpan sebagai hutang)
+      const calc = computeBill(lines.map((l) => ({ name: l.name, qty: l.qty, amount: Number(l.amount), shares: shares.filter((s) => s.line_id === l.id) })),
+        { discount: Number(bill.discount), service_amount: Number(bill.service_amount), tax_amount: Number(bill.tax_amount), adjust_amount: Number(bill.adjust_amount) });
+      people = calc.allocations.map((a) => {
+        const it = items.find((i) => i.debtor_id === a.member_id);
+        return {
+          member_id: a.member_id, name: memberName(byId.get(a.member_id)), is_creditor: a.member_id === bill.creditor_id,
+          items_amount: it?.items_amount ?? a.items_amount, charges_amount: it?.charges_amount ?? a.charges_amount, total: it?.amount ?? a.total,
+          status: a.member_id === bill.creditor_id ? "penalang" : it?.status ?? "-",
+        };
+      });
+    } else {
+      people = items.map((i) => ({ member_id: i.debtor_id, name: memberName(byId.get(i.debtor_id)), items_amount: i.amount, charges_amount: 0, total: i.amount, status: i.status, is_creditor: false }));
+    }
+    let receipt_url: string | null = null;
+    if (bill.receipt_path) receipt_url = (await storage.from(BUCKET).createSignedUrl(String(bill.receipt_path), 600)).data?.signedUrl ?? null;
+    const cr = byId.get(bill.creditor_id);
+    return {
+      bill: {
+        id: bill.id, kind: bill.kind, title: bill.title, place: bill.place, bill_date: bill.bill_date, due_date: bill.due_date, description: bill.description,
+        subtotal: bill.subtotal, discount: bill.discount, service_amount: bill.service_amount, tax_amount: bill.tax_amount,
+        adjust_amount: bill.adjust_amount, grand_total: bill.grand_total, closed: bill.closed,
+        creditor_id: bill.creditor_id, creditor_name: memberName(cr), bank: bill.bank_info || bankLine(cr),
+        can_manage: bill.creditor_id === me.id || bill.created_by === me.id || isLead(me),
+      },
+      lines: lines.map((l) => ({
+        name: l.name, qty: l.qty, amount: l.amount,
+        who: shares.filter((s) => s.line_id === l.id).map((s) => ({ name: memberName(byId.get(s.member_id)), units: s.units, me: s.member_id === me.id })),
+      })),
+      people: people.sort((a, b) => Number(b.is_creditor) - Number(a.is_creditor) || a.name.localeCompare(b.name)),
+      receipt_url,
+    };
+  },
+
+  /** Foto struk (opsional, sebagai lampiran untuk dicek peserta). */
+  async "bills.receipt"(me, form: FormData) {
+    const bill = must(await db.from("bills").select("*").eq("id", str(form.get("bill_id"), 64)).maybeSingle()) as (Bill & { receipt_path?: string }) | null;
+    if (!bill) throw new HttpError(404, "Tagihan tidak ditemukan.");
+    if (bill.creditor_id !== me.id && bill.created_by !== me.id && !isLead(me)) throw new HttpError(403, "Hanya pembuat, penalang, atau DL/CT.");
+    const file = checkImage(form.get("file"));
+    const path = `receipts/${bill.id}-${Date.now()}.${file.type.split("/")[1].replace("jpeg", "jpg")}`;
+    const up = await storage.from(BUCKET).upload(path, file, { contentType: file.type });
+    if (up.error) throw new HttpError(500, "Upload gagal. Coba lagi.");
+    if (bill.receipt_path) await storage.from(BUCKET).remove([bill.receipt_path]);
+    must(await db.from("bills").update({ receipt_path: path }).eq("id", bill.id));
+    return { ok: true };
+  },
+
+  /** Ingatkan yang belum transfer untuk satu tagihan (penalang, pembuat, atau DL/CT). */
   async "bills.nudge"(me, b) {
     const bill = must(await db.from("bills").select("*").eq("id", str(b.id, 64)).maybeSingle()) as Bill | null;
     if (!bill) throw new HttpError(404, "Tagihan tidak ditemukan.");
-    if (bill.creditor_id !== me.id && !isLead(me)) throw new HttpError(403, "Kamu tidak bisa mengingatkan tagihan ini.");
+    if (bill.creditor_id !== me.id && bill.created_by !== me.id && !isLead(me)) throw new HttpError(403, "Kamu tidak bisa mengingatkan tagihan ini.");
     const items = must(await db.from("bill_items").select("*").eq("bill_id", bill.id).eq("status", "unpaid")) as BillItem[];
     const ms = items.length ? must(await db.from("members").select("*").in("id", items.map((i) => i.debtor_id)).eq("status", "active")) as Member[] : [];
     const creditor = must(await db.from("members").select("*").eq("id", bill.creditor_id).single()) as Member;
-    const bank = bill.bank_info || creditor.bank_info;
+    const bank = bill.bank_info || bankLine(creditor);
     let sent = 0;
     for (const m of ms) {
       const amt = items.find((i) => i.debtor_id === m.id)!.amount;
@@ -560,59 +697,94 @@ const handlers: Record<string, Handler> = {
   },
 
   async "bills.delete"(me, b) {
-    const bill = must(await db.from("bills").select("*").eq("id", str(b.id, 64)).single()) as Bill;
+    const bill = must(await db.from("bills").select("*").eq("id", str(b.id, 64)).single()) as Bill & { receipt_path?: string };
     if (bill.created_by !== me.id && bill.creditor_id !== me.id && !isLead(me)) throw new HttpError(403, "Kamu tidak bisa menghapus tagihan ini.");
-    const items = must(await db.from("bill_items").select("proof_path").eq("bill_id", bill.id)) as { proof_path: string | null }[];
-    const paths = items.map((i) => i.proof_path).filter(Boolean) as string[];
+    const items = must(await db.from("bill_items").select("status,proof_path,payment_id").eq("bill_id", bill.id)) as { status: string; proof_path: string | null; payment_id: string | null }[];
+    if (items.some((i) => i.status !== "unpaid")) {
+      throw new HttpError(400, "Sudah ada yang transfer untuk tagihan ini, jadi tidak bisa dihapus (riwayat pembayaran harus tetap ada).");
+    }
+    const paths = [...items.map((i) => i.proof_path), bill.receipt_path].filter(Boolean) as string[];
     if (paths.length) await storage.from(BUCKET).remove(paths);
     must(await db.from("bills").delete().eq("id", bill.id));
     return { ok: true };
   },
 
-  async "items.submit_proof"(me, form: FormData) {
-    const itemId = str(form.get("item_id"), 64);
-    const file = form.get("file");
-    if (!(file instanceof File) || !file.size) throw new HttpError(400, "Pilih gambar bukti transfer dulu.");
-    if (file.size > 5 * 1024 * 1024) throw new HttpError(400, "Ukuran gambar maksimal 5 MB.");
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new HttpError(400, "Format gambar harus JPG, PNG, atau WebP.");
-    const item = must(await db.from("bill_items").select("*").eq("id", itemId).maybeSingle()) as BillItem | null;
-    if (!item || item.debtor_id !== me.id) throw new HttpError(404, "Data tidak ditemukan.");
-    if (item.status === "paid") throw new HttpError(400, "Sudah lunas, tidak perlu upload lagi.");
-    const ext = file.type.split("/")[1].replace("jpeg", "jpg");
-    const path = `${item.bill_id}/${item.id}-${Date.now()}.${ext}`;
-    const up = await storage.from(BUCKET).upload(path, file, { contentType: file.type });
-    if (up.error) throw new HttpError(500, "Upload gagal. Coba lagi.");
-    if (item.proof_path) await storage.from(BUCKET).remove([item.proof_path]);
-    must(await db.from("bill_items").update({
-      status: "submitted", proof_path: path, submitted_at: new Date().toISOString(), note: optStr(form.get("note"), 300),
-    }).eq("id", item.id));
-
+  /** Penalang menandai lunas karena dibayar tunai (tanpa bukti transfer). Hanya penalang. */
+  async "items.mark_paid"(me, b) {
+    const item = must(await db.from("bill_items").select("*").eq("id", str(b.id, 64)).maybeSingle()) as BillItem | null;
+    if (!item) throw new HttpError(404, "Hutang tidak ditemukan.");
     const bill = must(await db.from("bills").select("*").eq("id", item.bill_id).single()) as Bill;
-    const creditor = must(await db.from("members").select("*").eq("id", bill.creditor_id).single()) as Member;
-    const r = await tgPhoto(creditor.telegram_id, file,
-      `🧾 <b>${esc(memberName(me))}</b> upload bukti transfer\n${esc(bill.title)} — <b>${rupiah(item.amount)}</b>` +
-        (form.get("note") ? `\nCatatan: ${esc(str(form.get("note"), 300))}` : "") + `\n\nSudah masuk ke rekeningmu?`,
-      { inline_keyboard: [[
-        { text: "✅ Sudah diterima", callback_data: `p:${item.id}:ok` },
-        { text: "❌ Belum masuk", callback_data: `p:${item.id}:no` },
-      ]] });
-    if (!r.ok) await sendTo(creditor, `🧾 ${esc(memberName(me))} upload bukti transfer untuk ${esc(bill.title)}. Cek di app ya.`);
+    if (bill.creditor_id !== me.id) throw new HttpError(403, "Hanya penalang yang bisa menandai lunas.");
+    if (item.status !== "unpaid") throw new HttpError(400, item.status === "paid" ? "Sudah lunas." : "Ada bukti transfer yang menunggu approve-mu; approve dari sana.");
+    const done = must(await db.from("bill_items").update({ status: "paid", paid_at: new Date().toISOString(), confirmed_by: me.id, note: "tunai" })
+      .eq("id", item.id).eq("status", "unpaid").select("id")) as unknown[];
+    if (!done.length) throw new HttpError(409, "Hutang ini baru saja diproses. Muat ulang app.");
+    const left = must(await db.from("bill_items").select("id").eq("bill_id", bill.id).neq("status", "paid")) as unknown[];
+    if (!left.length) await db.from("bills").update({ closed: true }).eq("id", bill.id);
+    const debtor = must(await db.from("members").select("*").eq("id", item.debtor_id).single()) as Member;
+    await sendTo(debtor, `✅ ${esc(memberName(me))} mencatat <b>${esc(bill.title)}</b> (${rupiah(item.amount)}) sudah lunas (tunai).`);
     return { ok: true };
   },
 
-  async "items.confirm"(me, b) {
-    const res = await confirmPayment(str(b.item_id, 64), me, b.accept !== false);
-    return { ok: true, status: res.item.status };
+  /** Bayar satu atau beberapa hutang ke penalang yang sama dengan satu bukti transfer. */
+  async "payments.submit"(me, form: FormData) {
+    let ids: string[] = [];
+    try { ids = JSON.parse(String(form.get("item_ids") ?? "[]")); } catch { /**/ }
+    ids = [...new Set((Array.isArray(ids) ? ids : []).map((x) => str(x, 64)).filter(Boolean))].slice(0, 50);
+    if (!ids.length) throw new HttpError(400, "Pilih hutang yang mau dibayar.");
+    const file = checkImage(form.get("file"));
+    const items = must(await db.from("bill_items").select("*").in("id", ids)) as BillItem[];
+    if (items.length !== ids.length || items.some((i) => i.debtor_id !== me.id)) throw new HttpError(404, "Ada hutang yang tidak ditemukan.");
+    if (items.some((i) => i.status !== "unpaid")) throw new HttpError(400, "Ada hutang yang sudah dibayar atau sedang menunggu approve. Muat ulang app.");
+    const bills = must(await db.from("bills").select("*").in("id", items.map((i) => i.bill_id))) as Bill[];
+    const creditors = [...new Set(bills.map((b) => b.creditor_id))];
+    if (creditors.length !== 1) throw new HttpError(400, "Satu bukti transfer hanya untuk hutang ke orang yang sama.");
+    const amount = items.reduce((a, i) => a + Number(i.amount), 0);
+    const path = `payments/${me.id}/${Date.now()}.${file.type.split("/")[1].replace("jpeg", "jpg")}`;
+    const up = await storage.from(BUCKET).upload(path, file, { contentType: file.type });
+    if (up.error) throw new HttpError(500, "Upload gagal. Coba lagi.");
+    const note = optStr(form.get("note"), 300);
+    const pay = must(await db.from("payments").insert({ debtor_id: me.id, creditor_id: creditors[0], amount, proof_path: path, note }).select("*").single()) as Payment;
+    // kunci: hanya hutang yang masih unpaid yang ikut (mencegah dobel bayar karena dua klik bersamaan)
+    const locked = must(await db.from("bill_items").update({ status: "submitted", payment_id: pay.id, submitted_at: new Date().toISOString() })
+      .in("id", ids).eq("status", "unpaid").select("id")) as unknown[];
+    if (locked.length !== ids.length) {
+      await db.from("bill_items").update({ status: "unpaid", payment_id: null, submitted_at: null }).eq("payment_id", pay.id);
+      await db.from("payments").delete().eq("id", pay.id);
+      await storage.from(BUCKET).remove([path]);
+      throw new HttpError(409, "Hutang ini baru saja diproses dari perangkat lain. Muat ulang app.");
+    }
+    const creditor = must(await db.from("members").select("*").eq("id", creditors[0]).single()) as Member;
+    const list = items.map((i) => `• ${esc(bills.find((b) => b.id === i.bill_id)!.title)} — ${rupiah(i.amount)}`).join("\n");
+    const r = await tgPhoto(creditor.telegram_id, file,
+      `🧾 <b>${esc(memberName(me))}</b> transfer <b>${rupiah(amount)}</b> ke kamu\n${list}` +
+        (note ? `\nCatatan: ${esc(note)}` : "") + `\n\nSudah masuk ke rekeningmu?`,
+      { inline_keyboard: [[
+        { text: "✅ Approve", callback_data: `q:${pay.id}:ok` },
+        { text: "❌ Belum masuk", callback_data: `q:${pay.id}:no` },
+      ]] });
+    if (!r.ok) await sendTo(creditor, `🧾 ${esc(memberName(me))} upload bukti transfer ${rupiah(amount)}. Approve di app ya.`, { inline_keyboard: [openAppButton()].filter((x) => x.length) });
+    return { ok: true, amount, count: items.length };
   },
 
-  async "items.proof_url"(me, b) {
-    const item = must(await db.from("bill_items").select("*").eq("id", str(b.item_id, 64)).maybeSingle()) as BillItem | null;
-    if (!item?.proof_path) throw new HttpError(404, "Belum ada bukti transfer.");
-    const bill = must(await db.from("bills").select("creditor_id").eq("id", item.bill_id).single()) as { creditor_id: string };
-    if (![item.debtor_id, bill.creditor_id].includes(me.id) && !isLead(me)) throw new HttpError(403, "Kamu tidak punya akses ke bukti ini.");
-    const { data, error } = await storage.from(BUCKET).createSignedUrl(item.proof_path, 600);
+  async "payments.decide"(me, b) {
+    const res = await decidePayment(str(b.id, 64), me, b.accept !== false);
+    return { ok: true, changed: res.changed, status: res.payment.status };
+  },
+
+  /** Bukti transfer: lewat id pembayaran, atau id hutang (untuk daftar tagihan). */
+  async "payments.proof_url"(me, b) {
+    let pay: Payment | null = null;
+    if (b.id) pay = must(await db.from("payments").select("*").eq("id", str(b.id, 64)).maybeSingle()) as Payment | null;
+    else if (b.item_id) {
+      const it = must(await db.from("bill_items").select("payment_id").eq("id", str(b.item_id, 64)).maybeSingle()) as { payment_id: string | null } | null;
+      if (it?.payment_id) pay = must(await db.from("payments").select("*").eq("id", it.payment_id).maybeSingle()) as Payment | null;
+    }
+    if (!pay) throw new HttpError(404, "Belum ada bukti transfer.");
+    if (![pay.debtor_id, pay.creditor_id].includes(me.id) && !isLead(me)) throw new HttpError(403, "Kamu tidak punya akses ke bukti ini.");
+    const { data, error } = await storage.from(BUCKET).createSignedUrl(pay.proof_path, 600);
     if (error) throw new HttpError(500, "Gagal membuka bukti. Coba lagi.");
-    return { url: data.signedUrl };
+    return { url: data.signedUrl, payment: { id: pay.id, amount: pay.amount, status: pay.status, note: pay.note, can_decide: pay.creditor_id === me.id && pay.status === "submitted" } };
   },
 
   // ---------- personal notes (privat, termasuk dari DL/CT) ----------
@@ -788,6 +960,46 @@ async function resBoard(year: number) {
   const counts = { none: 0, draft: 0, submitted: 0, final: 0 } as Record<string, number>;
   for (const r of rows) counts[r.stage]++;
   return { rows, counts };
+}
+
+// ---------- helper keuangan ----------
+/** DL/CT boleh menunjuk penalang siapa pun (anggota aktif); anggota lain hanya dirinya sendiri. */
+async function pickCreditor(me: Member, wanted: unknown) {
+  const id = str(wanted, 64);
+  if (!id || id === me.id) return me.id;
+  if (!isLead(me)) throw new HttpError(403, "Kamu hanya bisa membuat tagihan dengan dirimu sendiri sebagai penalang.");
+  const m = must(await db.from("members").select("id,status").eq("id", id).maybeSingle()) as { status: string } | null;
+  if (!m || m.status !== "active") throw new HttpError(400, "Penalang harus anggota aktif.");
+  return id;
+}
+async function requireActive(ids: string[]) {
+  if (!ids.length) return;
+  const rows = must(await db.from("members").select("id").in("id", ids).eq("status", "active")) as unknown[];
+  if (rows.length !== new Set(ids).size) throw new HttpError(400, "Ada orang yang dipilih yang bukan anggota aktif.");
+}
+function checkImage(file: unknown): File {
+  if (!(file instanceof File) || !file.size) throw new HttpError(400, "Pilih gambar dulu.");
+  if (file.size > 5 * 1024 * 1024) throw new HttpError(400, "Ukuran gambar maksimal 5 MB.");
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new HttpError(400, "Format gambar harus JPG, PNG, atau WebP.");
+  return file;
+}
+async function notifyDebtors(bill: Bill, debts: { member_id?: string; debtor_id?: string; total: number; items_amount?: number; charges_amount?: number }[]) {
+  const creditor = must(await db.from("members").select("*").eq("id", bill.creditor_id).single()) as Member;
+  const bank = bill.bank_info || bankLine(creditor);
+  const ids = debts.map((d) => (d.member_id ?? d.debtor_id)!);
+  const ms = must(await db.from("members").select("*").in("id", ids).eq("status", "active")) as Member[];
+  for (const m of ms) {
+    const d = debts.find((x) => (x.member_id ?? x.debtor_id) === m.id)!;
+    await sendTo(m, [
+      `💸 <b>Outstanding baru yang perlu ditransfer</b>`,
+      `${esc(bill.title)}${bill.bill_date ? ` (${fmtDate(bill.bill_date)})` : ""} — <b>${rupiah(d.total)}</b> ke ${esc(memberName(creditor))}`,
+      d.charges_amount ? `Rincian: item ${rupiah(d.items_amount ?? 0)} + service/pajak ${rupiah(d.charges_amount)}` : "",
+      bill.due_date ? `Sebelum: ${fmtDate(bill.due_date)}` : "",
+      bank ? `Rekening: <code>${esc(bank)}</code>` : `Rekening ${esc(memberName(creditor))} belum diisi; tanyakan langsung ya.`,
+      bill.description ? `\n${esc(bill.description)}` : "",
+      `\nSetelah transfer, upload buktinya di app ya 🙏`,
+    ].filter(Boolean).join("\n"), { inline_keyboard: [openAppButton("Lihat rincian & bayar")].filter((r) => r.length) });
+  }
 }
 
 export async function handleApi(req: Request): Promise<Response> {

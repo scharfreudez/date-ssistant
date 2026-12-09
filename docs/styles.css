@@ -195,3 +195,16 @@ textarea { resize: vertical; min-height: 90px; }
 .stepper .st.now { color: var(--text); }
 .stepper .st.now span { border-color: var(--ink); background: var(--btnbg); color: var(--btnfg); }
 .stepper .st.done span { border-color: var(--okfg); background: var(--okbg); color: var(--okfg); }
+
+/* bayar beberapa hutang */
+.pay-row { display: flex; align-items: center; gap: 12px; padding: 10px 0 2px; border-top: 1.5px solid var(--line); cursor: pointer; }
+.pay-row:first-child { border-top: 0; }
+.pay-row .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pay-row input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+.pay-sub { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 0 0 8px 32px; }
+/* bill struk */
+.line-card { box-shadow: none; background: var(--surface2); }
+.three { display: grid; grid-template-columns: 70px 1fr auto; gap: 12px; align-items: end; margin-top: 10px; }
+.three label { display: flex; flex-direction: column; gap: 4px; }
+.chip.ghost { border-style: dashed; }
+.me-tag { font-weight: 800; color: var(--text); }

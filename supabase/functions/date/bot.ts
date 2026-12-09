@@ -1,7 +1,7 @@
 // Webhook Telegram bot: /start, /status, tombol RSVP, tombol konfirmasi transfer.
 // GET ?setup=<CRON_SECRET> => daftarkan webhook, menu button, dan daftar perintah.
 import {
-  approveMember, buildReminder, confirmPayment, db, isActive, isLead, loadRuntime, memberName, planningStatus, quickCreateWeekly, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
+  approveMember, buildReminder, decidePayment, db, isActive, isLead, loadRuntime, memberName, planningStatus, quickCreateWeekly, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
   setRsvp, snapshot, upsertMember,
 } from "./core.ts";
 import { esc, fmtDateTime, hasBotToken, openAppButton, RUNTIME, tg } from "./telegram.ts";
@@ -113,15 +113,15 @@ async function handleCallback(cq: any) {
         ? `👍 Kamu terkonfirmasi tugas <b>${esc(duty.role)}</b> di ${esc(event.title)}.\nPakai chat tugas di app untuk koordinasi (mis. siapa bawa apa).`
         : `Oke, DL/CT sudah dikabari untuk cari pengganti tugas <b>${esc(duty.role)}</b>.`,
         { inline_keyboard: [openAppButton("Buka chat tugas")].filter((r) => r.length) });
-    } else if (type === "p") {
+    } else if (type === "q") { // approve pembayaran (bisa beberapa hutang sekaligus), khusus penalang
       const accept = val === "ok";
-      const res = await confirmPayment(id, me, accept);
-      await answer(accept ? "Dikonfirmasi ✅" : "Ditandai belum masuk");
+      const res = await decidePayment(id, me, accept);
+      await answer(!res.changed ? "Sudah diproses sebelumnya" : accept ? "Di-approve ✅" : "Ditolak");
       if (cq.message) {
         await tg("editMessageReplyMarkup", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
         await tg("sendMessage", {
           chat_id: cq.message.chat.id, reply_to_message_id: cq.message.message_id,
-          text: accept ? (res.changed ? "✅ Tercatat lunas." : "Sudah lunas sebelumnya.") : "Oke, pengirim diminta cek & upload ulang.",
+          text: !res.changed ? `Sudah diproses sebelumnya (${res.payment.status}).` : accept ? "✅ Approved. Hutangnya selesai." : "Oke, hutangnya dibuka lagi dan pengirim diminta cek & upload ulang.",
         });
       }
     } else {

@@ -7,7 +7,7 @@ import { loadRuntime } from "./core.ts";
 /** Urutan aman untuk restore (induk dulu). Harus memuat semua tabel di skema date. */
 export const BACKUP_TABLES = [
   "settings", "members", "events", "rsvps", "event_notes", "duties", "duty_assignees", "duty_messages",
-  "bills", "bill_items", "notes", "resolutions", "resolution_status", "notification_log",
+  "bills", "bill_lines", "bill_line_shares", "payments", "bill_items", "notes", "resolutions", "resolution_status", "notification_log",
 ];
 export const BACKUP_FORMAT = 1;
 
@@ -30,7 +30,12 @@ export async function handleBackup(req: Request): Promise<Response> {
     }
   });
   // Bukti transfer: link unduh sementara (15 menit). Skrip Drive hanya mengunduh yang belum ada.
-  const paths = (tables.bill_items as { proof_path: string | null }[] ?? []).map((i) => i.proof_path).filter(Boolean) as string[];
+  // Semua gambar: bukti transfer lama (per hutang), bukti pembayaran gabungan, foto struk.
+  const paths = [...new Set([
+    ...((tables.bill_items ?? []) as { proof_path: string | null }[]).map((i) => i.proof_path),
+    ...((tables.payments ?? []) as { proof_path: string | null }[]).map((p) => p.proof_path),
+    ...((tables.bills ?? []) as { receipt_path: string | null }[]).map((b) => b.receipt_path),
+  ].filter(Boolean) as string[])];
   let proofs: { path: string; url: string | null }[] = [];
   if (paths.length) {
     // Storage bermasalah tidak boleh menggagalkan backup data; link kosong = ditandai gagal oleh skrip Drive.

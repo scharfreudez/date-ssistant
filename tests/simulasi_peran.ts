@@ -88,12 +88,13 @@ ok("Kas", "CT buat uang kas → 3 anggota dikabari", ["citra", "dewi", "eka"].ev
 r = await call("citra", "bills.create", { kind: "kas", title: "x", items: [{ debtor_id: id("Dewi"), amount: 1 }] });
 ok("Kas", "DM tidak bisa buat uang kas (403)", r.status === 403);
 const itemC = (await call("citra", "home")).body.pending.outstanding[0];
-const fd = new FormData(); fd.append("action", "items.submit_proof"); fd.append("item_id", itemC.id);
+const fd = new FormData(); fd.append("action", "payments.submit"); fd.append("item_ids", JSON.stringify([itemC.id]));
 fd.append("file", new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "b.jpg", { type: "image/jpeg" }));
 const { initData } = await import("./sim_lib.ts");
 const up = await realFetch("http://localhost:8000/date/api", { method: "POST", headers: { "x-telegram-init-data": await initData(U.citra) }, body: fd });
 ok("Kas", "Citra upload bukti transfer", up.status === 200, await up.clone().text());
-await cb("andi", `p:${itemC.id}:ok`);
+const payC = (await call("andi", "bills.list")).body.toApprove[0];
+await cb("andi", `q:${payC.id}:ok`);
 r = await call("citra", "home");
 ok("Kas", "Bendahara konfirmasi lewat tombol bot → Citra lunas", r.body.pending.outstanding.length === 0);
 tg.length = 0;

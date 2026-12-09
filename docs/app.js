@@ -1,7 +1,7 @@
 /* DATE-ssistant — Telegram Mini App (vanilla JS, tanpa build step) */
 (() => {
   "use strict";
-  const CFG = Object.assign({ version: 3 }, window.DATE_CONFIG || {});
+  const CFG = Object.assign({ version: 4 }, window.DATE_CONFIG || {});
   const TG = window.Telegram && window.Telegram.WebApp;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -62,7 +62,7 @@
   ];
   const KIND = { patungan: "Patungan", kas: "Uang Kas", piutang: "Piutang", date: "DATE", hangout: "Hangout" };
   const ROLE = { dl: "Date Leader (DL)", ct: "Core Team (CT)", dm: "Date Member (DM)", probation: "Probation" };
-  const DUTY_PRESETS = ["Konsumsi", "Fasilitator / Coach", "Worship", "Doa pembuka", "Ice breaking", "MC"];
+  const DUTY_PRESETS = ["Konsumsi", "Firman / Sharing", "Fasilitator / Coach", "Worship", "Doa pembuka", "Ice breaking", "MC"];
   const thisYear = new Date().getFullYear();
 
   const state = {
@@ -96,6 +96,11 @@
   // UTIL
   // =====================================================================
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  /** Escape + jadikan URL http(s) bisa diklik (dibuka lewat Telegram). */
+  const linkify = (raw) => String(raw ?? "").split(/(https?:\/\/[^\s<>"']+)/g).map((part, i) => i % 2
+    ? `<a href="#" class="lnk" data-act="absen" data-url="${esc(part.replace(/[.,;:!?)]+$/, ""))}">${esc(part)}</a>`
+    : esc(part)).join("");
+  const isSharing = (role) => /firman|sharing|khotbah|renungan/i.test(role || "");
   const rp = (n) => "Rp" + Math.round(Number(n) || 0).toLocaleString("id-ID");
   function fmt(iso, withTime = true) {
     const d = new Date(iso);
@@ -322,10 +327,12 @@
       h += `<div class="group-title">Hari ini</div>`;
       h += p.todayHadir.map((e) => `<div class="card"><div class="title">${esc(e.title)}</div>
         <div class="meta">${fmt(e.starts_at)}${e.location ? " · " + esc(e.location) : ""}</div>
-        ${absenUrl(e) ? `<div class="actions"><button class="btn primary sm" data-act="absen" data-url="${esc(absenUrl(e))}">📝 Absen di myJPCC</button></div>` : ""}</div>`).join("");
+        <div class="actions">${absenUrl(e) ? `<button class="btn primary sm" data-act="absen" data-url="${esc(absenUrl(e))}">📝 Absen di myJPCC</button>` : ""}
+          <button class="btn sm" data-act="event-notes" data-id="${e.id}">Notes acara</button></div></div>`).join("");
       h += p.dutiesToday.map((d) => `<div class="card"><div class="pills"><span class="pill accent">Tugasmu</span></div>
         <div class="title">${esc(d.role)}</div><div class="meta">${esc(d.event.title)}${d.partners.length ? " · bareng " + esc(d.partners.join(", ")) : ""}</div>
-        <div class="actions"><button class="btn sm" data-act="chat" data-id="${d.id}">💬 Chat tugas</button></div></div>`).join("");
+        <div class="actions"><button class="btn sm" data-act="chat" data-id="${d.id}">💬 Chat tugas</button>
+          ${isSharing(d.role) ? `<button class="btn sm" data-act="event-notes" data-id="${d.event.id}">📝 Notes acara</button>` : ""}</div></div>`).join("");
     }
     if (p.dutiesPending.length) {
       h += `<div class="group-title">Jadwal tugas perlu konfirmasi</div>`;
@@ -365,6 +372,7 @@
     const open = state.openEvent === e.id;
     const link = absenUrl(e);
     const c = e.count;
+    const notesBtn = `<button class="btn sm" data-act="event-notes" data-id="${e.id}">🗒 Notes${e.note_count ? ` (${e.note_count})` : ""}</button>`;
     return `<div class="card">
       <div class="pills"><span class="pill accent">${KIND[e.kind]}</span>${cancelled ? '<span class="pill danger">Dibatalkan</span>' : ""}
         ${e.my_status === "hadir" ? '<span class="pill ok">Kamu hadir</span>' : e.my_status === "tidak" ? '<span class="pill">Kamu tidak hadir</span>' : (!cancelled && !past ? '<span class="pill warn">Belum konfirmasi</span>' : "")}</div>
@@ -376,10 +384,12 @@
           <b>Tidak:</b> ${e.tidak.map((t) => esc(t.name) + (t.reason ? ` (${esc(t.reason)})` : "")).join(", ") || "-"}<br>
           <b>Belum:</b> ${e.belum.map(esc).join(", ") || "-"}</div>` : ""}`
         : `<div class="meta" style="margin-top:6px">${c.hadir} orang sudah konfirmasi hadir</div>`}
+      ${cancelled || past ? `<div class="actions">${notesBtn}</div>` : ""}
       ${!cancelled && !past ? `<div class="actions">
         <button class="btn sm ${e.my_status === "hadir" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="hadir" data-fx="stamp">✅ Hadir</button>
         <button class="btn sm ${e.my_status === "tidak" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-ask="1" data-fx="shake">Tidak bisa</button>
         ${e.my_status === "hadir" && link ? `<button class="btn primary sm" data-act="absen" data-url="${esc(link)}">📝 Absen myJPCC</button>` : ""}
+        ${notesBtn}
       </div>` : ""}
       ${lead() ? `<div class="actions" style="border-top:1.5px solid var(--line);padding-top:8px;margin-top:12px">
         ${!cancelled ? `<button class="btn link" data-act="edit-event" data-id="${e.id}">Edit</button>` : ""}
@@ -458,7 +468,9 @@
         ${d.status !== "confirmed" ? `<button class="btn primary sm" data-act="duty-yes" data-id="${d.id}" data-fx="stamp">👍 Siap</button>` : ""}
         ${d.status !== "declined" ? `<button class="btn sm" data-act="duty-no" data-id="${d.id}" data-fx="shake">Tidak bisa</button>` : ""}
         <button class="btn sm" data-act="chat" data-id="${d.id}">💬 Chat tugas${d.message_count ? ` (${d.message_count})` : ""}</button>
-      </div></div>`;
+        ${isSharing(d.role) ? `<button class="btn sm" data-act="event-notes" data-id="${ev.id}">📝 Isi bahan di Notes acara</button>` : ""}
+      </div>
+      ${isSharing(d.role) ? `<div class="meta" style="margin-top:8px">Taruh bahan pertanyaan &amp; link di Notes acara supaya semua peserta bisa baca.</div>` : ""}</div>`;
   }
   function dutyLeadRow(d) {
     return `<div class="li">
@@ -574,6 +586,35 @@
       };
       $("#chat-send", el).onclick = send;
       $("#chat-in", el).addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+    });
+  }
+
+  // =====================================================================
+  // NOTES ACARA (semua anggota bisa baca & menulis, dengan nama)
+  // =====================================================================
+  async function eventNotesSheet(eventId, editId) {
+    const d = await api("event_notes.list", { event_id: eventId });
+    const editing = editId ? d.notes.find((n) => n.id === editId) : null;
+    openSheet("📝 Notes acara", `
+      <div class="title">${esc(d.event.title)}</div><div class="meta">${fmt(d.event.starts_at)}${d.event.location ? " · " + esc(d.event.location) : ""}</div>
+      <div class="meta" style="margin:6px 0 12px">Semua anggota bisa membaca &amp; menambah notes di sini, tampil dengan namamu. Cocok untuk bahan pertanyaan, ayat, dan link.</div>
+      ${d.notes.length ? d.notes.map((n) => `<div class="card" style="box-shadow:var(--bshadow);margin-bottom:12px">
+        <div class="row between" style="align-items:flex-start"><div class="grow"><span class="title">${n.mine ? "Kamu" : esc(n.name)}</span>
+          ${n.duty_roles.map((r) => `<span class="pill accent" style="margin-left:6px">${esc(r)}</span>`).join("")}
+          <div class="meta">${new Date(n.created_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${n.edited ? " · diedit" : ""}</div></div>
+          <div class="row" style="gap:2px">${n.mine ? `<button class="btn link" data-act="enote-edit" data-event="${eventId}" data-id="${n.id}">Ubah</button>` : ""}
+            ${n.can_delete ? `<button class="btn link danger-text" data-act="enote-del" data-event="${eventId}" data-id="${n.id}">Hapus</button>` : ""}</div></div>
+        <div class="pre" style="margin-top:8px">${linkify(n.body)}</div></div>`).join("") : `<div class="card empty" style="box-shadow:none">Belum ada notes untuk acara ini.</div>`}
+      <label class="field" style="margin-top:6px"><span>${editing ? "Ubah notes-mu" : "Tambah notes"}</span>
+        <textarea id="en-body" maxlength="4000" placeholder="mis. Pertanyaan diskusi:&#10;1. …&#10;Link: https://…">${editing ? esc(editing.body) : ""}</textarea></label>
+      <button class="btn primary block" id="en-save">${editing ? "Simpan perubahan" : "Tambah notes"}</button>
+      ${editing ? `<button class="btn block" data-act="event-notes" data-id="${eventId}" style="margin-top:10px">Batal</button>` : ""}`, (el) => {
+      $("#en-save", el).onclick = () => act(async () => {
+        await api("event_notes.save", { event_id: eventId, id: editing && editing.id, body: $("#en-body", el).value });
+        hapticN("success"); toast(editing ? "Notes diperbarui" : "Notes ditambahkan");
+        await eventNotesSheet(eventId);
+        if (state.events) load.events().then(() => { if (state.tab === "events") rerender(); }).catch(() => {});
+      });
     });
   }
 
@@ -855,6 +896,7 @@
     const rseg = e.target.closest("[data-rseg]");
     if (rseg) { state.resSeg = rseg.dataset.rseg; return rerender(); }
 
+    if (e.target.closest("a.lnk")) e.preventDefault();
     const el = e.target.closest("[data-act]");
     if (!el || el.tagName === "INPUT" || (el.tagName === "LABEL")) return;
     if (act.busy) return;
@@ -905,6 +947,11 @@
         });
       }
       case "chat": return act(() => chatSheet(id));
+      case "event-notes": return act(() => eventNotesSheet(id));
+      case "enote-edit": return act(() => eventNotesSheet(el.dataset.event, id));
+      case "enote-del":
+        if (!(await confirmBox("Hapus notes ini?"))) return;
+        return act(async () => { await api("event_notes.delete", { id }); toast("Notes dihapus"); await eventNotesSheet(el.dataset.event); });
       case "new-duty": return act(() => dutySheet(null, el.dataset.event));
       case "edit-duty": return act(() => dutySheet(state.duties.duties.find((d) => d.id === id)));
       case "delete-duty":

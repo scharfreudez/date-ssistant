@@ -45,6 +45,18 @@ create table public.rsvps (
 );
 create index rsvps_member_idx on public.rsvps (member_id);
 
+-- Notes acara: siapa pun boleh menulis (bahan pertanyaan, link, sharing), tampil dengan nama penulis
+create table public.event_notes (
+  id          uuid primary key default gen_random_uuid(),
+  event_id    uuid not null references public.events(id) on delete cascade,
+  member_id   uuid not null references public.members(id) on delete cascade,
+  body        text not null check (length(body) between 1 and 4000),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index event_notes_event_idx on public.event_notes (event_id, created_at);
+create index event_notes_member_idx on public.event_notes (member_id);
+
 -- Jadwal tugas per acara (konsumsi, fasilitator, worship, dll.)
 create table public.duties (
   id          uuid primary key default gen_random_uuid(),
@@ -150,7 +162,7 @@ create table public.notification_log (
 do $$
 declare t text;
 begin
-  foreach t in array array['members','events','rsvps','duties','duty_assignees','duty_messages','bills','bill_items','notes','resolutions','notification_log'] loop
+  foreach t in array array['members','events','event_notes','rsvps','duties','duty_assignees','duty_messages','bills','bill_items','notes','resolutions','notification_log'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;

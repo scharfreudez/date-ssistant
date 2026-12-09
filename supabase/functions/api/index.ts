@@ -124,6 +124,9 @@ const handlers: Record<string, Handler> = {
       ? must(await db.from("rsvps").select("event_id,member_id,status,reason").in("event_id", ids)) as
         { event_id: string; member_id: string; status: string; reason: string | null }[]
       : [];
+    const notes = ids.length
+      ? must(await db.from("event_notes").select("event_id").in("event_id", ids)) as { event_id: string }[]
+      : [];
     const members = await allMembers();
     const byId = new Map(members.map((m) => [m.id, m]));
     const lead = isLead(me);
@@ -135,6 +138,7 @@ const handlers: Record<string, Handler> = {
         const belum = members.filter((m) => !rs.some((r) => r.member_id === m.id));
         const base = {
           ...e, my_status: rs.find((r) => r.member_id === me.id)?.status ?? null,
+          note_count: notes.filter((n) => n.event_id === e.id).length,
           count: { hadir: hadir.length, tidak: tidak.length, belum: belum.length },
         };
         if (!lead) return base; // DM/Probation: hanya angka, tanpa nama orang lain
@@ -194,6 +198,49 @@ const handlers: Record<string, Handler> = {
     }).select("*").single()) as EventRow;
     const sent = await broadcastEvent(ev);
     return { event: ev, sent };
+  },
+
+  // Notes acara: semua anggota boleh baca & menulis (dengan nama). Edit hanya penulis; hapus penulis atau DL/CT.
+  async "event_notes.list"(me, b) {
+    const ev = must(await db.from("events").select("id,title,starts_at,location,status").eq("id", str(b.event_id, 64)).maybeSingle());
+    if (!ev) throw new HttpError(404, "Acara tidak ditemukan.");
+    const rows = must(await db.from("event_notes").select("*").eq("event_id", str(b.event_id, 64)).order("created_at")) as
+      { id: string; member_id: string; body: string; created_at: string; updated_at: string }[];
+    const members = await allMembers();
+    const byId = new Map(members.map((m) => [m.id, m]));
+    // tandai siapa yang bertugas Firman/Sharing agar notes-nya mudah dikenali
+    const duties = must(await db.from("duties").select("id,role").eq("event_id", str(b.event_id, 64))) as { id: string; role: string }[];
+    const das = duties.length ? must(await db.from("duty_assignees").select("duty_id,member_id").in("duty_id", duties.map((d) => d.id))) as { duty_id: string; member_id: string }[] : [];
+    const roleOf = (mid: string) => das.filter((a) => a.member_id === mid).map((a) => duties.find((d) => d.id === a.duty_id)!.role);
+    return {
+      event: ev,
+      notes: rows.map((n) => ({
+        id: n.id, body: n.body, created_at: n.created_at, edited: n.updated_at > n.created_at,
+        name: memberName(byId.get(n.member_id)), duty_roles: roleOf(n.member_id),
+        mine: n.member_id === me.id, can_delete: n.member_id === me.id || isLead(me),
+      })),
+    };
+  },
+  async "event_notes.save"(me, b) {
+    const body = str(b.body, 4000);
+    if (!body) throw new HttpError(400, "Notes masih kosong.");
+    if (b.id) {
+      const r = must(await db.from("event_notes").update({ body, updated_at: new Date().toISOString() })
+        .eq("id", str(b.id, 64)).eq("member_id", me.id).select("id")) as unknown[];
+      if (!r.length) throw new HttpError(403, "Hanya penulis yang bisa mengubah notes ini.");
+      return { ok: true };
+    }
+    const ev = must(await db.from("events").select("id").eq("id", str(b.event_id, 64)).maybeSingle());
+    if (!ev) throw new HttpError(404, "Acara tidak ditemukan.");
+    must(await db.from("event_notes").insert({ event_id: str(b.event_id, 64), member_id: me.id, body }));
+    return { ok: true };
+  },
+  async "event_notes.delete"(me, b) {
+    let q = db.from("event_notes").delete().eq("id", str(b.id, 64));
+    if (!isLead(me)) q = q.eq("member_id", me.id);
+    const r = must(await q.select("id")) as unknown[];
+    if (!r.length) throw new HttpError(403, "Kamu hanya bisa menghapus notes milikmu.");
+    return { ok: true };
   },
 
   async "rsvp.set"(me, b) {

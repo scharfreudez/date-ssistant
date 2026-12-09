@@ -1,9 +1,8 @@
 name: Deploy Supabase Edge Functions
 
+# Manual saja (Actions → Run workflow). Butuh secret repo SUPABASE_ACCESS_TOKEN & SUPABASE_PROJECT_REF.
+# Function saat ini di-deploy lewat Supabase MCP; workflow ini cadangan.
 on:
-  push:
-    branches: [main]
-    paths: ["supabase/functions/**", "supabase/config.toml"]
   workflow_dispatch:
 
 jobs:

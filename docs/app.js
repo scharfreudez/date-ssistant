@@ -1,11 +1,57 @@
 /* DATE-ssistant — Telegram Mini App (vanilla JS, tanpa build step) */
 (() => {
   "use strict";
+  const CFG = Object.assign({ version: 3 }, window.DATE_CONFIG || {});
   const TG = window.Telegram && window.Telegram.WebApp;
-  const CFG = window.DATE_CONFIG || {};
   const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const view = $("#view");
+  const reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  // =====================================================================
+  // TEMA (gaya dasar Lime: garis & bayangan diset di CSS memakai --ink)
+  // =====================================================================
+  const VARS = ["bg", "surface", "surface2", "text", "muted", "accent", "btnbg", "btnfg", "ink", "line", "focus",
+    "hbg", "htext", "hmuted", "hborder", "logobg", "logofg", "ubg", "utext", "uhover", "uselbg", "uselfg", "danger"];
+  const PILLS = ["okbg", "okfg", "warnbg", "warnfg", "dangerbg", "dangerfg", "accbg", "accfg", "neubg", "neufg"];
+  const THEMES = {
+    professional: { name: "Default - Professional", font: "Inter", hfont: "Inter", hw: 800, r: 14,
+      c: ["#EEF1F6", "#FFFFFF", "#F6F8FB", "#0F1B2D", "#4A5568", "#1D4FB8", "#1D4FB8", "#FFFFFF", "#0F1B2D", "#DCE2EC", "rgba(29,79,184,.25)",
+        "#14284B", "#FFFFFF", "#C3CEE3", "#3B5280", "#FFFFFF", "#14284B", "#FFFFFF", "#33415A", "#E6ECF7", "#14284B", "#FFFFFF", "#B42318"],
+      p: ["#D9F2E4", "#0E5233", "#FFEBC2", "#6B4000", "#FDE0DD", "#8F1D12", "#DCE7FB", "#163E8F", "#E9ECF2", "#3A4558"] },
+    clean: { name: "Clean / Bersih", font: "Inter", hfont: "Inter", hw: 800, r: 12,
+      c: ["#F4F4F5", "#FFFFFF", "#FAFAFA", "#111111", "#52525B", "#111111", "#111111", "#FFFFFF", "#111111", "#E4E4E7", "rgba(0,0,0,.15)",
+        "#FFFFFF", "#111111", "#52525B", "#111111", "#111111", "#FFFFFF", "#FFFFFF", "#3F3F46", "#F0F0F1", "#111111", "#FFFFFF", "#B91C1C"],
+      p: ["#DCFCE7", "#14532D", "#FEF3C7", "#713F12", "#FEE2E2", "#7F1D1D", "#E4E4E7", "#18181B", "#F4F4F5", "#3F3F46"] },
+    dark: { name: "Dark / Gelap", font: "Inter", hfont: "Inter", hw: 800, r: 14,
+      c: ["#0E1014", "#171A21", "#1E222B", "#E8EBF0", "#A3ABB9", "#8AB4FF", "#8AB4FF", "#0E1014", "#4A5262", "#2A2F3A", "rgba(138,180,255,.3)",
+        "#141820", "#E8EBF0", "#A3ABB9", "#4A5262", "#8AB4FF", "#0E1014", "#171A21", "#C4CAD6", "#232833", "#8AB4FF", "#0E1014", "#FF8A80"],
+      p: ["#12301F", "#7FD8A6", "#33270F", "#F5C26B", "#3A1715", "#FF9C93", "#1C2A44", "#A9C8FF", "#232833", "#C4CAD6"] },
+    cute: { name: "Cute / Imut", font: "Nunito", hfont: "Fredoka", hw: 700, r: 18,
+      c: ["#FFF1F6", "#FFFFFF", "#FFF8FB", "#3A1F2B", "#7A4A5E", "#A3285A", "#A3285A", "#FFFFFF", "#3A1F2B", "#F6D9E5", "rgba(163,40,90,.25)",
+        "#FFD6E5", "#3A1F2B", "#7A3553", "#3A1F2B", "#A3285A", "#FFFFFF", "#FFFFFF", "#5C3445", "#FFE4EE", "#A3285A", "#FFFFFF", "#A01E2E"],
+      p: ["#DDF5E6", "#1D5E3A", "#FFEBC7", "#6E4300", "#FFDDE2", "#8A1526", "#FFE0EC", "#8C1F4C", "#F7E8EF", "#5C3445"] },
+    classic: { name: "Classic / Klasik", font: "Inter", hfont: "Playfair Display", hw: 800, r: 10,
+      c: ["#F6F0E3", "#FFFBF2", "#FBF5E8", "#1B2A41", "#55606F", "#1B2A41", "#1B2A41", "#F6F0E3", "#1B2A41", "#E6DCC6", "rgba(176,141,60,.35)",
+        "#1B2A41", "#F6F0E3", "#D9C79A", "#B08D3C", "#B08D3C", "#1B2A41", "#FFFBF2", "#3A4558", "#F0E6CF", "#1B2A41", "#F6F0E3", "#9B2C1F"],
+      p: ["#E1EFDD", "#2D5A27", "#F6E7C1", "#6A4A0C", "#F6DCD6", "#82261A", "#EFE3C4", "#5E4613", "#EDE6D6", "#3A4558"] },
+  };
+  function applyTheme(key) {
+    const t = THEMES[key] || THEMES.professional;
+    const s = document.documentElement.style;
+    VARS.forEach((v, i) => s.setProperty("--" + v, t.c[i]));
+    PILLS.forEach((v, i) => s.setProperty("--" + v, t.p[i]));
+    s.setProperty("--font", `"${t.font}", system-ui, sans-serif`);
+    s.setProperty("--hfont", `"${t.hfont}", "${t.font}", system-ui, sans-serif`);
+    s.setProperty("--hw", t.hw);
+    s.setProperty("--r", t.r + "px");
+    try { TG.setHeaderColor(t.c[VARS.indexOf("hbg")]); TG.setBackgroundColor(t.c[0]); } catch (_) { /* noop */ }
+    state.theme = THEMES[key] ? key : "professional";
+  }
+
+  // =====================================================================
+  // KONSTANTA & STATE
+  // =====================================================================
   const CATS = [
     { key: "karier", ico: "💼", label: "Karier & Profesional" },
     { key: "keuangan", ico: "💰", label: "Keuangan & Investasi" },
@@ -15,406 +61,354 @@
     { key: "gaya_hidup", ico: "✨", label: "Gaya Hidup & Pengalaman" },
   ];
   const KIND = { patungan: "Patungan", kas: "Uang Kas", piutang: "Piutang", date: "DATE", hangout: "Hangout" };
+  const ROLE = { dl: "Date Leader (DL)", ct: "Core Team (CT)", dm: "Date Member (DM)", probation: "Probation" };
+  const DUTY_PRESETS = ["Konsumsi", "Fasilitator / Coach", "Worship", "Doa pembuka", "Ice breaking", "MC"];
   const thisYear = new Date().getFullYear();
 
   const state = {
-    tab: "home", home: null, members: null, bills: null, events: null, notes: null,
-    moneySeg: "pay", resSeg: "mine", resYear: new Date().getMonth() >= 10 ? thisYear + 1 : thisYear,
-    resolutions: null, noteQuery: "", showPast: false, openEvent: null,
+    theme: "professional", tab: "home", home: null, members: null, bills: null, events: null, duties: null,
+    notes: null, resolutions: null, moneySeg: "pay", resSeg: "mine",
+    resYear: new Date().getMonth() >= 10 ? thisYear + 1 : thisYear,
+    noteQuery: "", showPast: false, openEvent: null, chatTimer: null,
   };
+  const me = () => state.home && state.home.me;
+  const lead = () => !!(me() && me().is_lead);
 
-  // ---------- util ----------
+  const ICON = {
+    home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+    events: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    duties: '<path d="M9 5h11M9 12h11M9 19h11"/><path d="M3.5 5l1.5 1.5L7.5 4M3.5 12l1.5 1.5L7.5 11M3.5 19l1.5 1.5L7.5 18"/>',
+    money: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>',
+    resolutions: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>',
+    notes: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>',
+  };
+  const TABS = [
+    { key: "home", label: "Beranda" },
+    { key: "events", label: "Acara" },
+    { key: "duties", label: "Jadwal" },
+    { key: "money", label: "Outstanding" },
+    { key: "resolutions", label: "Resolusi" },
+    { key: "notes", label: "Notes" },
+  ];
+  const VIEWS = TABS.map((t) => t.key).concat("team"); // "team" dibuka dari menu ⋯ (DL/CT)
+
+  // =====================================================================
+  // UTIL
+  // =====================================================================
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const rp = (n) => "Rp" + Math.round(Number(n) || 0).toLocaleString("id-ID");
-  const fmtDT = (iso) => {
+  function fmt(iso, withTime = true) {
     const d = new Date(iso);
     const day = d.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", weekday: "short", day: "numeric", month: "short" });
+    if (!withTime) return day;
     const t = d.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false });
     return `${day}, ${t} WIB`;
-  };
+  }
   const fmtD = (ymd) => ymd ? new Date(ymd + "T12:00:00+07:00").toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "";
-  const wibParts = (iso) => {
-    const d = new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString();
-    return { date: d.slice(0, 10), time: d.slice(11, 16) };
-  };
+  const todayYMD = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const overdue = (ymd) => ymd && ymd < todayYMD();
+  const wibParts = (iso) => { const d = new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString(); return { date: d.slice(0, 10), time: d.slice(11, 16) }; };
+  const isPast = (e) => new Date(e.starts_at).getTime() + 6 * 3600e3 < Date.now();
   const haptic = (t = "light") => { try { TG.HapticFeedback.impactOccurred(t); } catch (_) { /* noop */ } };
-  const notifyHaptic = (t) => { try { TG.HapticFeedback.notificationOccurred(t); } catch (_) { /* noop */ } };
+  const hapticN = (t) => { try { TG.HapticFeedback.notificationOccurred(t); } catch (_) { /* noop */ } };
 
   function toast(msg) {
     const el = $("#toast");
-    el.textContent = msg;
-    el.classList.remove("hidden");
-    clearTimeout(toast.t);
-    toast.t = setTimeout(() => el.classList.add("hidden"), 2600);
+    el.textContent = msg; el.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2800);
   }
-  function confirmBox(msg) {
-    return new Promise((res) => {
-      try { TG.showConfirm(msg, (ok) => res(!!ok)); } catch (_) { res(window.confirm(msg)); }
-    });
-  }
-  function openLink(url) {
-    try { TG.openLink(url); } catch (_) { window.open(url, "_blank"); }
-  }
-  async function copy(text) {
-    try { await navigator.clipboard.writeText(text); toast("Disalin"); } catch (_) { toast(text); }
+  const confirmBox = (msg) => new Promise((res) => { try { TG.showConfirm(msg, (ok) => res(!!ok)); } catch (_) { res(window.confirm(msg)); } });
+  const promptBox = (msg) => Promise.resolve(window.prompt(msg, "") ?? null);
+  function openLink(url) { try { TG.openLink(url); } catch (_) { window.open(url, "_blank"); } }
+  async function copy(text) { try { await navigator.clipboard.writeText(text); toast("Disalin"); } catch (_) { toast(text); } }
+
+  // =====================================================================
+  // ANIMASI KLIK
+  // =====================================================================
+  const fx = {
+    ripple(el, e) {
+      if (reduceMotion || !el || !e) return;
+      const r = el.getBoundingClientRect(); const s = Math.max(r.width, r.height);
+      const d = document.createElement("span"); d.className = "fx-ripple";
+      d.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - r.left - s / 2}px;top:${e.clientY - r.top - s / 2}px`;
+      el.appendChild(d); setTimeout(() => d.remove(), 550);
+    },
+    cls(el, c, ms = 500) { if (reduceMotion || !el) return; el.classList.remove(c); void el.offsetWidth; el.classList.add(c); setTimeout(() => el.classList.remove(c), ms); },
+    stamp(el) {
+      if (reduceMotion || !el) return;
+      const r = el.getBoundingClientRect(); const d = document.createElement("div");
+      d.className = "fx-stamp"; d.textContent = "✓ OK";
+      d.style.left = r.left + r.width / 2 + "px"; d.style.top = r.top + r.height / 2 + "px";
+      document.body.appendChild(d); setTimeout(() => d.remove(), 750);
+    },
+    confetti(el) {
+      if (reduceMotion || !el) return;
+      const r = el.getBoundingClientRect();
+      const colors = ["--btnbg", "--okfg", "--warnfg", "--dangerfg", "--accfg"].map((v) => getComputedStyle(document.documentElement).getPropertyValue(v));
+      for (let i = 0; i < 22; i++) {
+        const c = document.createElement("i"); c.className = "fx-confetti";
+        c.style.cssText = `left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px;background:${colors[i % colors.length]};` +
+          `--dx:${(Math.random() - .5) * 220}px;--dy:${-40 - Math.random() * 140}px;--rot:${Math.random() * 720}deg`;
+        document.body.appendChild(c); setTimeout(() => c.remove(), 950);
+      }
+    },
+  };
+  function playFx(el, e) {
+    const kind = el.dataset.fx || (el.classList.contains("tab") ? "bounce" : el.classList.contains("chip") ? "jelly" : el.classList.contains("btn") ? "ripple" : "");
+    if (kind === "ripple") fx.ripple(el, e);
+    else if (kind === "bounce") fx.cls(el, "fx-bounce", 380);
+    else if (kind === "jelly") fx.cls(el, "fx-jelly", 480);
+    else if (kind === "shake") fx.cls(el, "fx-shake", 420);
+    else if (kind === "spin") fx.cls(el, "fx-spin", 420);
+    else if (kind === "shine") fx.cls(el, "fx-shine", 650);
+    else if (kind === "stamp") fx.stamp(el);
+    else if (kind === "confetti") fx.confetti(el);
   }
 
-  // ---------- API ----------
-  async function api(action, data = {}) {
+  // =====================================================================
+  // API + satu aksi pada satu waktu
+  // =====================================================================
+  async function request(body, isForm) {
     const r = await fetch(CFG.apiUrl, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-telegram-init-data": TG.initData },
-      body: JSON.stringify({ action, ...data }),
-    });
-    const j = await r.json().catch(() => ({ error: "Respon server tidak valid" }));
-    if (!r.ok) throw new Error(j.error || "Gagal");
+      headers: isForm ? { "x-telegram-init-data": TG.initData } : { "content-type": "application/json", "x-telegram-init-data": TG.initData },
+      body: isForm ? body : JSON.stringify(body),
+    }).catch(() => { throw new Error("Tidak ada koneksi. Cek internet lalu coba lagi."); });
+    const j = await r.json().catch(() => ({ error: "Server sedang bermasalah. Coba lagi sebentar." }));
+    if (!r.ok) throw new Error(j.error || "Gagal memproses. Coba lagi.");
     return j;
   }
-  async function apiForm(fd) {
-    const r = await fetch(CFG.apiUrl, { method: "POST", headers: { "x-telegram-init-data": TG.initData }, body: fd });
-    const j = await r.json().catch(() => ({ error: "Respon server tidak valid" }));
-    if (!r.ok) throw new Error(j.error || "Gagal");
-    return j;
-  }
-  async function run(btn, fn) {
-    if (btn) btn.disabled = true;
-    try { return await fn(); } catch (e) { notifyHaptic("error"); toast(e.message); throw e; } finally { if (btn) btn.disabled = false; }
+  const api = (action, data = {}) => request({ action, ...data });
+  const apiForm = (fd) => request(fd, true);
+
+  /** Semua aksi yang memanggil API lewat act(): hanya satu request berjalan, tombol lain diredupkan. */
+  async function act(fn, onDone) {
+    if (act.busy) return;
+    act.busy = true; document.body.classList.add("busy");
+    try { const r = await fn(); if (onDone) onDone(r); return r; } catch (e) { hapticN("error"); toast(e.message); } finally { act.busy = false; document.body.classList.remove("busy"); }
   }
 
-  // ---------- sheet ----------
+  // =====================================================================
+  // SHEET & MENU
+  // =====================================================================
   function openSheet(title, html, mount) {
+    closeMenu();
     $("#sheet-title").textContent = title;
     $("#sheet-body").innerHTML = html;
-    $("#sheet").classList.remove("hidden");
+    $("#sheet").hidden = false;
     if (mount) mount($("#sheet-body"));
   }
-  function closeSheet() { $("#sheet").classList.add("hidden"); $("#sheet-body").innerHTML = ""; }
+  function closeSheet() { $("#sheet").hidden = true; $("#sheet-body").innerHTML = ""; clearInterval(state.chatTimer); }
   $("#sheet").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeSheet(); });
 
-  // ---------- data loaders ----------
+  function renderMenu() {
+    const m = me();
+    return `<div class="mh">Tema</div><div class="chips">${Object.entries(THEMES).map(([k, t]) =>
+      `<button class="chip" data-act="theme" data-key="${k}" aria-pressed="${state.theme === k}">${esc(t.name)}</button>`).join("")}</div>
+      <hr><button class="mi" data-act="edit-bank">Rekening penerima transfer <span class="meta">${m.bank_info ? "Ubah" : "Isi"}</span></button>
+      <label class="mi check"><span>Pengingat 08.00 &amp; 18.00</span><input type="checkbox" data-act="toggle-notif" ${m.notify_enabled ? "checked" : ""}/></label>
+      ${!m.bot_started ? `<button class="mi" data-act="enable-notif">Aktifkan notifikasi bot <span class="pill warn">Belum aktif</span></button>` : ""}
+      <hr><button class="mi" data-act="copy" data-text="${m.telegram_id}">Telegram ID <span class="meta">${m.telegram_id}</span></button>
+      <div class="mi" style="cursor:default">Peran <span class="meta">${esc(ROLE[m.role])}</span></div>
+      ${m.is_lead ? `<hr><button class="mi" data-goto="team">Kelola tim &amp; peran <span class="meta">DL/CT</span></button>` : ""}`;
+  }
+  function toggleMenu() {
+    const el = $("#menu");
+    if (!el.hidden) return closeMenu();
+    el.innerHTML = renderMenu(); el.hidden = false; fx.cls(el, "fx-in", 250);
+  }
+  function closeMenu() { $("#menu").hidden = true; }
+  document.addEventListener("click", (e) => { if (!$("#menu").hidden && !e.target.closest("#menu, #menu-btn")) closeMenu(); }, true);
+
+  // =====================================================================
+  // DATA & NAVIGASI
+  // =====================================================================
   const load = {
     home: async () => (state.home = await api("home")),
-    members: async () => (state.members = state.members || await api("members.list")),
+    members: async () => (state.members = await api("members.list")),
     bills: async () => (state.bills = await api("bills.list")),
     events: async () => (state.events = await api("events.list")),
+    duties: async () => (state.duties = await api("duties.list")),
     notes: async () => (state.notes = await api("notes.list")),
     resolutions: async () => (state.resolutions = await api("resolutions.list", { year: state.resYear })),
+    team: async () => (state.members = await api("members.list")),
   };
-  const me = () => state.home && state.home.me;
+  const DATA_KEY = { home: "home", events: "events", duties: "duties", money: "bills", resolutions: "resolutions", notes: "notes", team: "members" };
+  const LOADER = { home: "home", events: "events", duties: "duties", money: "bills", resolutions: "resolutions", notes: "notes", team: "team" };
+  const RENDER = {};
 
-  // ---------- render dispatcher ----------
-  async function show(tab, { reload = true } = {}) {
-    state.tab = tab;
-    document.querySelectorAll("#tabbar button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-    const needs = { home: "home", money: "bills", events: "events", notes: "notes", resolutions: "resolutions" }[tab];
-    if (reload || !state[needs]) {
-      if (!state[needs]) view.innerHTML = `<div class="loading">Memuat…</div>`;
-      try { await load[needs](); } catch (e) { view.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-    }
-    render();
+  function badgeCounts() {
+    const p = state.home ? state.home.pending : null;
+    if (!p) return {};
+    return {
+      home: 0,
+      events: p.unconfirmed.length,
+      duties: p.dutiesPending.length,
+      money: p.outstanding.filter((i) => i.status === "unpaid").length + p.toVerify.length,
+    };
   }
-  function render() {
-    const fn = { home: renderHome, money: renderMoney, events: renderEvents, notes: renderNotes, resolutions: renderResolutions }[state.tab];
-    view.innerHTML = fn();
+  function renderTabs() {
+    const b = badgeCounts();
+    $("#tabs").innerHTML = `<div class="seg-wrap">${TABS.map((t) =>
+      `<button class="tab" role="tab" data-tab="${t.key}" aria-selected="${state.tab === t.key}" title="${t.label}" aria-label="${t.label}${b[t.key] ? `, ${b[t.key]} perlu tindakan` : ""}">` +
+      `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[t.key]}</svg><span class="lbl">${t.label}</span>${b[t.key] ? `<span class="badge">${b[t.key]}</span>` : ""}</button>`).join("")}</div>`;
+    const sel = $(`#tabs [data-tab="${state.tab}"]`);
+    if (sel) sel.scrollIntoView({ block: "nearest", inline: "center" });
+  }
+  const HDR_ACTION = {
+    events: () => lead() && ["+ Acara", "new-event"],
+    duties: () => lead() && ["+ Jadwal", "new-duty"],
+    money: () => ["+ Tagihan", "new-bill"],
+    notes: () => ["+ Catatan", "open-note"],
+  };
+  function renderHeader() {
+    const m = me();
+    $("#who-name").textContent = m ? m.name : "";
+    $("#who-role").textContent = m ? ROLE[m.role] : "";
+    const a = HDR_ACTION[state.tab] && HDR_ACTION[state.tab]();
+    const b = $("#hdr-action");
+    if (a) { b.hidden = false; b.textContent = a[0]; b.dataset.act = a[1]; } else b.hidden = true;
+  }
+
+  async function show(tab, { reload = true } = {}) {
+    if (tab === "team" && !lead()) tab = "home";
+    state.tab = tab; closeMenu();
+    renderTabs(); renderHeader();
+    const key = DATA_KEY[tab];
+    if (reload || !state[key]) {
+      if (!state[key]) view.innerHTML = `<div class="loading">Memuat…</div>`;
+      try { await load[LOADER[tab]](); } catch (e) { view.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    }
+    if (state.tab !== tab) return;
+    view.innerHTML = RENDER[tab]();
     window.scrollTo({ top: 0 });
   }
-  const rerender = () => { const y = window.scrollY; view.innerHTML = ({ home: renderHome, money: renderMoney, events: renderEvents, notes: renderNotes, resolutions: renderResolutions })[state.tab](); window.scrollTo({ top: y }); };
+  function rerender() {
+    const y = window.scrollY;
+    renderTabs(); renderHeader();
+    view.innerHTML = RENDER[state.tab]();
+    window.scrollTo({ top: y });
+  }
+  async function reloadAll(...keys) {
+    await Promise.all(keys.map((k) => load[k]().catch(() => {})));
+    rerender();
+  }
 
   // =====================================================================
   // BERANDA
   // =====================================================================
-  function renderHome() {
-    const { me: m, pending: p } = state.home;
-    const unpaid = p.outstanding.filter((i) => i.status === "unpaid");
-    const waiting = p.outstanding.filter((i) => i.status === "submitted");
-    const allClear = !unpaid.length && !p.unconfirmed.length && !p.toVerify.length && !p.todayHadir.length;
-    let h = "";
+  const statusPill = (s) => s === "paid" ? `<span class="pill ok">Lunas</span>` : s === "submitted" ? `<span class="pill warn">Menunggu konfirmasi</span>` : `<span class="pill danger">Belum ditransfer</span>`;
+  const dutyPill = (s) => s === "confirmed" ? `<span class="pill ok">Siap</span>` : s === "declined" ? `<span class="pill danger">Tidak bisa</span>` : `<span class="pill warn">Belum konfirmasi</span>`;
+  const absenUrl = (e) => e.absen_url || CFG.myjpccUrl || "";
 
-    if (!m.bot_started) {
-      h += `<div class="banner"><b>Aktifkan notifikasi.</b> Izinkan bot mengirim pesan supaya pengingat jam 08.00 &amp; 18.00 masuk.
+  RENDER.home = () => {
+    const p = state.home.pending;
+    const unpaid = p.outstanding.filter((i) => i.status === "unpaid");
+    const nothing = !unpaid.length && !p.unconfirmed.length && !p.toVerify.length && !p.todayHadir.length && !p.dutiesPending.length && !p.dutiesToday.length;
+    let h = "";
+    if (!me().bot_started) {
+      h += `<div class="card" style="background:var(--warnbg);color:var(--warnfg)"><b>Notifikasi belum aktif.</b> Izinkan bot mengirim pesan supaya pengingat 08.00 &amp; 18.00 masuk.
         <div class="actions"><button class="btn primary sm" data-act="enable-notif">Aktifkan</button></div></div>`;
     }
-    if (allClear) {
-      h += `<div class="card empty"><div class="big">🎉</div>Semua beres. Tidak ada outstanding atau acara yang perlu dikonfirmasi.</div>`;
-    }
+    h += `<div class="metrics">
+      <button class="metric ${unpaid.length ? "hot" : ""}" data-goto="money"><div class="k">Outstanding</div><div class="v">${rp(p.outstandingUnpaidTotal)}</div></button>
+      <button class="metric ${p.unconfirmed.length ? "hot" : ""}" data-goto="events"><div class="k">Belum konfirmasi hadir</div><div class="v">${p.unconfirmed.length}</div></button>
+      <button class="metric ${p.dutiesPending.length ? "hot" : ""}" data-goto="duties"><div class="k">Tugas belum dikonfirmasi</div><div class="v">${p.dutiesPending.length}</div></button>
+      <button class="metric ${p.toVerify.length ? "hot" : ""}" data-goto="money" data-seg-to="managed"><div class="k">Bukti menunggu cek saya</div><div class="v">${p.toVerify.length}</div></button>
+    </div>`;
+    if (nothing) h += `<div class="card empty"><div class="big">🎉</div>Semua beres. Tidak ada yang perlu ditindaklanjuti.</div>`;
 
-    if (p.todayHadir.length) {
-      h += `<div class="section-title">Hari ini</div>`;
+    if (p.todayHadir.length || p.dutiesToday.length) {
+      h += `<div class="group-title">Hari ini</div>`;
       h += p.todayHadir.map((e) => `<div class="card"><div class="title">${esc(e.title)}</div>
-        <div class="meta">${fmtDT(e.starts_at)}${e.location ? " · " + esc(e.location) : ""}</div>
+        <div class="meta">${fmt(e.starts_at)}${e.location ? " · " + esc(e.location) : ""}</div>
         ${absenUrl(e) ? `<div class="actions"><button class="btn primary sm" data-act="absen" data-url="${esc(absenUrl(e))}">📝 Absen di myJPCC</button></div>` : ""}</div>`).join("");
+      h += p.dutiesToday.map((d) => `<div class="card"><div class="pills"><span class="pill accent">Tugasmu</span></div>
+        <div class="title">${esc(d.role)}</div><div class="meta">${esc(d.event.title)}${d.partners.length ? " · bareng " + esc(d.partners.join(", ")) : ""}</div>
+        <div class="actions"><button class="btn sm" data-act="chat" data-id="${d.id}">💬 Chat tugas</button></div></div>`).join("");
     }
-
+    if (p.dutiesPending.length) {
+      h += `<div class="group-title">Jadwal tugas perlu konfirmasi</div>`;
+      h += p.dutiesPending.map((d) => dutyMineCard({ ...d, status: "pending", assignees: d.partners.map((n) => ({ name: n })) }, d.event)).join("");
+    }
     if (p.unconfirmed.length) {
-      h += `<div class="section-title">Konfirmasi kehadiran</div>`;
-      h += p.unconfirmed.map((e) => `<div class="card">
-        <div class="row between"><div class="grow"><span class="pill accent">${KIND[e.kind]}</span>
-          <div class="title" style="margin-top:4px">${esc(e.title)}</div>
-          <div class="meta">${fmtDT(e.starts_at)}${e.location ? " · " + esc(e.location) : ""}</div></div></div>
-        <div class="actions"><button class="btn primary sm" data-act="rsvp" data-id="${e.id}" data-status="hadir">✅ Hadir</button>
-          <button class="btn sm" data-act="rsvp" data-id="${e.id}" data-status="tidak">Tidak bisa</button></div></div>`).join("");
+      h += `<div class="group-title">Konfirmasi kehadiran</div>`;
+      h += p.unconfirmed.map((e) => `<div class="card"><div class="pills"><span class="pill accent">${KIND[e.kind]}</span></div>
+        <div class="title">${esc(e.title)}</div><div class="meta">${fmt(e.starts_at)}${e.location ? " · " + esc(e.location) : ""}</div>
+        <div class="actions"><button class="btn primary sm" data-act="rsvp" data-id="${e.id}" data-status="hadir" data-fx="stamp">✅ Hadir</button>
+          <button class="btn sm" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-fx="shake">Tidak bisa</button></div></div>`).join("");
     }
-
-    if (unpaid.length || waiting.length) {
-      h += `<div class="section-title">Outstanding yang perlu ditransfer <button class="btn ghost sm" data-goto="money">Lihat semua</button></div>`;
-      h += `<div class="card flat">`;
-      if (unpaid.length) h += `<div class="list-item"><div class="meta">Total belum ditransfer</div><div class="big-number">${rp(p.outstandingUnpaidTotal)}</div></div>`;
-      h += p.outstanding.map((i) => `<div class="list-item row">
-        <div class="grow"><div class="title ellipsis">${esc(i.title)}</div>
-          <div class="meta">ke ${esc(i.creditor_name)}${i.due_date ? " · sebelum " + fmtD(i.due_date) : ""}</div></div>
+    if (p.outstanding.length) {
+      h += `<div class="group-title">Outstanding yang perlu ditransfer <button class="btn link" data-goto="money">Lihat semua</button></div><div class="card flat">`;
+      h += p.outstanding.map((i) => `<div class="li row"><div class="grow"><div class="title ellipsis">${esc(i.title)}</div>
+          <div class="meta">ke ${esc(i.creditor_name)}${i.due_date ? ` · <span class="${overdue(i.due_date) ? "late" : ""}">sebelum ${fmtD(i.due_date)}${overdue(i.due_date) ? " (lewat)" : ""}</span>` : ""}</div></div>
         <div style="text-align:right"><div class="amount">${rp(i.amount)}</div>
           ${i.status === "submitted" ? `<span class="pill warn">Menunggu konfirmasi</span>` : `<button class="btn sm" data-act="upload" data-id="${i.id}">Upload bukti</button>`}</div></div>`).join("");
       h += `</div>`;
     }
-
     if (p.toVerify.length) {
-      h += `<div class="section-title">Bukti transfer menunggu konfirmasimu</div><div class="card flat">`;
-      h += p.toVerify.map((i) => `<div class="list-item row"><div class="grow"><div class="title">${esc(i.debtor_name)}</div>
+      h += `<div class="group-title">Bukti transfer menunggu cek saya</div><div class="card flat">`;
+      h += p.toVerify.map((i) => `<div class="li row"><div class="grow"><div class="title">${esc(i.debtor_name)}</div>
         <div class="meta ellipsis">${esc(i.title)}</div></div><div class="amount">${rp(i.amount)}</div>
-        <button class="btn sm" data-act="review" data-id="${i.id}">Cek</button></div>`).join("");
+        <button class="btn sm" data-act="proof" data-id="${i.id}" data-review="1">Cek</button></div>`).join("");
       h += `</div>`;
     }
-
-    h += `<div class="section-title">Profil</div><div class="card">
-      <div class="row between"><div><div class="title">${esc(m.name)}${m.is_admin ? ' <span class="pill accent">Admin</span>' : ""}</div>
-        <div class="meta">Telegram ID: <span class="copy" data-act="copy" data-text="${m.telegram_id}">${m.telegram_id}</span></div></div></div>
-      <div class="list-item" style="padding:10px 0 0;margin-top:10px">
-        <div class="meta">Rekening untuk menerima transfer</div>
-        <div class="row between"><div class="grow pre">${m.bank_info ? esc(m.bank_info) : '<span class="meta">Belum diisi</span>'}</div>
-          <button class="btn sm" data-act="edit-bank">Ubah</button></div></div>
-      <label class="check" style="margin-top:6px"><input type="checkbox" data-act="toggle-notif" ${m.notify_enabled ? "checked" : ""}/>
-        <span>Terima pengingat 08.00 &amp; 18.00 WIB</span></label></div>`;
     return h;
-  }
-  const absenUrl = (e) => e.absen_url || CFG.myjpccUrl || "";
-
-  // =====================================================================
-  // OUTSTANDING / KEUANGAN
-  // =====================================================================
-  const statusPill = (s) => s === "paid" ? `<span class="pill ok">Lunas</span>` : s === "submitted" ? `<span class="pill warn">Menunggu konfirmasi</span>` : `<span class="pill danger">Belum ditransfer</span>`;
-
-  function renderMoney() {
-    const b = state.bills;
-    const pending = b.toPay.filter((i) => i.status !== "paid");
-    let h = `<div class="seg"><button data-seg="pay" class="${state.moneySeg === "pay" ? "active" : ""}">Perlu ditransfer (${pending.length})</button>
-      <button data-seg="managed" class="${state.moneySeg === "managed" ? "active" : ""}">Tagihan saya (${b.managed.filter((x) => !x.closed).length})</button></div>`;
-
-    if (state.moneySeg === "pay") {
-      if (!b.toPay.length) h += `<div class="empty"><div class="big">🙌</div>Tidak ada outstanding.</div>`;
-      h += b.toPay.map((i) => `<div class="card">
-        <div class="row between"><div class="grow"><span class="pill">${KIND[i.bill.kind]}</span>
-          <div class="title" style="margin-top:4px">${esc(i.bill.title)}</div>
-          <div class="meta">ke ${esc(i.creditor_name)}${i.bill.due_date ? " · sebelum " + fmtD(i.bill.due_date) : ""}</div></div>
-          <div style="text-align:right"><div class="amount">${rp(i.amount)}</div>${statusPill(i.status)}</div></div>
-        ${i.bill.description ? `<div class="meta pre" style="margin-top:6px">${esc(i.bill.description)}</div>` : ""}
-        ${i.bank && i.status !== "paid" ? `<div style="margin-top:8px" class="meta">Rekening: <span class="copy" data-act="copy" data-text="${esc(i.bank)}">${esc(i.bank)}</span></div>` : ""}
-        <div class="actions">
-          ${i.status === "unpaid" ? `<button class="btn primary sm" data-act="upload" data-id="${i.id}">Upload bukti transfer</button>` : ""}
-          ${i.status === "submitted" ? `<button class="btn sm" data-act="upload" data-id="${i.id}">Ganti bukti</button>` : ""}
-          ${i.has_proof ? `<button class="btn ghost sm" data-act="proof" data-id="${i.id}">Lihat bukti</button>` : ""}
-        </div></div>`).join("");
-    } else {
-      if (!b.managed.length) h += `<div class="empty">Belum ada tagihan. Buat patungan atau catat piutang lewat tombol di bawah.</div>`;
-      h += b.managed.map((bill) => {
-        const total = bill.items.reduce((a, i) => a + Number(i.amount), 0);
-        const paid = bill.items.filter((i) => i.status === "paid").reduce((a, i) => a + Number(i.amount), 0);
-        return `<div class="card flat"><div class="list-item">
-          <div class="row between"><div class="grow"><span class="pill">${KIND[bill.kind]}</span> ${bill.closed ? '<span class="pill ok">Selesai</span>' : ""}
-            <div class="title" style="margin-top:4px">${esc(bill.title)}</div>
-            <div class="meta">${bill.creditor_name ? "Penerima: " + esc(bill.creditor_name) : ""}${bill.due_date ? " · sebelum " + fmtD(bill.due_date) : ""}</div></div>
-            <div style="text-align:right"><div class="amount">${rp(paid)} / ${rp(total)}</div><div class="meta">terkumpul</div></div></div></div>
-          ${bill.items.map((i) => `<div class="list-item row"><div class="grow"><div class="ellipsis">${esc(i.debtor_name)}</div>${statusPill(i.status)}</div>
-            <div class="amount">${rp(i.amount)}</div>
-            <div class="row" style="gap:4px">
-              ${i.has_proof ? `<button class="btn ghost sm" data-act="proof" data-id="${i.id}" data-review="${i.status === "submitted" ? 1 : ""}">Bukti</button>` : ""}
-              ${i.status === "submitted" ? `<button class="btn primary sm" data-act="confirm" data-id="${i.id}" data-accept="1">Terima</button>` : ""}
-              ${i.status === "unpaid" ? `<button class="btn sm" data-act="confirm" data-id="${i.id}" data-accept="1" data-ask="1">Tandai lunas</button>` : ""}
-            </div></div>`).join("")}
-          <div class="list-item"><button class="btn ghost sm" data-act="delete-bill" data-id="${bill.id}" style="color:var(--danger)">Hapus tagihan</button></div></div>`;
-      }).join("");
-    }
-    h += `<button class="fab" data-act="new-bill">+ Tagihan</button>`;
-    return h;
-  }
-
-  async function compressImage(file) {
-    try {
-      const img = await createImageBitmap(file);
-      const s = Math.min(1, 1600 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.82));
-      return blob ? new File([blob], "bukti.jpg", { type: "image/jpeg" }) : file;
-    } catch (_) { return file; }
-  }
-
-  function uploadSheet(itemId) {
-    openSheet("Upload bukti transfer", `
-      <label class="field"><span>Foto / screenshot bukti transfer</span><input type="file" accept="image/*" id="proof-file"/></label>
-      <img id="proof-preview" class="proof-img hidden" alt=""/>
-      <label class="field" style="margin-top:12px"><span>Catatan (opsional)</span><input type="text" id="proof-note" maxlength="300" placeholder="mis. transfer dari BCA a.n. …"/></label>
-      <button class="btn primary block" id="proof-send" disabled>Kirim bukti</button>`, (el) => {
-      let file = null;
-      $("#proof-file", el).addEventListener("change", async (e) => {
-        const f = e.target.files[0];
-        if (!f) return;
-        file = await compressImage(f);
-        const img = $("#proof-preview", el);
-        img.src = URL.createObjectURL(file); img.classList.remove("hidden");
-        $("#proof-send", el).disabled = false;
-      });
-      $("#proof-send", el).addEventListener("click", (e) => run(e.target, async () => {
-        const fd = new FormData();
-        fd.append("action", "items.submit_proof");
-        fd.append("item_id", itemId);
-        fd.append("note", $("#proof-note", el).value);
-        fd.append("file", file);
-        await apiForm(fd);
-        notifyHaptic("success");
-        closeSheet(); toast("Bukti terkirim. Menunggu konfirmasi penerima.");
-        await refreshAfterMoney();
-      }));
-    });
-  }
-
-  async function refreshAfterMoney() {
-    if (state.tab === "money") { await load.bills(); rerender(); load.home().catch(() => {}); }
-    else { await load.home(); rerender(); state.bills = null; }
-  }
-
-  async function proofSheet(itemId, review) {
-    const { url } = await api("items.proof_url", { item_id: itemId });
-    openSheet("Bukti transfer", `<img class="proof-img" src="${esc(url)}" alt="Bukti transfer"/>
-      ${review ? `<div class="actions"><button class="btn primary" data-act="confirm" data-id="${itemId}" data-accept="1">✅ Sudah diterima</button>
-        <button class="btn danger" data-act="confirm" data-id="${itemId}" data-accept="0">Belum masuk</button></div>` : ""}`);
-  }
-
-  async function newBillSheet() {
-    const members = await load.members();
-    const m = me();
-    const others = members.filter((x) => x.id !== m.id);
-    openSheet("Buat tagihan", `
-      <label class="field"><span>Jenis</span><select id="b-kind">
-        <option value="patungan">Patungan</option><option value="piutang">Piutang (orang lain berhutang ke saya)</option>
-        ${m.is_admin ? `<option value="kas">Uang Kas</option>` : ""}</select></label>
-      <label class="field"><span>Judul</span><input type="text" id="b-title" maxlength="120" placeholder="mis. Patungan kado ulang tahun Andi"/></label>
-      <label class="field"><span>Keterangan (opsional)</span><textarea id="b-desc" maxlength="1000" style="min-height:60px"></textarea></label>
-      <div class="two"><label class="field"><span>Transfer sebelum</span><input type="date" id="b-due"/></label>
-        ${m.is_admin ? `<label class="field"><span>Penerima dana</span><select id="b-creditor">${members.map((x) => `<option value="${x.id}" ${x.id === m.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "<div></div>"}</div>
-      <label class="field"><span>Rekening tujuan</span><input type="text" id="b-bank" maxlength="300" value="${esc(m.bank_info || "")}" placeholder="mis. BCA 1234567890 a.n. Budi"/></label>
-      <div class="section-title" style="margin-top:4px">Anggota &amp; nominal <button class="btn ghost sm" id="b-all">Pilih semua</button></div>
-      <div class="card" style="background:var(--bg);padding:8px 12px">
-        <div class="two" style="margin-bottom:8px"><input type="number" inputmode="numeric" id="b-total" placeholder="Total (Rp)"/>
-          <button class="btn sm" id="b-split">Bagi rata</button></div>
-        <label class="check" style="padding:0 0 6px"><input type="checkbox" id="b-incl"/><span>Saya ikut menanggung (hitung saya dalam bagi rata)</span></label>
-        <div class="two" style="margin-bottom:8px"><input type="number" inputmode="numeric" id="b-each" placeholder="Nominal sama per orang"/>
-          <button class="btn sm" id="b-same">Isi semua</button></div>
-        <div id="b-members">${others.map((x) => `<div class="member-row"><input type="checkbox" data-mid="${x.id}"/>
-          <span class="ellipsis">${esc(x.name)}</span><input type="number" inputmode="numeric" data-amt="${x.id}" placeholder="0"/></div>`).join("")}</div>
-        <div class="row between" style="padding-top:8px;border-top:1px solid var(--line)"><span class="meta">Total tagihan</span><b id="b-sum">Rp0</b></div>
-      </div>
-      <button class="btn primary block" id="b-save">Simpan &amp; kabari anggota</button>`, (el) => {
-      const rows = () => [...el.querySelectorAll("[data-mid]")];
-      const checked = () => rows().filter((c) => c.checked);
-      const amt = (id) => el.querySelector(`[data-amt="${id}"]`);
-      const sum = () => { $("#b-sum", el).textContent = rp(checked().reduce((a, c) => a + (Number(amt(c.dataset.mid).value) || 0), 0)); };
-      el.addEventListener("input", (e) => {
-        if (e.target.dataset.amt && Number(e.target.value) > 0) el.querySelector(`[data-mid="${e.target.dataset.amt}"]`).checked = true;
-        sum();
-      });
-      el.addEventListener("change", sum);
-      $("#b-all", el).onclick = () => { const all = rows().every((c) => c.checked); rows().forEach((c) => (c.checked = !all)); sum(); };
-      $("#b-split", el).onclick = () => {
-        const total = Number($("#b-total", el).value); const sel = checked();
-        if (!total || !sel.length) return toast("Isi total dan pilih anggota dulu");
-        const n = sel.length + ($("#b-incl", el).checked ? 1 : 0);
-        const each = Math.ceil(total / n);
-        sel.forEach((c) => (amt(c.dataset.mid).value = each)); sum();
-      };
-      $("#b-same", el).onclick = () => {
-        const v = Number($("#b-each", el).value); const sel = checked();
-        if (!v || !sel.length) return toast("Isi nominal dan pilih anggota dulu");
-        sel.forEach((c) => (amt(c.dataset.mid).value = v)); sum();
-      };
-      $("#b-kind", el).onchange = (e) => {
-        if (e.target.value === "kas" && !$("#b-title", el).value) {
-          const mon = new Date().toLocaleDateString("id-ID", { month: "long", year: "numeric" });
-          $("#b-title", el).value = `Uang kas ${mon}`;
-        }
-      };
-      $("#b-save", el).onclick = (e) => run(e.target, async () => {
-        const items = checked().map((c) => ({ debtor_id: c.dataset.mid, amount: Number(amt(c.dataset.mid).value) }));
-        if (items.some((i) => !(i.amount > 0))) throw new Error("Ada anggota terpilih dengan nominal kosong");
-        await api("bills.create", {
-          kind: $("#b-kind", el).value, title: $("#b-title", el).value, description: $("#b-desc", el).value,
-          due_date: $("#b-due", el).value, bank_info: $("#b-bank", el).value,
-          creditor_id: $("#b-creditor", el) ? $("#b-creditor", el).value : undefined, items,
-        });
-        notifyHaptic("success"); closeSheet(); toast("Tagihan dibuat & anggota dikabari");
-        state.moneySeg = "managed"; await load.bills(); rerender();
-      });
-    });
-  }
+  };
 
   // =====================================================================
   // ACARA
   // =====================================================================
-  function eventCard(e, isAdmin, total) {
+  function eventCard(e) {
     const cancelled = e.status === "cancelled";
-    const past = new Date(e.starts_at).getTime() + 6 * 3600e3 < Date.now();
+    const past = isPast(e);
     const open = state.openEvent === e.id;
     const link = absenUrl(e);
+    const c = e.count;
     return `<div class="card">
-      <div class="row between"><div class="grow">
-        <span class="pill accent">${KIND[e.kind]}</span> ${cancelled ? '<span class="pill danger">Dibatalkan</span>' : ""}
-        ${e.my_status === "hadir" ? '<span class="pill ok">Kamu hadir</span>' : e.my_status === "tidak" ? '<span class="pill">Kamu tidak hadir</span>' : (!cancelled && !past ? '<span class="pill warn">Belum konfirmasi</span>' : "")}
-        <div class="title ${cancelled ? "strike" : ""}" style="margin-top:4px">${esc(e.title)}</div>
-        <div class="meta">${fmtDT(e.starts_at)}${e.location ? " · " + esc(e.location) : ""}</div></div></div>
+      <div class="pills"><span class="pill accent">${KIND[e.kind]}</span>${cancelled ? '<span class="pill danger">Dibatalkan</span>' : ""}
+        ${e.my_status === "hadir" ? '<span class="pill ok">Kamu hadir</span>' : e.my_status === "tidak" ? '<span class="pill">Kamu tidak hadir</span>' : (!cancelled && !past ? '<span class="pill warn">Belum konfirmasi</span>' : "")}</div>
+      <div class="title ${cancelled ? "strike" : ""}">${esc(e.title)}</div>
+      <div class="meta">${fmt(e.starts_at)}${e.location ? " · " + esc(e.location) : ""}</div>
       ${e.description ? `<div class="meta pre" style="margin-top:6px">${esc(e.description)}</div>` : ""}
-      <button class="btn ghost sm" style="padding-left:0;margin-top:4px" data-act="toggle-att" data-id="${e.id}">
-        ${e.hadir.length} hadir · ${e.tidak.length} tidak · ${e.belum.length} belum ${open ? "▴" : "▾"}</button>
-      ${open ? `<div class="names"><b>Hadir:</b> ${e.hadir.map(esc).join(", ") || "-"}<br>
-        <b>Tidak:</b> ${e.tidak.map((t) => esc(t.name) + (t.reason ? ` (${esc(t.reason)})` : "")).join(", ") || "-"}<br>
-        <b>Belum:</b> ${e.belum.map(esc).join(", ") || "-"}</div>` : ""}
+      ${lead() ? `<button class="btn link" style="padding-left:0;margin-top:4px" data-act="toggle-att" data-id="${e.id}">${c.hadir} hadir · ${c.tidak} tidak · ${c.belum} belum ${open ? "▴" : "▾"}</button>
+        ${open ? `<div class="names"><b>Hadir:</b> ${e.hadir.map(esc).join(", ") || "-"}<br>
+          <b>Tidak:</b> ${e.tidak.map((t) => esc(t.name) + (t.reason ? ` (${esc(t.reason)})` : "")).join(", ") || "-"}<br>
+          <b>Belum:</b> ${e.belum.map(esc).join(", ") || "-"}</div>` : ""}`
+        : `<div class="meta" style="margin-top:6px">${c.hadir} orang sudah konfirmasi hadir</div>`}
       ${!cancelled && !past ? `<div class="actions">
-        <button class="btn sm ${e.my_status === "hadir" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="hadir">✅ Hadir</button>
-        <button class="btn sm ${e.my_status === "tidak" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-ask="1">Tidak bisa</button>
+        <button class="btn sm ${e.my_status === "hadir" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="hadir" data-fx="stamp">✅ Hadir</button>
+        <button class="btn sm ${e.my_status === "tidak" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-ask="1" data-fx="shake">Tidak bisa</button>
         ${e.my_status === "hadir" && link ? `<button class="btn primary sm" data-act="absen" data-url="${esc(link)}">📝 Absen myJPCC</button>` : ""}
       </div>` : ""}
-      ${isAdmin ? `<div class="actions" style="border-top:1px solid var(--line);padding-top:8px">
-        ${!cancelled ? `<button class="btn ghost sm" data-act="edit-event" data-id="${e.id}">Edit</button>` : ""}
-        <button class="btn ghost sm" data-act="repeat-event" data-id="${e.id}">Ulangi +7 hari</button>
-        ${!cancelled && !past ? `<button class="btn ghost sm" data-act="cancel-event" data-id="${e.id}" style="color:var(--danger)">Batalkan</button>` : ""}
-        <button class="btn ghost sm" data-act="delete-event" data-id="${e.id}" style="color:var(--danger)">Hapus</button></div>` : ""}
+      ${lead() ? `<div class="actions" style="border-top:1.5px solid var(--line);padding-top:8px;margin-top:12px">
+        ${!cancelled ? `<button class="btn link" data-act="edit-event" data-id="${e.id}">Edit</button>` : ""}
+        ${!cancelled ? `<button class="btn link" data-act="new-duty" data-event="${e.id}">+ Jadwal tugas</button>` : ""}
+        <button class="btn link" data-act="repeat-event" data-id="${e.id}">Ulangi +7 hari</button>
+        ${!cancelled && !past ? `<button class="btn link danger-text" data-act="cancel-event" data-id="${e.id}">Batalkan</button>` : ""}
+        <button class="btn link danger-text" data-act="delete-event" data-id="${e.id}">Hapus</button></div>` : ""}
     </div>`;
   }
-
-  function renderEvents() {
-    const isAdmin = me().is_admin;
-    const now = Date.now();
+  RENDER.events = () => {
     const evs = state.events.events;
-    const upcoming = evs.filter((e) => new Date(e.starts_at).getTime() + 6 * 3600e3 >= now);
-    const past = evs.filter((e) => new Date(e.starts_at).getTime() + 6 * 3600e3 < now).reverse();
-    let h = `<div class="section-title">Akan datang</div>`;
-    h += upcoming.length ? upcoming.map((e) => eventCard(e, isAdmin)).join("") : `<div class="empty">Belum ada acara terjadwal.</div>`;
+    const upcoming = evs.filter((e) => !isPast(e));
+    const past = evs.filter(isPast).reverse();
+    let h = `<div class="group-title">Akan datang</div>`;
+    h += upcoming.length ? upcoming.map(eventCard).join("") : `<div class="card empty">Belum ada acara terjadwal.${lead() ? " Buat lewat tombol + Acara." : ""}</div>`;
     if (past.length) {
-      h += `<div class="section-title">30 hari terakhir <button class="btn ghost sm" data-act="toggle-past">${state.showPast ? "Sembunyikan" : "Tampilkan"}</button></div>`;
-      if (state.showPast) h += past.map((e) => eventCard(e, isAdmin)).join("");
+      h += `<div class="group-title">30 hari terakhir <button class="btn link" data-act="toggle-past">${state.showPast ? "Sembunyikan" : "Tampilkan"}</button></div>`;
+      if (state.showPast) h += past.map(eventCard).join("");
     }
-    if (isAdmin) h += `<button class="fab" data-act="new-event">+ Acara</button>`;
     return h;
-  }
+  };
 
-  function nextWeekday(dow) { // dow: 0=Min … 5=Jum
+  function nextFriday() {
     const d = new Date(Date.now() + 7 * 3600e3);
-    const add = (dow - d.getUTCDay() + 7) % 7 || 7;
-    d.setUTCDate(d.getUTCDate() + add);
+    d.setUTCDate(d.getUTCDate() + ((5 - d.getUTCDay() + 7) % 7 || 7));
     return d.toISOString().slice(0, 10);
   }
-
   function eventSheet(ev) {
-    const p = ev ? wibParts(ev.starts_at) : { date: nextWeekday(5), time: "19:30" };
+    const p = ev ? wibParts(ev.starts_at) : { date: nextFriday(), time: "19:30" };
     openSheet(ev ? "Edit acara" : "Buat acara", `
       <div class="seg" id="e-kind"><button data-k="date" class="${!ev || ev.kind === "date" ? "active" : ""}">DATE mingguan</button>
         <button data-k="hangout" class="${ev && ev.kind === "hangout" ? "active" : ""}">Hangout</button></div>
@@ -427,24 +421,307 @@
       <label class="check"><input type="checkbox" id="e-bc" ${ev ? "" : "checked"}/><span>${ev ? "Kabari ulang semua anggota" : "Kirim undangan ke semua anggota sekarang"}</span></label>
       <button class="btn primary block" id="e-save">${ev ? "Simpan" : "Buat acara"}</button>`, (el) => {
       let kind = ev ? ev.kind : "date";
-      el.querySelectorAll("#e-kind button").forEach((b) => (b.onclick = () => {
+      $$("#e-kind button", el).forEach((b) => (b.onclick = () => {
         kind = b.dataset.k;
-        el.querySelectorAll("#e-kind button").forEach((x) => x.classList.toggle("active", x === b));
+        $$("#e-kind button", el).forEach((x) => x.classList.toggle("active", x === b));
         const t = $("#e-title", el);
         if (!ev && (t.value === "DATE Mingguan" || t.value === "Hangout")) t.value = kind === "date" ? "DATE Mingguan" : "Hangout";
       }));
-      $("#e-save", el).onclick = (e) => run(e.target, async () => {
+      $("#e-save", el).onclick = () => act(async () => {
         const date = $("#e-date", el).value, time = $("#e-time", el).value;
-        if (!date || !time) throw new Error("Tanggal dan jam wajib diisi");
+        if (!date || !time) throw new Error("Tanggal dan jam wajib diisi.");
         const payload = {
           kind, title: $("#e-title", el).value, starts_at: `${date}T${time}:00+07:00`,
           location: $("#e-loc", el).value, description: $("#e-desc", el).value, absen_url: $("#e-absen", el).value,
           broadcast: $("#e-bc", el).checked,
         };
         const r = ev ? await api("events.update", { ...payload, id: ev.id }) : await api("events.create", payload);
-        notifyHaptic("success"); closeSheet();
+        hapticN("success"); closeSheet();
         toast(r.sent ? `Tersimpan · undangan terkirim ke ${r.sent} orang` : "Tersimpan");
-        await load.events(); rerender();
+        await reloadAll("events", "home");
+      });
+    });
+  }
+
+  // =====================================================================
+  // JADWAL TUGAS
+  // =====================================================================
+  function dutyMineCard(d, ev) {
+    const partners = (d.assignees || []).filter((a) => !a.me).map((a) => a.name);
+    return `<div class="card">
+      <div class="pills"><span class="pill accent">Tugas</span>${dutyPill(d.status)}</div>
+      <div class="title">${esc(d.role)}</div>
+      <div class="meta">${esc(ev.title)} · ${fmt(ev.starts_at)}</div>
+      ${partners.length ? `<div class="meta">Bareng ${esc(partners.join(", "))}</div>` : ""}
+      ${d.notes ? `<div class="meta pre" style="margin-top:6px">${esc(d.notes)}</div>` : ""}
+      <div class="actions">
+        ${d.status !== "confirmed" ? `<button class="btn primary sm" data-act="duty-yes" data-id="${d.id}" data-fx="stamp">👍 Siap</button>` : ""}
+        ${d.status !== "declined" ? `<button class="btn sm" data-act="duty-no" data-id="${d.id}" data-fx="shake">Tidak bisa</button>` : ""}
+        <button class="btn sm" data-act="chat" data-id="${d.id}">💬 Chat tugas${d.message_count ? ` (${d.message_count})` : ""}</button>
+      </div></div>`;
+  }
+  function dutyLeadRow(d) {
+    return `<div class="li">
+      <div class="row between"><div class="grow"><div class="title">${esc(d.role)}</div>
+        ${d.notes ? `<div class="meta pre">${esc(d.notes)}</div>` : ""}</div>
+        <button class="btn sm" data-act="chat" data-id="${d.id}">💬${d.message_count ? " " + d.message_count : ""}</button></div>
+      <div class="pills" style="margin-top:6px">${d.assignees.map((a) =>
+        `<span class="pill ${a.status === "confirmed" ? "ok" : a.status === "declined" ? "danger" : "warn"}" title="${esc(a.reason || "")}">${esc(a.name)}${a.status === "declined" ? " ✕" : a.status === "confirmed" ? " ✓" : " ?"}</span>`).join("")}</div>
+      <div class="row" style="gap:2px"><button class="btn link" data-act="edit-duty" data-id="${d.id}">Ubah</button>
+        <button class="btn link danger-text" data-act="delete-duty" data-id="${d.id}">Hapus</button>
+        ${d.assignees.some((a) => a.me) ? `<button class="btn link" data-act="${d.assignees.find((a) => a.me).status === "confirmed" ? "duty-no" : "duty-yes"}" data-id="${d.id}">${d.assignees.find((a) => a.me).status === "confirmed" ? "Saya tidak bisa" : "Saya siap"}</button>` : ""}</div>
+    </div>`;
+  }
+  RENDER.duties = () => {
+    const { events, duties } = state.duties;
+    const upcoming = events.filter((e) => !isPast(e) && e.status !== "cancelled");
+    const past = events.filter((e) => isPast(e)).reverse();
+    let h = "";
+    if (lead()) {
+      h += `<div class="meta" style="margin:2px 2px 8px">Semua jadwal tugas. Anggota hanya melihat tugas miliknya.</div>`;
+      if (!upcoming.length) h += `<div class="card empty">Belum ada acara mendatang. Buat acara dulu di tab Acara.</div>`;
+      h += upcoming.map((e) => {
+        const ds = duties.filter((d) => d.event_id === e.id);
+        const open = ds.reduce((a, d) => a + d.assignees.filter((x) => x.status !== "confirmed").length, 0);
+        return `<div class="group-title"><span>${esc(e.title)} · ${fmt(e.starts_at, false)}</span>${open ? `<span class="pill warn">${open} belum siap</span>` : ds.length ? `<span class="pill ok">Lengkap</span>` : ""}</div>
+          <div class="card flat">${ds.map(dutyLeadRow).join("") || `<div class="li meta">Belum ada tugas.</div>`}
+          <div class="li"><button class="btn sm" data-act="new-duty" data-event="${e.id}">+ Tambah tugas</button></div></div>`;
+      }).join("");
+    } else {
+      const mine = duties.map((d) => ({ d, e: events.find((x) => x.id === d.event_id) })).filter((x) => x.e);
+      const up = mine.filter((x) => !isPast(x.e)).sort((a, b) => a.e.starts_at.localeCompare(b.e.starts_at));
+      const done = mine.filter((x) => isPast(x.e));
+      h += `<div class="group-title">Tugasku</div>`;
+      h += up.length ? up.map((x) => dutyMineCard({ ...x.d, status: (x.d.assignees.find((a) => a.me) || {}).status }, x.e)).join("")
+        : `<div class="card empty">Belum ada jadwal tugas untukmu.</div>`;
+      if (done.length) h += `<div class="group-title">Sudah lewat</div>` + done.map((x) => `<div class="card"><div class="title">${esc(x.d.role)}</div><div class="meta">${esc(x.e.title)} · ${fmt(x.e.starts_at)}</div></div>`).join("");
+    }
+    if (lead() && past.length) h += `<div class="meta" style="text-align:center;margin-top:8px">${past.length} acara 14 hari terakhir disembunyikan.</div>`;
+    return h;
+  };
+
+  async function dutySheet(duty, eventId) {
+    if (!state.members) await load.members();
+    if (!state.duties) await load.duties();
+    const events = state.duties.events.filter((e) => !isPast(e) && e.status !== "cancelled");
+    const chosen = new Set(duty ? duty.assignees.map((a) => a.member_id) : []);
+    const evId = duty ? duty.event_id : eventId || (events[0] && events[0].id);
+    if (!evId) return toast("Buat acara dulu di tab Acara.");
+    const role = duty ? duty.role : "Konsumsi";
+    openSheet(duty ? "Ubah jadwal tugas" : "Jadwal tugas baru", `
+      <label class="field"><span>Acara</span><select id="d-event" ${duty ? "disabled" : ""}>${(duty ? state.duties.events : events).map((e) =>
+        `<option value="${e.id}" ${e.id === evId ? "selected" : ""}>${esc(e.title)} · ${fmt(e.starts_at, false)}</option>`).join("")}</select></label>
+      <label class="field"><span>Tugas</span><div class="chips" id="d-presets" style="margin-bottom:8px">${DUTY_PRESETS.map((p) =>
+        `<button class="chip" data-preset="${esc(p)}" aria-pressed="${p === role}">${esc(p)}</button>`).join("")}</div>
+        <input type="text" id="d-role" maxlength="60" value="${esc(role)}"/></label>
+      <label class="field"><span>Catatan untuk yang bertugas (opsional)</span><textarea id="d-notes" maxlength="500" style="min-height:60px" placeholder="mis. untuk 15 orang, budget dari kas Rp300.000">${esc(duty ? duty.notes || "" : "")}</textarea></label>
+      <div class="group-title" style="margin-top:4px">Yang bertugas <span class="meta" id="d-count"></span></div>
+      <div id="d-members">${state.members.map((m) => `<label class="member-pick"><input type="checkbox" value="${m.id}" ${chosen.has(m.id) ? "checked" : ""}/><span>${esc(m.name)} <span class="meta">${m.role ? esc(ROLE[m.role].replace(/ \(.+\)/, "")) : ""}</span></span></label>`).join("")}</div>
+      <label class="check"><input type="checkbox" id="d-notify" checked/><span>Kabari yang bertugas lewat bot (minta konfirmasi)</span></label>
+      <button class="btn primary block" id="d-save">${duty ? "Simpan" : "Buat jadwal"}</button>`, (el) => {
+      const count = () => {
+        const n = $$("#d-members input:checked", el).length;
+        const hint = /konsumsi/i.test($("#d-role", el).value) ? " · konsumsi biasanya 2 orang" : "";
+        $("#d-count", el).textContent = `${n} dipilih${hint}`;
+      };
+      count();
+      el.addEventListener("change", count);
+      $("#d-role", el).addEventListener("input", count);
+      $$("[data-preset]", el).forEach((b) => (b.onclick = () => {
+        $("#d-role", el).value = b.dataset.preset;
+        $$("[data-preset]", el).forEach((x) => x.setAttribute("aria-pressed", x === b));
+        count();
+      }));
+      $("#d-save", el).onclick = () => act(async () => {
+        const r = await api("duties.save", {
+          id: duty && duty.id, event_id: $("#d-event", el).value, role: $("#d-role", el).value, notes: $("#d-notes", el).value,
+          member_ids: $$("#d-members input:checked", el).map((c) => c.value), notify: $("#d-notify", el).checked,
+        });
+        hapticN("success"); closeSheet();
+        toast(r.sent ? `Tersimpan · ${r.sent} orang dikabari` : "Tersimpan");
+        await reloadAll("duties", "home");
+      });
+    });
+  }
+
+  async function chatSheet(dutyId) {
+    const data = await api("duties.messages", { duty_id: dutyId });
+    const isKonsumsi = /konsumsi/i.test(data.duty.role);
+    const bubbles = (msgs) => msgs.length ? msgs.map((m) => `<div class="bubble ${m.mine ? "mine" : ""}">
+        ${m.mine ? "" : `<div class="who">${esc(m.name)}</div>`}<div class="pre">${esc(m.body)}</div>
+        <div class="t">${new Date(m.created_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div></div>`).join("")
+      : `<div class="meta" style="text-align:center;padding:16px">${isKonsumsi ? "Tulis kamu bawa apa, supaya partnermu tidak bawa yang sama." : "Belum ada pesan. Mulai koordinasi di sini."}</div>`;
+    openSheet(`💬 ${data.duty.role}`, `
+      <div class="meta">${esc(data.event.title)} · ${fmt(data.event.starts_at)}</div>
+      <div class="pills" style="margin:6px 0 10px">${data.assignees.map((a) => `<span class="pill ${a.status === "confirmed" ? "ok" : a.status === "declined" ? "danger" : "warn"}">${a.me ? "Kamu" : esc(a.name)}</span>`).join("")}</div>
+      <div class="chat" id="chat">${bubbles(data.messages)}</div>
+      <div class="chat-input"><input type="text" id="chat-in" maxlength="1000" placeholder="${isKonsumsi ? "Aku bawa…" : "Tulis pesan…"}"/>
+        <button class="btn primary" id="chat-send">Kirim</button></div>`, (el) => {
+      const box = $("#chat", el); box.scrollTop = box.scrollHeight;
+      let last = data.messages.length;
+      const refresh = async () => {
+        try {
+          const d = await api("duties.messages", { duty_id: dutyId });
+          if (d.messages.length !== last) { last = d.messages.length; box.innerHTML = bubbles(d.messages); box.scrollTop = box.scrollHeight; }
+        } catch (_) { /* abaikan saat polling */ }
+      };
+      clearInterval(state.chatTimer);
+      state.chatTimer = setInterval(() => { if (!act.busy) refresh(); }, 8000);
+      const send = () => {
+        const v = $("#chat-in", el).value.trim();
+        if (!v) return;
+        act(async () => { await api("duties.post", { duty_id: dutyId, body: v }); $("#chat-in", el).value = ""; await refresh(); });
+      };
+      $("#chat-send", el).onclick = send;
+      $("#chat-in", el).addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+    });
+  }
+
+  // =====================================================================
+  // OUTSTANDING
+  // =====================================================================
+  RENDER.money = () => {
+    const b = state.bills;
+    const pending = b.toPay.filter((i) => i.status !== "paid");
+    const openManaged = b.managed.filter((x) => !x.closed).length;
+    let h = `<div class="seg"><button data-seg="pay" class="${state.moneySeg === "pay" ? "active" : ""}">Perlu ditransfer (${pending.length})</button>
+      <button data-seg="managed" class="${state.moneySeg === "managed" ? "active" : ""}">${lead() ? "Semua tagihan" : "Tagihan saya"} (${openManaged})</button></div>`;
+    if (state.moneySeg === "pay") {
+      if (!b.toPay.length) h += `<div class="card empty"><div class="big">🙌</div>Tidak ada outstanding.</div>`;
+      h += b.toPay.map((i) => `<div class="card">
+        <div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill">${KIND[i.bill.kind]}</span>${statusPill(i.status)}</div>
+          <div class="title">${esc(i.bill.title)}</div>
+          <div class="meta">ke ${esc(i.creditor_name)}${i.bill.due_date ? ` · <span class="${overdue(i.bill.due_date) && i.status === "unpaid" ? "late" : ""}">sebelum ${fmtD(i.bill.due_date)}</span>` : ""}</div></div>
+          <div class="amount">${rp(i.amount)}</div></div>
+        ${i.bill.description ? `<div class="meta pre" style="margin-top:6px">${esc(i.bill.description)}</div>` : ""}
+        ${i.bank && i.status !== "paid" ? `<div style="margin-top:8px" class="meta">Rekening: <span class="copy" data-act="copy" data-text="${esc(i.bank)}">${esc(i.bank)}</span></div>` : ""}
+        <div class="actions">
+          ${i.status === "unpaid" ? `<button class="btn primary sm" data-act="upload" data-id="${i.id}">Upload bukti transfer</button>` : ""}
+          ${i.status === "submitted" ? `<button class="btn sm" data-act="upload" data-id="${i.id}">Ganti bukti</button>` : ""}
+          ${i.has_proof ? `<button class="btn link" data-act="proof" data-id="${i.id}">Lihat bukti</button>` : ""}
+        </div></div>`).join("");
+    } else {
+      if (!b.managed.length) h += `<div class="card empty">Belum ada tagihan. Buat patungan atau catat piutang lewat tombol + Tagihan.</div>`;
+      h += b.managed.map((bill) => {
+        const total = bill.items.reduce((a, i) => a + Number(i.amount), 0);
+        const paid = bill.items.filter((i) => i.status === "paid").reduce((a, i) => a + Number(i.amount), 0);
+        return `<div class="card flat"><div class="li">
+          <div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill">${KIND[bill.kind]}</span>${bill.closed ? '<span class="pill ok">Selesai</span>' : ""}</div>
+            <div class="title">${esc(bill.title)}</div>
+            <div class="meta">Penerima: ${bill.mine ? "kamu" : esc(bill.creditor_name)}${bill.due_date ? " · sebelum " + fmtD(bill.due_date) : ""}</div></div>
+            <div style="text-align:right"><div class="amount">${rp(paid)} / ${rp(total)}</div><div class="meta">terkumpul</div></div></div></div>
+          ${bill.items.map((i) => `<div class="li"><div class="row between"><div class="grow ellipsis title">${esc(i.debtor_name)}</div>
+            <div class="amount">${rp(i.amount)}</div></div>
+            <div class="row between" style="margin-top:6px;flex-wrap:wrap;gap:6px">${statusPill(i.status)}<div class="row" style="gap:6px">
+              ${i.has_proof ? `<button class="btn link" data-act="proof" data-id="${i.id}" data-review="${i.status === "submitted" ? 1 : ""}">Bukti</button>` : ""}
+              ${i.status === "submitted" ? `<button class="btn primary sm" data-act="confirm" data-id="${i.id}" data-accept="1" data-fx="stamp">Terima</button>` : ""}
+              ${i.status === "unpaid" ? `<button class="btn sm" data-act="confirm" data-id="${i.id}" data-accept="1" data-ask="1" data-fx="confetti">Tandai lunas</button>` : ""}
+            </div></div></div>`).join("")}
+          <div class="li"><button class="btn link danger-text" data-act="delete-bill" data-id="${bill.id}">Hapus tagihan</button></div></div>`;
+      }).join("");
+    }
+    return h;
+  };
+
+  async function compressImage(file) {
+    try {
+      const img = await createImageBitmap(file);
+      const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.82));
+      return blob ? new File([blob], "bukti.jpg", { type: "image/jpeg" }) : file;
+    } catch (_) { return file; }
+  }
+  function uploadSheet(itemId) {
+    openSheet("Upload bukti transfer", `
+      <label class="field"><span>Foto / screenshot bukti transfer</span><input type="file" accept="image/*" id="proof-file"/></label>
+      <img id="proof-preview" class="proof-img" hidden alt="Pratinjau bukti"/>
+      <label class="field" style="margin-top:12px"><span>Catatan (opsional)</span><input type="text" id="proof-note" maxlength="300" placeholder="mis. transfer dari BCA a.n. …"/></label>
+      <button class="btn primary block" id="proof-send" disabled>Kirim bukti</button>`, (el) => {
+      let file = null;
+      $("#proof-file", el).addEventListener("change", async (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        file = await compressImage(f);
+        const img = $("#proof-preview", el); img.src = URL.createObjectURL(file); img.hidden = false;
+        $("#proof-send", el).disabled = false;
+      });
+      $("#proof-send", el).onclick = () => act(async () => {
+        const fd = new FormData();
+        fd.append("action", "items.submit_proof"); fd.append("item_id", itemId);
+        fd.append("note", $("#proof-note", el).value); fd.append("file", file);
+        await apiForm(fd);
+        hapticN("success"); closeSheet(); toast("Bukti terkirim. Menunggu konfirmasi penerima.");
+        await reloadAll("home", "bills");
+      });
+    });
+  }
+  async function proofSheet(itemId, review) {
+    const { url } = await api("items.proof_url", { item_id: itemId });
+    openSheet("Bukti transfer", `<img class="proof-img" src="${esc(url)}" alt="Bukti transfer"/>
+      ${review ? `<div class="actions"><button class="btn primary" data-act="confirm" data-id="${itemId}" data-accept="1" data-fx="stamp">✅ Sudah diterima</button>
+        <button class="btn danger" data-act="confirm" data-id="${itemId}" data-accept="0" data-fx="shake">Belum masuk</button></div>` : ""}`);
+  }
+  async function newBillSheet() {
+    const members = state.members || await load.members();
+    const m = me();
+    const others = members.filter((x) => x.id !== m.id);
+    openSheet("Buat tagihan", `
+      <label class="field"><span>Jenis</span><select id="b-kind">
+        <option value="patungan">Patungan</option><option value="piutang">Piutang (orang lain berhutang ke saya)</option>
+        ${lead() ? `<option value="kas">Uang Kas</option>` : ""}</select></label>
+      <label class="field"><span>Judul</span><input type="text" id="b-title" maxlength="120" placeholder="mis. Patungan kado ulang tahun Andi"/></label>
+      <label class="field"><span>Keterangan (opsional)</span><textarea id="b-desc" maxlength="1000" style="min-height:60px"></textarea></label>
+      <div class="two"><label class="field"><span>Transfer sebelum</span><input type="date" id="b-due"/></label>
+        ${lead() ? `<label class="field"><span>Penerima dana</span><select id="b-creditor">${members.map((x) => `<option value="${x.id}" ${x.id === m.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "<div></div>"}</div>
+      <label class="field"><span>Rekening tujuan</span><input type="text" id="b-bank" maxlength="300" value="${esc(m.bank_info || "")}" placeholder="mis. BCA 1234567890 a.n. Budi"/></label>
+      <div class="group-title" style="margin-top:4px">Anggota &amp; nominal <button class="btn link" id="b-all">Pilih semua</button></div>
+      <div class="card" style="box-shadow:none;background:var(--surface2)">
+        <div class="two" style="margin-bottom:8px"><input type="number" inputmode="numeric" id="b-total" placeholder="Total (Rp)"/><button class="btn sm" id="b-split">Bagi rata</button></div>
+        <label class="check" style="padding:0 0 6px"><input type="checkbox" id="b-incl"/><span>Saya ikut menanggung (hitung saya dalam bagi rata)</span></label>
+        <div class="two" style="margin-bottom:8px"><input type="number" inputmode="numeric" id="b-each" placeholder="Nominal sama per orang"/><button class="btn sm" id="b-same">Isi semua</button></div>
+        <div id="b-members">${others.map((x) => `<div class="member-row"><input type="checkbox" data-mid="${x.id}" aria-label="${esc(x.name)}"/>
+          <span class="ellipsis">${esc(x.name)}</span><input type="number" inputmode="numeric" data-amt="${x.id}" placeholder="0" aria-label="Nominal ${esc(x.name)}"/></div>`).join("")}</div>
+        <div class="row between" style="padding-top:8px;border-top:1.5px solid var(--line)"><span class="meta">Total tagihan</span><b id="b-sum">Rp0</b></div>
+      </div>
+      <button class="btn primary block" id="b-save">Simpan &amp; kabari anggota</button>`, (el) => {
+      const rows = () => $$("[data-mid]", el);
+      const checked = () => rows().filter((c) => c.checked);
+      const amt = (id) => el.querySelector(`[data-amt="${id}"]`);
+      const sum = () => { $("#b-sum", el).textContent = rp(checked().reduce((a, c) => a + (Number(amt(c.dataset.mid).value) || 0), 0)); };
+      el.addEventListener("input", (e) => {
+        if (e.target.dataset.amt && Number(e.target.value) > 0) el.querySelector(`[data-mid="${e.target.dataset.amt}"]`).checked = true;
+        sum();
+      });
+      el.addEventListener("change", sum);
+      $("#b-all", el).onclick = () => { const all = rows().every((c) => c.checked); rows().forEach((c) => (c.checked = !all)); sum(); };
+      $("#b-split", el).onclick = () => {
+        const total = Number($("#b-total", el).value); const sel = checked();
+        if (!total || !sel.length) return toast("Isi total dan pilih anggota dulu.");
+        const each = Math.ceil(total / (sel.length + ($("#b-incl", el).checked ? 1 : 0)));
+        sel.forEach((c) => (amt(c.dataset.mid).value = each)); sum();
+      };
+      $("#b-same", el).onclick = () => {
+        const v = Number($("#b-each", el).value); const sel = checked();
+        if (!v || !sel.length) return toast("Isi nominal dan pilih anggota dulu.");
+        sel.forEach((c) => (amt(c.dataset.mid).value = v)); sum();
+      };
+      $("#b-kind", el).onchange = (e) => {
+        if (e.target.value === "kas" && !$("#b-title", el).value) {
+          $("#b-title", el).value = `Uang kas ${new Date().toLocaleDateString("id-ID", { month: "long", year: "numeric" })}`;
+        }
+      };
+      $("#b-save", el).onclick = () => act(async () => {
+        const items = checked().map((c) => ({ debtor_id: c.dataset.mid, amount: Number(amt(c.dataset.mid).value) }));
+        if (items.some((i) => !(i.amount > 0))) throw new Error("Ada anggota terpilih yang nominalnya masih kosong.");
+        await api("bills.create", {
+          kind: $("#b-kind", el).value, title: $("#b-title", el).value, description: $("#b-desc", el).value,
+          due_date: $("#b-due", el).value, bank_info: $("#b-bank", el).value,
+          creditor_id: $("#b-creditor", el) ? $("#b-creditor", el).value : undefined, items,
+        });
+        hapticN("success"); closeSheet(); toast("Tagihan dibuat & anggota dikabari");
+        state.moneySeg = "managed"; await reloadAll("bills");
       });
     });
   }
@@ -452,85 +729,112 @@
   // =====================================================================
   // RESOLUSI
   // =====================================================================
-  function renderResolutions() {
+  RENDER.resolutions = () => {
     const rows = state.resolutions;
-    const myId = me().id;
-    const mine = rows.filter((r) => r.member_id === myId);
-    const adoptedSrc = new Set(mine.map((r) => r.adopted_from).filter(Boolean));
-    const adoptCount = rows.reduce((m, r) => (r.adopted_from && m.set(r.adopted_from, (m.get(r.adopted_from) || 0) + 1), m), new Map());
+    const mine = rows.filter((r) => r.mine);
     const byId = new Map(rows.map((r) => [r.id, r]));
     const years = [thisYear - 1, thisYear, thisYear + 1];
-
-    let h = `<div class="row between" style="margin:2px 2px 4px"><div class="title">Resolusi ${state.resYear}</div>
-      <select id="res-year" style="width:auto;padding:6px 10px">${years.map((y) => `<option ${y === state.resYear ? "selected" : ""}>${y}</option>`).join("")}</select></div>
+    let h = `<div class="row between" style="margin:6px 2px 8px"><div class="title hfont" style="font-size:18px">Resolusi ${state.resYear}</div>
+      <select id="res-year" style="width:auto;padding:6px 10px" aria-label="Tahun">${years.map((y) => `<option ${y === state.resYear ? "selected" : ""}>${y}</option>`).join("")}</select></div>
       <div class="seg"><button data-rseg="mine" class="${state.resSeg === "mine" ? "active" : ""}">Punyaku (${mine.length})</button>
       <button data-rseg="all" class="${state.resSeg === "all" ? "active" : ""}">Semua orang</button></div>`;
-
     if (state.resSeg === "mine") {
       const done = mine.filter((r) => r.done).length;
-      if (mine.length) h += `<div class="meta" style="margin:0 4px 8px">${done} dari ${mine.length} tercapai</div>`;
+      if (mine.length) h += `<div class="meta" style="margin:0 4px 10px">${done} dari ${mine.length} tercapai</div>`;
       h += CATS.map((c) => {
         const items = mine.filter((r) => r.category === c.key);
         return `<div class="card"><div class="cat-head"><span class="ico">${c.ico}</span>${c.label}</div>
-          ${items.map((r) => `<div class="res-item"><input type="checkbox" data-act="res-done" data-id="${r.id}" ${r.done ? "checked" : ""}/>
+          ${items.map((r) => `<div class="res-item"><input type="checkbox" data-act="res-done" data-id="${r.id}" ${r.done ? "checked" : ""} aria-label="Tercapai"/>
             <div class="grow"><div class="pre ${r.done ? "strike" : ""}">${esc(r.content)}</div>
-              ${r.adopted_from ? `<div class="meta">diambil dari ${esc(byId.get(r.adopted_from)?.author || "anggota lain")}</div>` : ""}</div>
-            <button class="btn ghost sm" data-act="res-edit" data-id="${r.id}">Ubah</button></div>`).join("")}
-          <div class="add-row"><input type="text" maxlength="500" placeholder="Tulis resolusi…" data-newres="${c.key}"/>
+              ${r.adopted_from ? `<div class="meta">diambil dari ${esc((byId.get(r.adopted_from) || {}).author || "anggota lain")}</div>` : ""}</div>
+            <button class="btn link" data-act="res-edit" data-id="${r.id}">Ubah</button></div>`).join("")}
+          <div class="add-row"><input type="text" maxlength="500" placeholder="Tulis resolusi…" data-newres="${c.key}" aria-label="Resolusi ${c.label}"/>
             <button class="btn sm" data-act="res-add" data-cat="${c.key}">Tambah</button></div></div>`;
       }).join("");
     } else {
-      const others = rows.filter((r) => r.member_id !== myId);
-      if (!rows.length) h += `<div class="empty">Belum ada yang menulis resolusi ${state.resYear}.</div>`;
+      if (!lead()) h += `<div class="meta" style="margin:0 4px 10px">Resolusi anggota lain ditampilkan tanpa nama.</div>`;
+      const any = rows.some((r) => !r.adopted_from);
+      if (!any) h += `<div class="card empty">Belum ada yang menulis resolusi ${state.resYear}.</div>`;
       h += CATS.map((c) => {
         const items = rows.filter((r) => r.category === c.key && !r.adopted_from);
         if (!items.length) return "";
         return `<div class="card"><div class="cat-head"><span class="ico">${c.ico}</span>${c.label}</div>
-          ${items.map((r) => {
-            const own = r.member_id === myId;
-            const n = adoptCount.get(r.id) || 0;
-            return `<div class="res-item"><div class="grow"><div class="pre">${esc(r.content)}</div>
-              <div class="meta">${own ? "Kamu" : esc(r.author)}${n ? ` · diambil ${n} orang` : ""}</div></div>
-              ${own ? "" : adoptedSrc.has(r.id) ? `<span class="pill ok">Sudah diambil</span>` : `<button class="btn sm" data-act="res-adopt" data-id="${r.id}">+ Ambil</button>`}</div>`;
-          }).join("")}</div>`;
+          ${items.map((r) => `<div class="res-item"><div class="grow"><div class="pre">${esc(r.content)}</div>
+              <div class="meta">${r.author ? esc(r.author) : "Anggota"}${r.adopt_count ? ` · diambil ${r.adopt_count} orang` : ""}</div></div>
+              ${r.mine ? "" : r.adopted_by_me ? `<span class="pill ok">Sudah diambil</span>` : `<button class="btn sm" data-act="res-adopt" data-id="${r.id}" data-fx="jelly">+ Ambil</button>`}</div>`).join("")}</div>`;
       }).join("");
-      if (rows.length && !others.length) h += `<div class="meta" style="text-align:center">Belum ada resolusi dari anggota lain.</div>`;
     }
     return h;
-  }
+  };
 
   // =====================================================================
-  // NOTES
+  // NOTES (privat)
   // =====================================================================
-  function renderNotes() {
+  RENDER.notes = () => {
     const q = state.noteQuery.toLowerCase();
     const notes = state.notes.filter((n) => !q || (n.title + " " + n.body).toLowerCase().includes(q));
-    let h = `<input type="search" id="note-q" placeholder="Cari catatan…" value="${esc(state.noteQuery)}" style="margin:4px 0 10px"/>
-      <div class="meta" style="margin:0 4px 8px">Catatan pribadi — hanya kamu yang bisa melihat.</div>`;
-    h += notes.length ? notes.map((n) => `<div class="card" data-act="open-note" data-id="${n.id}" style="cursor:pointer">
+    let h = `<input type="search" id="note-q" placeholder="Cari catatan…" value="${esc(state.noteQuery)}" style="margin:6px 0 8px" aria-label="Cari catatan"/>
+      <div class="meta" style="margin:0 4px 10px">Catatan pribadi. Hanya kamu yang bisa melihat, termasuk DL dan CT tidak bisa.</div>`;
+    h += notes.length ? notes.map((n) => `<div class="card clickable" data-act="open-note" data-id="${n.id}" data-fx="shine">
       <div class="row between"><div class="title ellipsis grow">${n.pinned ? "📌 " : ""}${esc(n.title || "Tanpa judul")}</div>
         <span class="meta">${new Date(n.updated_at).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</span></div>
       ${n.body ? `<div class="meta" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(n.body)}</div>` : ""}</div>`).join("")
-      : `<div class="empty">${q ? "Tidak ada yang cocok." : "Belum ada catatan."}</div>`;
-    h += `<button class="fab" data-act="open-note">+ Catatan</button>`;
+      : `<div class="card empty">${q ? "Tidak ada yang cocok." : "Belum ada catatan. Buat lewat tombol + Catatan."}</div>`;
     return h;
-  }
-
+  };
   function noteSheet(note) {
     openSheet(note ? "Catatan" : "Catatan baru", `
       <label class="field"><span>Judul</span><input type="text" id="n-title" maxlength="200" value="${esc(note ? note.title : "")}"/></label>
       <label class="field"><span>Isi</span><textarea id="n-body" style="min-height:220px">${esc(note ? note.body : "")}</textarea></label>
       <label class="check"><input type="checkbox" id="n-pin" ${note && note.pinned ? "checked" : ""}/><span>Sematkan di atas</span></label>
       <button class="btn primary block" id="n-save">Simpan</button>
-      ${note ? `<button class="btn danger block" id="n-del" style="margin-top:8px">Hapus</button>` : ""}`, (el) => {
-      $("#n-save", el).onclick = (e) => run(e.target, async () => {
+      ${note ? `<button class="btn danger block" id="n-del" style="margin-top:10px">Hapus</button>` : ""}`, (el) => {
+      $("#n-save", el).onclick = () => act(async () => {
         await api("notes.save", { id: note && note.id, title: $("#n-title", el).value, body: $("#n-body", el).value, pinned: $("#n-pin", el).checked });
-        closeSheet(); toast("Tersimpan"); await load.notes(); rerender();
+        closeSheet(); toast("Tersimpan"); await reloadAll("notes");
       });
-      if (note) $("#n-del", el).onclick = (e) => run(e.target, async () => {
+      if (note) $("#n-del", el).onclick = async () => {
         if (!(await confirmBox("Hapus catatan ini?"))) return;
-        await api("notes.delete", { id: note.id }); closeSheet(); await load.notes(); rerender();
-      });
+        act(async () => { await api("notes.delete", { id: note.id }); closeSheet(); await reloadAll("notes"); });
+      };
+    });
+  }
+
+  // =====================================================================
+  // TIM (DL & CT)
+  // =====================================================================
+  RENDER.team = () => {
+    const ms = state.members;
+    const order = ["probation", "dm", "ct", "dl"];
+    const label = { probation: "Probation (baru)", dm: "Date Member", ct: "Core Team", dl: "Date Leader" };
+    let h = `<div class="meta" style="margin:2px 2px 8px">DL & CT melihat semua aktivitas. DM & Probation hanya melihat data miliknya.
+      ${me().role === "ct" ? " Core Team bisa mengatur DM dan Probation." : ""}</div>`;
+    h += order.map((r) => {
+      const list = ms.filter((m) => m.role === r);
+      if (!list.length) return "";
+      return `<div class="group-title">${label[r]} <span class="pill">${list.length}</span></div><div class="card flat">${list.map((m) => `<div class="li row">
+        <div class="grow"><div class="title ellipsis">${esc(m.name)}${m.id === me().id ? " (kamu)" : ""}</div>
+          <div class="meta">${m.username ? "@" + esc(m.username) + " · " : ""}${m.bot_started ? "notifikasi aktif" : '<span class="late">belum /start bot</span>'}</div></div>
+        ${m.id !== me().id ? `<button class="btn sm" data-act="set-role" data-id="${m.id}">Ubah peran</button>` : ""}</div>`).join("")}</div>`;
+    }).join("");
+    return h;
+  };
+  function roleSheet(id) {
+    const m = state.members.find((x) => x.id === id);
+    const allowed = me().role === "dl" ? ["dl", "ct", "dm", "probation"] : ["dm", "probation"];
+    openSheet(`Peran ${m.name}`, `<div class="chips">${["dl", "ct", "dm", "probation"].map((r) =>
+      `<button class="chip" data-role="${r}" aria-pressed="${m.role === r}" ${allowed.includes(r) ? "" : "disabled"}>${ROLE[r]}</button>`).join("")}</div>
+      ${me().role === "ct" ? `<div class="meta" style="margin-top:10px">Peran DL/CT hanya bisa diubah oleh Date Leader.</div>` : ""}
+      ${me().role === "dl" ? `<button class="btn danger block" id="r-remove" style="margin-top:18px">Keluarkan dari komunitas</button>` : ""}`, (el) => {
+      $$("[data-role]", el).forEach((b) => (b.onclick = () => act(async () => {
+        await api("members.set_role", { id, role: b.dataset.role });
+        hapticN("success"); closeSheet(); toast("Peran diperbarui"); await reloadAll("team");
+      })));
+      const rm = $("#r-remove", el);
+      if (rm) rm.onclick = async () => {
+        if (!(await confirmBox(`Keluarkan ${m.name}? Semua data miliknya (RSVP, tagihan, catatan, resolusi) ikut terhapus.`))) return;
+        act(async () => { await api("members.remove", { id }); closeSheet(); await reloadAll("team"); });
+      };
     });
   }
 
@@ -538,150 +842,178 @@
   // EVENT DELEGATION
   // =====================================================================
   document.addEventListener("click", async (e) => {
-    const tabBtn = e.target.closest("#tabbar button");
+    const fxEl = e.target.closest(".btn, .tab, .chip, .metric, [data-fx]");
+    if (fxEl && !fxEl.disabled) playFx(fxEl, e);
+
+    if (e.target.closest("#menu-btn")) { haptic(); return toggleMenu(); }
+    const tabBtn = e.target.closest(".tab");
     if (tabBtn) { haptic(); return show(tabBtn.dataset.tab); }
     const go = e.target.closest("[data-goto]");
-    if (go) return show(go.dataset.goto);
+    if (go) { if (go.dataset.segTo) state.moneySeg = go.dataset.segTo; return show(go.dataset.goto); }
     const seg = e.target.closest("[data-seg]");
     if (seg) { state.moneySeg = seg.dataset.seg; return rerender(); }
     const rseg = e.target.closest("[data-rseg]");
     if (rseg) { state.resSeg = rseg.dataset.rseg; return rerender(); }
 
     const el = e.target.closest("[data-act]");
-    if (!el || el.tagName === "INPUT") return;
-    const { act, id } = el.dataset;
-    try {
-      switch (act) {
-        case "copy": return copy(el.dataset.text);
-        case "absen": return openLink(el.dataset.url);
-        case "enable-notif":
-          return run(el, async () => {
-            const ask = () => new Promise((res) => { try { TG.requestWriteAccess((ok) => res(ok)); } catch (_) { res(true); } });
-            await ask();
-            const r = await api("bot.ping");
-            if (r.ok) { toast("Notifikasi aktif. Cek chat bot."); await load.home(); rerender(); }
-            else toast("Belum bisa kirim. Buka chat bot lalu ketik /start.");
-          });
-        case "edit-bank":
-          return openSheet("Rekening penerima", `<label class="field"><span>Dipakai otomatis saat kamu buat tagihan</span>
-            <textarea id="bank" maxlength="300" style="min-height:70px" placeholder="mis. BCA 1234567890 a.n. Budi">${esc(me().bank_info || "")}</textarea></label>
-            <button class="btn primary block" id="bank-save">Simpan</button>`, (s) => {
-            $("#bank-save", s).onclick = (ev) => run(ev.target, async () => {
-              await api("profile.update", { bank_info: $("#bank", s).value }); closeSheet(); await load.home(); rerender();
-            });
-          });
-        case "rsvp":
-          return run(el, async () => {
-            let reason = null;
-            if (el.dataset.status === "tidak" && el.dataset.ask) reason = window.prompt("Alasan (opsional):", "") ?? null;
-            const r = await api("rsvp.set", { event_id: id, status: el.dataset.status, reason });
-            notifyHaptic("success");
-            const link = r.absen_url || CFG.myjpccUrl;
-            if (el.dataset.status === "hadir" && link && (await confirmBox("Tercatat hadir ✅\nLanjut isi absen di myJPCC sekarang?"))) openLink(link);
-            else toast(el.dataset.status === "hadir" ? "Tercatat hadir ✅" : "Tercatat tidak hadir");
-            if (state.tab === "events") await load.events(); else await load.home();
-            rerender();
-          });
-        case "upload": return uploadSheet(id);
-        case "proof": return run(el, () => proofSheet(id, !!el.dataset.review));
-        case "review": return run(el, () => proofSheet(id, true));
-        case "confirm":
-          return run(el, async () => {
-            const accept = el.dataset.accept === "1";
-            if (el.dataset.ask && !(await confirmBox("Tandai lunas tanpa bukti transfer?"))) return;
-            await api("items.confirm", { item_id: id, accept });
-            notifyHaptic("success"); closeSheet(); toast(accept ? "Tercatat lunas" : "Pengirim diminta upload ulang");
-            await refreshAfterMoney();
-          });
-        case "delete-bill":
-          if (!(await confirmBox("Hapus tagihan ini beserta semua bukti transfernya?"))) return;
-          return run(el, async () => { await api("bills.delete", { id }); await load.bills(); rerender(); });
-        case "new-bill": return run(el, newBillSheet);
-        case "toggle-att": state.openEvent = state.openEvent === id ? null : id; return rerender();
-        case "toggle-past": state.showPast = !state.showPast; return rerender();
-        case "new-event": return eventSheet(null);
-        case "edit-event": return eventSheet(state.events.events.find((x) => x.id === id));
-        case "repeat-event":
-          if (!(await confirmBox("Buat acara yang sama 7 hari setelahnya dan kirim undangan?"))) return;
-          return run(el, async () => { const r = await api("events.repeat", { id }); toast(`Dibuat · undangan ke ${r.sent} orang`); await load.events(); rerender(); });
-        case "cancel-event": {
-          if (!(await confirmBox("Batalkan acara ini? Yang sudah konfirmasi hadir akan dikabari."))) return;
-          const reason = window.prompt("Alasan pembatalan (opsional):", "") || "";
-          return run(el, async () => { await api("events.cancel", { id, reason }); await load.events(); rerender(); });
-        }
-        case "delete-event":
-          if (!(await confirmBox("Hapus acara ini permanen?"))) return;
-          return run(el, async () => { await api("events.delete", { id }); await load.events(); rerender(); });
-        case "res-add": {
-          const input = view.querySelector(`[data-newres="${el.dataset.cat}"]`);
-          if (!input.value.trim()) return input.focus();
-          return run(el, async () => {
-            await api("resolutions.save", { year: state.resYear, category: el.dataset.cat, content: input.value });
-            await load.resolutions(); rerender();
-          });
-        }
-        case "res-edit": {
-          const r = state.resolutions.find((x) => x.id === id);
-          return openSheet("Ubah resolusi", `<label class="field"><textarea id="r-text" maxlength="500">${esc(r.content)}</textarea></label>
-            <button class="btn primary block" id="r-save">Simpan</button><button class="btn danger block" id="r-del" style="margin-top:8px">Hapus</button>`, (s) => {
-            $("#r-save", s).onclick = (ev) => run(ev.target, async () => { await api("resolutions.save", { id, content: $("#r-text", s).value }); closeSheet(); await load.resolutions(); rerender(); });
-            $("#r-del", s).onclick = (ev) => run(ev.target, async () => { await api("resolutions.delete", { id }); closeSheet(); await load.resolutions(); rerender(); });
-          });
-        }
-        case "res-adopt":
-          return run(el, async () => { await api("resolutions.adopt", { id }); notifyHaptic("success"); toast("Ditambahkan ke resolusimu"); await load.resolutions(); rerender(); });
-        case "open-note": return noteSheet(id ? state.notes.find((n) => n.id === id) : null);
+    if (!el || el.tagName === "INPUT" || (el.tagName === "LABEL")) return;
+    if (act.busy) return;
+    const { act: a, id } = el.dataset;
+    switch (a) {
+      case "copy": return copy(el.dataset.text);
+      case "absen": return openLink(el.dataset.url);
+      case "theme":
+        applyTheme(el.dataset.key);
+        $$("#menu [data-act=theme]").forEach((c) => c.setAttribute("aria-pressed", c === el));
+        return act(() => api("profile.update", { theme: el.dataset.key }), () => { me().theme = el.dataset.key; });
+      case "enable-notif":
+        return act(async () => {
+          await new Promise((res) => { try { TG.requestWriteAccess(() => res()); } catch (_) { res(); } });
+          const r = await api("bot.ping");
+          toast(r.ok ? "Notifikasi aktif. Cek chat bot." : "Belum bisa kirim. Buka chat bot lalu ketik /start.");
+          await reloadAll("home"); closeMenu();
+        });
+      case "edit-bank":
+        return openSheet("Rekening penerima transfer", `<label class="field"><span>Dipakai otomatis saat kamu buat tagihan</span>
+          <textarea id="bank" maxlength="300" style="min-height:70px" placeholder="mis. BCA 1234567890 a.n. Budi">${esc(me().bank_info || "")}</textarea></label>
+          <button class="btn primary block" id="bank-save">Simpan</button>`, (s) => {
+          $("#bank-save", s).onclick = () => act(async () => { await api("profile.update", { bank_info: $("#bank", s).value }); closeSheet(); toast("Tersimpan"); await reloadAll("home"); });
+        });
+      case "rsvp": {
+        const reason = el.dataset.status === "tidak" && el.dataset.ask ? await promptBox("Alasan (opsional):") : null;
+        return act(async () => {
+          const r = await api("rsvp.set", { event_id: id, status: el.dataset.status, reason });
+          hapticN("success");
+          await reloadAll("home", ...(state.tab === "events" ? ["events"] : []));
+          const link = r.absen_url || CFG.myjpccUrl;
+          if (el.dataset.status === "hadir" && link && (await confirmBox("Tercatat hadir ✅\nLanjut isi absen di myJPCC sekarang?"))) openLink(link);
+          else toast(el.dataset.status === "hadir" ? "Tercatat hadir ✅" : "Tercatat tidak hadir");
+        });
       }
-    } catch (_) { /* sudah ditampilkan lewat toast */ }
+      case "duty-yes":
+        return act(async () => {
+          await api("duties.respond", { duty_id: id, status: "confirmed" });
+          hapticN("success"); toast("Siap, tugas dikonfirmasi 👍");
+          await reloadAll("home", "duties");
+        });
+      case "duty-no": {
+        const reason = await promptBox("Kenapa tidak bisa? (opsional, untuk DL/CT)");
+        if (reason === null) return;
+        return act(async () => {
+          await api("duties.respond", { duty_id: id, status: "declined", reason });
+          toast("Tercatat. DL/CT dikabari untuk cari pengganti."); await reloadAll("home", "duties");
+        });
+      }
+      case "chat": return act(() => chatSheet(id));
+      case "new-duty": return act(() => dutySheet(null, el.dataset.event));
+      case "edit-duty": return act(() => dutySheet(state.duties.duties.find((d) => d.id === id)));
+      case "delete-duty":
+        if (!(await confirmBox("Hapus jadwal tugas ini beserta chat-nya?"))) return;
+        return act(async () => { await api("duties.delete", { id }); await reloadAll("duties", "home"); });
+      case "upload": return uploadSheet(id);
+      case "proof": return act(() => proofSheet(id, !!el.dataset.review));
+      case "confirm": {
+        const accept = el.dataset.accept === "1";
+        if (el.dataset.ask && !(await confirmBox("Tandai lunas tanpa bukti transfer?"))) return;
+        return act(async () => {
+          await api("items.confirm", { item_id: id, accept });
+          hapticN(accept ? "success" : "warning");
+          closeSheet(); toast(accept ? "Tercatat lunas" : "Pengirim diminta cek & upload ulang");
+          await reloadAll("home", "bills");
+        });
+      }
+      case "delete-bill":
+        if (!(await confirmBox("Hapus tagihan ini beserta semua bukti transfernya?"))) return;
+        return act(async () => { await api("bills.delete", { id }); await reloadAll("bills", "home"); });
+      case "new-bill": return act(newBillSheet);
+      case "toggle-att": state.openEvent = state.openEvent === id ? null : id; return rerender();
+      case "toggle-past": state.showPast = !state.showPast; return rerender();
+      case "new-event": return eventSheet(null);
+      case "edit-event": return eventSheet(state.events.events.find((x) => x.id === id));
+      case "repeat-event":
+        if (!(await confirmBox("Buat acara yang sama 7 hari setelahnya dan kirim undangan?"))) return;
+        return act(async () => { const r = await api("events.repeat", { id }); toast(`Dibuat · undangan ke ${r.sent} orang`); await reloadAll("events", "home"); });
+      case "cancel-event": {
+        if (!(await confirmBox("Batalkan acara ini? Yang hadir dan yang bertugas akan dikabari."))) return;
+        const reason = (await promptBox("Alasan pembatalan (opsional):")) || "";
+        return act(async () => { await api("events.cancel", { id, reason }); await reloadAll("events", "home"); });
+      }
+      case "delete-event":
+        if (!(await confirmBox("Hapus acara ini permanen? Jadwal tugasnya ikut terhapus."))) return;
+        return act(async () => { await api("events.delete", { id }); await reloadAll("events", "home"); });
+      case "res-add": {
+        const input = view.querySelector(`[data-newres="${el.dataset.cat}"]`);
+        if (!input.value.trim()) return input.focus();
+        return act(async () => { await api("resolutions.save", { year: state.resYear, category: el.dataset.cat, content: input.value }); await reloadAll("resolutions"); });
+      }
+      case "res-edit": {
+        const r = state.resolutions.find((x) => x.id === id);
+        return openSheet("Ubah resolusi", `<label class="field"><textarea id="r-text" maxlength="500" aria-label="Resolusi">${esc(r.content)}</textarea></label>
+          <button class="btn primary block" id="r-save">Simpan</button><button class="btn danger block" id="r-del" style="margin-top:10px">Hapus</button>`, (s) => {
+          $("#r-save", s).onclick = () => act(async () => { await api("resolutions.save", { id, content: $("#r-text", s).value }); closeSheet(); await reloadAll("resolutions"); });
+          $("#r-del", s).onclick = () => act(async () => { await api("resolutions.delete", { id }); closeSheet(); await reloadAll("resolutions"); });
+        });
+      }
+      case "res-adopt":
+        return act(async () => { await api("resolutions.adopt", { id }); hapticN("success"); toast("Ditambahkan ke resolusimu"); await reloadAll("resolutions"); });
+      case "open-note": return noteSheet(id ? state.notes.find((n) => n.id === id) : null);
+      case "set-role": return roleSheet(id);
+    }
   });
 
-  document.addEventListener("change", async (e) => {
+  document.addEventListener("change", (e) => {
     const t = e.target;
-    if (t.id === "res-year") { state.resYear = Number(t.value); await load.resolutions(); return rerender(); }
+    if (t.id === "res-year") { state.resYear = Number(t.value); return act(async () => { await reloadAll("resolutions"); }); }
     if (t.dataset.act === "toggle-notif") {
-      try { await api("profile.update", { notify_enabled: t.checked }); toast(t.checked ? "Pengingat aktif" : "Pengingat dimatikan"); await load.home(); }
-      catch (err) { t.checked = !t.checked; toast(err.message); }
+      return act(async () => {
+        try { await api("profile.update", { notify_enabled: t.checked }); me().notify_enabled = t.checked; toast(t.checked ? "Pengingat aktif" : "Pengingat dimatikan"); }
+        catch (err) { t.checked = !t.checked; throw err; }
+      });
     }
     if (t.dataset.act === "res-done") {
-      try { await api("resolutions.toggle", { id: t.dataset.id, done: t.checked }); if (t.checked) notifyHaptic("success"); await load.resolutions(); rerender(); }
-      catch (err) { t.checked = !t.checked; toast(err.message); }
+      if (t.checked) fx.confetti(t);
+      return act(async () => {
+        try { await api("resolutions.toggle", { id: t.dataset.id, done: t.checked }); if (t.checked) hapticN("success"); await reloadAll("resolutions"); }
+        catch (err) { t.checked = !t.checked; throw err; }
+      });
     }
   });
   document.addEventListener("input", (e) => {
     if (e.target.id === "note-q") {
       state.noteQuery = e.target.value;
       const pos = e.target.selectionStart;
-      rerender();
+      view.innerHTML = RENDER.notes();
       const q = $("#note-q"); q.focus(); q.setSelectionRange(pos, pos);
     }
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && e.target.dataset.newres) view.querySelector(`[data-act="res-add"][data-cat="${e.target.dataset.newres}"]`).click();
+    if (e.key === "Enter" && e.target.dataset && e.target.dataset.newres) view.querySelector(`[data-act="res-add"][data-cat="${e.target.dataset.newres}"]`).click();
+    if (e.key === "Escape") { closeMenu(); if (!$("#sheet").hidden) closeSheet(); }
   });
-  $("#refresh").addEventListener("click", () => { haptic(); state.members = null; show(state.tab); });
+  // tab bar mendapat garis bawah saat menempel di atas
+  new IntersectionObserver(([en]) => $("#tabs").classList.toggle("stuck", !en.isIntersecting), { threshold: 0 }).observe($(".hdr"));
 
-  // ---------- boot ----------
+  // =====================================================================
+  // BOOT
+  // =====================================================================
   async function boot() {
+    applyTheme("professional");
     if (!TG || !TG.initData) {
-      $("#greet").textContent = "";
-      $("#tabbar").style.display = "none";
+      $("#who-name").textContent = "DATE-ssistant";
+      $("#menu-btn").hidden = true;
       view.innerHTML = `<div class="card empty"><div class="big">🔒</div><b>Buka lewat Telegram</b><br>
         DATE-ssistant hanya bisa dibuka dari bot Telegram komunitas (tombol <i>Buka App</i>), supaya login otomatis pakai akun Telegram-mu.</div>`;
       return;
     }
     TG.ready(); TG.expand();
-    try { TG.setHeaderColor("secondary_bg_color"); } catch (_) { /* noop */ }
-    if (!CFG.apiUrl || CFG.apiUrl.includes("<PROJECT_REF>")) {
-      view.innerHTML = `<div class="empty">config.js belum diisi (apiUrl).</div>`;
-      return;
-    }
+    if (!CFG.apiUrl || CFG.apiUrl.includes("<PROJECT_REF>")) { view.innerHTML = `<div class="card empty">config.js belum diisi (apiUrl).</div>`; return; }
     try {
       await load.home();
-      $("#greet").textContent = `Halo, ${me().name.split(" ")[0]} 👋`;
+      applyTheme(me().theme);
       const start = TG.initDataUnsafe && TG.initDataUnsafe.start_param;
-      show(["money", "events", "resolutions", "notes"].includes(start) ? start : "home", { reload: false });
+      await show(VIEWS.includes(start) ? start : "home", { reload: false });
     } catch (e) {
-      view.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      view.innerHTML = `<div class="card empty">${esc(e.message)}</div>`;
     }
   }
   boot();

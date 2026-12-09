@@ -1,9 +1,11 @@
 // API untuk Mini App. Setiap request membawa header x-telegram-init-data yang divalidasi.
+// Aturan visibilitas: DL & CT melihat semuanya; DM & Probation hanya melihat data miliknya sendiri.
 import {
-  broadcastEvent, confirmPayment, db, HttpError, type Bill, type BillItem, type EventRow, type Member,
-  memberName, must, pendingFor, sendTo, setRsvp, snapshot, upsertMember,
+  broadcastEvent, confirmPayment, db, dutyAccess, HttpError, isLead, memberName, must, notifyDutyAssigned,
+  pendingFor, respondDuty, ROLE_LABEL, sendTo, setRsvp, snapshot, THEMES, upsertMember,
+  type Bill, type BillItem, type Duty, type DutyAssignee, type EventRow, type Member, type Role,
 } from "../_shared/core.ts";
-import { esc, fmtDate, isHttpUrl, openAppButton, rupiah, tgPhoto, validateInitData } from "../_shared/telegram.ts";
+import { esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, tgPhoto, validateInitData } from "../_shared/telegram.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -18,18 +20,21 @@ type Body = any;
 type Handler = (me: Member, body: Body) => Promise<unknown>;
 
 const CATEGORIES = ["karier", "keuangan", "kesehatan", "pengembangan", "relasi", "gaya_hidup"];
+const ROLES: Role[] = ["dl", "ct", "dm", "probation"];
 const str = (v: unknown, max = 2000) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const optStr = (v: unknown, max = 2000) => str(v, max) || null;
-const requireAdmin = (me: Member) => { if (!me.is_admin) throw new HttpError(403, "Khusus admin"); };
-const publicMember = (m: Member) => ({
-  id: m.id, name: memberName(m), username: m.username, photo_url: m.photo_url, is_admin: m.is_admin, bot_started: m.bot_started,
+const requireLead = (me: Member) => { if (!isLead(me)) throw new HttpError(403, "Khusus Date Leader dan Core Team."); };
+const fullMember = (m: Member) => ({
+  id: m.id, name: memberName(m), username: m.username, role: m.role, role_label: ROLE_LABEL[m.role],
+  bot_started: m.bot_started, notify_enabled: m.notify_enabled, telegram_id: m.telegram_id,
 });
+const allMembers = async () => must(await db.from("members").select("*").order("first_name")) as Member[];
 
 function parseEventInput(b: Body) {
   const title = str(b.title, 120);
   const starts = new Date(str(b.starts_at, 40));
-  if (!title) throw new HttpError(400, "Judul acara wajib diisi");
-  if (isNaN(starts.getTime())) throw new HttpError(400, "Tanggal/jam acara tidak valid");
+  if (!title) throw new HttpError(400, "Judul acara wajib diisi.");
+  if (isNaN(starts.getTime())) throw new HttpError(400, "Tanggal atau jam acara belum valid.");
   const absen = optStr(b.absen_url, 500);
   if (absen && !isHttpUrl(absen)) throw new HttpError(400, "Link absen harus diawali https://");
   return {
@@ -45,7 +50,7 @@ const handlers: Record<string, Handler> = {
     const s = await snapshot();
     const p = pendingFor(s, me.id);
     return {
-      me: { ...publicMember(me), telegram_id: me.telegram_id, bank_info: me.bank_info, notify_enabled: me.notify_enabled },
+      me: { ...fullMember(me), bank_info: me.bank_info, theme: me.theme, is_lead: isLead(me) },
       pending: {
         outstanding: p.outstanding.map((i) => ({
           id: i.id, amount: i.amount, status: i.status, title: i.bill.title, kind: i.bill.kind,
@@ -54,26 +59,59 @@ const handlers: Record<string, Handler> = {
         outstandingUnpaidTotal: p.outstandingUnpaidTotal,
         unconfirmed: p.unconfirmed,
         todayHadir: p.todayHadir,
+        dutiesPending: p.dutiesPending.map((d) => ({ id: d.id, role: d.role, event: d.event, partners: d.partners })),
+        dutiesToday: p.dutiesToday.map((d) => ({ id: d.id, role: d.role, event: d.event, partners: d.partners })),
         toVerify: p.toVerify.map((i) => ({ id: i.id, amount: i.amount, title: i.bill.title, debtor_name: i.debtor_name })),
       },
     };
   },
 
-  async "members.list"() {
-    const ms = must(await db.from("members").select("*").order("first_name")) as Member[];
-    return ms.map(publicMember);
+  /** Daftar nama untuk memilih anggota (patungan). DM hanya dapat nama; DL/CT dapat detail. */
+  async "members.list"(me) {
+    const ms = await allMembers();
+    return isLead(me) ? ms.map(fullMember) : ms.map((m) => ({ id: m.id, name: memberName(m) }));
+  },
+
+  async "members.set_role"(me, b) {
+    requireLead(me);
+    const role = b.role as Role;
+    if (!ROLES.includes(role)) throw new HttpError(400, "Peran tidak dikenal.");
+    const target = must(await db.from("members").select("*").eq("id", str(b.id, 64)).maybeSingle()) as Member | null;
+    if (!target) throw new HttpError(404, "Anggota tidak ditemukan.");
+    if (target.id === me.id) throw new HttpError(400, "Peranmu sendiri diubah oleh Date Leader lain.");
+    if (me.role === "ct" && (isLead(target) || isLead({ role }))) {
+      throw new HttpError(403, "Core Team hanya bisa mengatur DM dan Probation. Minta Date Leader untuk peran DL/CT.");
+    }
+    if (target.role === "dl" && role !== "dl") {
+      const dls = must(await db.from("members").select("id").eq("role", "dl")) as unknown[];
+      if (dls.length <= 1) throw new HttpError(400, "Harus ada minimal satu Date Leader.");
+    }
+    must(await db.from("members").update({ role }).eq("id", target.id));
+    if (target.role === "probation" && role !== "probation") {
+      await sendTo(target, `🎉 Selamat! Status kamu sekarang <b>${ROLE_LABEL[role]}</b> di DATE.`);
+    }
+    return { ok: true };
+  },
+
+  async "members.remove"(me, b) {
+    if (me.role !== "dl") throw new HttpError(403, "Hanya Date Leader yang bisa mengeluarkan anggota.");
+    const id = str(b.id, 64);
+    if (id === me.id) throw new HttpError(400, "Tidak bisa mengeluarkan diri sendiri.");
+    must(await db.from("members").delete().eq("id", id));
+    return { ok: true };
   },
 
   async "profile.update"(me, b) {
     const patch: Record<string, unknown> = {};
     if ("bank_info" in b) patch.bank_info = optStr(b.bank_info, 300);
     if ("notify_enabled" in b) patch.notify_enabled = !!b.notify_enabled;
+    if ("theme" in b) patch.theme = THEMES.includes(b.theme) ? b.theme : "professional";
     must(await db.from("members").update(patch).eq("id", me.id));
     return { ok: true };
   },
 
   async "bot.ping"(me) {
-    const r = await sendTo(me, "👋 Notifikasi DATE-ssistant aktif. Kamu akan dapat pengingat jam 08.00 dan 18.00 WIB kalau ada yang perlu ditindaklanjuti.");
+    const r = await sendTo(me, "👋 Notifikasi DATE-ssistant aktif. Pengingat masuk jam 08.00 dan 18.00 WIB, hanya kalau ada yang perlu ditindaklanjuti.");
     return { ok: r.ok };
   },
 
@@ -86,56 +124,68 @@ const handlers: Record<string, Handler> = {
       ? must(await db.from("rsvps").select("event_id,member_id,status,reason").in("event_id", ids)) as
         { event_id: string; member_id: string; status: string; reason: string | null }[]
       : [];
-    const members = must(await db.from("members").select("*")) as Member[];
+    const members = await allMembers();
     const byId = new Map(members.map((m) => [m.id, m]));
+    const lead = isLead(me);
     return {
-      totalMembers: members.length,
       events: events.map((e) => {
         const rs = rsvps.filter((r) => r.event_id === e.id);
+        const hadir = rs.filter((r) => r.status === "hadir");
+        const tidak = rs.filter((r) => r.status === "tidak");
+        const belum = members.filter((m) => !rs.some((r) => r.member_id === m.id));
+        const base = {
+          ...e, my_status: rs.find((r) => r.member_id === me.id)?.status ?? null,
+          count: { hadir: hadir.length, tidak: tidak.length, belum: belum.length },
+        };
+        if (!lead) return base; // DM/Probation: hanya angka, tanpa nama orang lain
         return {
-          ...e,
-          my_status: rs.find((r) => r.member_id === me.id)?.status ?? null,
-          hadir: rs.filter((r) => r.status === "hadir").map((r) => memberName(byId.get(r.member_id))),
-          tidak: rs.filter((r) => r.status === "tidak").map((r) => ({ name: memberName(byId.get(r.member_id)), reason: r.reason })),
-          belum: members.filter((m) => !rs.some((r) => r.member_id === m.id)).map((m) => memberName(m)),
+          ...base,
+          hadir: hadir.map((r) => memberName(byId.get(r.member_id))),
+          tidak: tidak.map((r) => ({ name: memberName(byId.get(r.member_id)), reason: r.reason })),
+          belum: belum.map((m) => memberName(m)),
         };
       }),
     };
   },
 
   async "events.create"(me, b) {
-    requireAdmin(me);
+    requireLead(me);
     const ev = must(await db.from("events").insert({ ...parseEventInput(b), created_by: me.id }).select("*").single()) as EventRow;
     const sent = b.broadcast === false ? 0 : await broadcastEvent(ev);
     return { event: ev, sent };
   },
 
   async "events.update"(me, b) {
-    requireAdmin(me);
+    requireLead(me);
     const ev = must(await db.from("events").update(parseEventInput(b)).eq("id", str(b.id, 64)).select("*").single()) as EventRow;
     const sent = b.broadcast ? await broadcastEvent(ev, "ada perubahan") : 0;
     return { event: ev, sent };
   },
 
   async "events.cancel"(me, b) {
-    requireAdmin(me);
+    requireLead(me);
     const ev = must(await db.from("events").update({ status: "cancelled" }).eq("id", str(b.id, 64)).select("*").single()) as EventRow;
     const rs = must(await db.from("rsvps").select("member_id").eq("event_id", ev.id).eq("status", "hadir")) as { member_id: string }[];
-    if (rs.length) {
-      const ms = must(await db.from("members").select("*").in("id", rs.map((r) => r.member_id))) as Member[];
-      for (const m of ms) await sendTo(m, `⚠️ <b>${esc(ev.title)}</b> dibatalkan.` + (b.reason ? `\n${esc(str(b.reason, 300))}` : ""));
+    const duties = must(await db.from("duties").select("id").eq("event_id", ev.id)) as { id: string }[];
+    const da = duties.length
+      ? must(await db.from("duty_assignees").select("member_id").in("duty_id", duties.map((d) => d.id))) as { member_id: string }[]
+      : [];
+    const ids = [...new Set([...rs, ...da].map((r) => r.member_id))];
+    if (ids.length) {
+      const ms = must(await db.from("members").select("*").in("id", ids)) as Member[];
+      for (const m of ms) await sendTo(m, `⚠️ <b>${esc(ev.title)}</b> (${fmtDateTime(ev.starts_at)}) dibatalkan.` + (b.reason ? `\n${esc(str(b.reason, 300))}` : ""));
     }
     return { ok: true };
   },
 
   async "events.delete"(me, b) {
-    requireAdmin(me);
+    requireLead(me);
     must(await db.from("events").delete().eq("id", str(b.id, 64)));
     return { ok: true };
   },
 
   async "events.repeat"(me, b) {
-    requireAdmin(me);
+    requireLead(me);
     const src = must(await db.from("events").select("*").eq("id", str(b.id, 64)).single()) as EventRow;
     const next = new Date(new Date(src.starts_at).getTime() + 7 * 86400e3).toISOString();
     const ev = must(await db.from("events").insert({
@@ -152,21 +202,120 @@ const handlers: Record<string, Handler> = {
     return { ok: true, absen_url: ev.absen_url };
   },
 
+  // ---------- jadwal tugas ----------
+  async "duties.list"(me) {
+    const since = new Date(Date.now() - 14 * 86400e3).toISOString();
+    const events = must(await db.from("events").select("*").gte("starts_at", since).order("starts_at")) as EventRow[];
+    if (!events.length) return { events: [], duties: [] };
+    let duties = must(await db.from("duties").select("*").in("event_id", events.map((e) => e.id)).order("created_at")) as Duty[];
+    let assignees = duties.length
+      ? must(await db.from("duty_assignees").select("*").in("duty_id", duties.map((d) => d.id))) as DutyAssignee[]
+      : [];
+    if (!isLead(me)) { // DM: hanya tugas yang melibatkan dirinya
+      const mine = new Set(assignees.filter((a) => a.member_id === me.id).map((a) => a.duty_id));
+      duties = duties.filter((d) => mine.has(d.id));
+      assignees = assignees.filter((a) => mine.has(a.duty_id));
+    }
+    const msgs = duties.length
+      ? must(await db.from("duty_messages").select("duty_id,created_at").in("duty_id", duties.map((d) => d.id))) as { duty_id: string }[]
+      : [];
+    const members = await allMembers();
+    const byId = new Map(members.map((m) => [m.id, m]));
+    const usedEvents = isLead(me) ? events : events.filter((e) => duties.some((d) => d.event_id === e.id));
+    return {
+      events: usedEvents.map((e) => ({ id: e.id, title: e.title, kind: e.kind, starts_at: e.starts_at, status: e.status, location: e.location })),
+      duties: duties.map((d) => ({
+        ...d,
+        message_count: msgs.filter((m) => m.duty_id === d.id).length,
+        assignees: assignees.filter((a) => a.duty_id === d.id).map((a) => ({
+          member_id: a.member_id, name: memberName(byId.get(a.member_id)), status: a.status, reason: a.reason, me: a.member_id === me.id,
+        })),
+      })),
+    };
+  },
+
+  async "duties.save"(me, b) {
+    requireLead(me);
+    const role = str(b.role, 60);
+    if (!role) throw new HttpError(400, "Nama tugas wajib diisi, mis. Konsumsi.");
+    const memberIds: string[] = [...new Set((Array.isArray(b.member_ids) ? b.member_ids : []).map((x: unknown) => str(x, 64)).filter(Boolean))] as string[];
+    if (!memberIds.length) throw new HttpError(400, "Pilih minimal satu orang yang bertugas.");
+    let duty: Duty;
+    let fresh: string[];
+    if (b.id) {
+      duty = must(await db.from("duties").update({ role, notes: optStr(b.notes, 500) }).eq("id", str(b.id, 64)).select("*").single()) as Duty;
+      const old = must(await db.from("duty_assignees").select("member_id").eq("duty_id", duty.id)) as { member_id: string }[];
+      const oldIds = old.map((o) => o.member_id);
+      const removed = oldIds.filter((x) => !memberIds.includes(x));
+      fresh = memberIds.filter((x) => !oldIds.includes(x));
+      if (removed.length) must(await db.from("duty_assignees").delete().eq("duty_id", duty.id).in("member_id", removed));
+    } else {
+      const eventId = str(b.event_id, 64);
+      const ev = must(await db.from("events").select("id").eq("id", eventId).maybeSingle());
+      if (!ev) throw new HttpError(404, "Pilih acara untuk jadwal ini.");
+      duty = must(await db.from("duties").insert({ event_id: eventId, role, notes: optStr(b.notes, 500), created_by: me.id }).select("*").single()) as Duty;
+      fresh = memberIds;
+    }
+    if (fresh.length) must(await db.from("duty_assignees").insert(fresh.map((member_id) => ({ duty_id: duty.id, member_id }))));
+    const event = must(await db.from("events").select("*").eq("id", duty.event_id).single()) as EventRow;
+    const sent = b.notify === false ? 0 : await notifyDutyAssigned(duty, event, fresh);
+    return { duty, sent };
+  },
+
+  async "duties.delete"(me, b) {
+    requireLead(me);
+    must(await db.from("duties").delete().eq("id", str(b.id, 64)));
+    return { ok: true };
+  },
+
+  async "duties.respond"(me, b) {
+    await respondDuty(str(b.duty_id, 64), me, b.status === "declined" ? "declined" : "confirmed", optStr(b.reason, 300));
+    return { ok: true };
+  },
+
+  async "duties.messages"(me, b) {
+    const { duty, event, assignees } = await dutyAccess(str(b.duty_id, 64), me);
+    const msgs = must(await db.from("duty_messages").select("*").eq("duty_id", duty.id).order("created_at")) as
+      { id: string; member_id: string; body: string; created_at: string }[];
+    const members = await allMembers();
+    const byId = new Map(members.map((m) => [m.id, m]));
+    return {
+      duty, event: { id: event.id, title: event.title, starts_at: event.starts_at, location: event.location },
+      assignees: assignees.map((a) => ({ name: memberName(byId.get(a.member_id)), status: a.status, me: a.member_id === me.id })),
+      messages: msgs.map((m) => ({ id: m.id, body: m.body, created_at: m.created_at, name: memberName(byId.get(m.member_id)), mine: m.member_id === me.id })),
+    };
+  },
+
+  async "duties.post"(me, b) {
+    const body = str(b.body, 1000);
+    if (!body) throw new HttpError(400, "Pesan masih kosong.");
+    const { duty, event, assignees } = await dutyAccess(str(b.duty_id, 64), me);
+    const msg = must(await db.from("duty_messages").insert({ duty_id: duty.id, member_id: me.id, body }).select("*").single());
+    const others = assignees.filter((a) => a.member_id !== me.id).map((a) => a.member_id);
+    if (others.length) {
+      const ms = must(await db.from("members").select("*").in("id", others)) as Member[];
+      for (const m of ms) {
+        await sendTo(m, `💬 <b>${esc(memberName(me))}</b> · ${esc(duty.role)} (${esc(event.title)}, ${fmtDateTime(event.starts_at)})\n${esc(body)}`,
+          { inline_keyboard: [openAppButton("Balas di app")].filter((r) => r.length) });
+      }
+    }
+    return msg;
+  },
+
   // ---------- keuangan ----------
   async "bills.list"(me) {
+    const lead = isLead(me);
     const myItems = must(await db.from("bill_items").select("*").eq("debtor_id", me.id)) as BillItem[];
-    const myBills = must(await db.from("bills").select("*").eq("creditor_id", me.id).order("created_at", { ascending: false }).limit(100)) as Bill[];
-    const kasBills = me.is_admin
-      ? must(await db.from("bills").select("*").eq("kind", "kas").neq("creditor_id", me.id).order("created_at", { ascending: false }).limit(50)) as Bill[]
-      : [];
-    const managed = [...myBills, ...kasBills];
+    const managed = lead // DL/CT: semua tagihan; lainnya: tagihan yang dia terima
+      ? must(await db.from("bills").select("*").order("created_at", { ascending: false }).limit(200)) as Bill[]
+      : must(await db.from("bills").select("*").eq("creditor_id", me.id).order("created_at", { ascending: false }).limit(100)) as Bill[];
     const billIds = [...new Set([...myItems.map((i) => i.bill_id), ...managed.map((b) => b.id)])];
     const bills = billIds.length ? must(await db.from("bills").select("*").in("id", billIds)) as Bill[] : [];
     const billById = new Map(bills.map((b) => [b.id, b]));
     const managedItems = managed.length
       ? must(await db.from("bill_items").select("*").in("bill_id", managed.map((b) => b.id))) as BillItem[]
       : [];
-    const members = must(await db.from("members").select("*")) as Member[];
+    const members = await allMembers();
     const byId = new Map(members.map((m) => [m.id, m]));
     const strip = (i: BillItem) => ({ ...i, has_proof: !!i.proof_path, proof_path: undefined });
     return {
@@ -177,6 +326,7 @@ const handlers: Record<string, Handler> = {
       }).sort((a, b) => (a.status === "paid" ? 1 : 0) - (b.status === "paid" ? 1 : 0) || (b.bill.created_at.localeCompare(a.bill.created_at))),
       managed: managed.map((bill) => ({
         ...bill,
+        mine: bill.creditor_id === me.id,
         creditor_name: memberName(byId.get(bill.creditor_id)),
         items: managedItems.filter((i) => i.bill_id === bill.id)
           .map((i) => ({ ...strip(i), debtor_name: memberName(byId.get(i.debtor_id)) })),
@@ -186,14 +336,14 @@ const handlers: Record<string, Handler> = {
 
   async "bills.create"(me, b) {
     const kind = ["patungan", "kas", "piutang"].includes(b.kind) ? b.kind : "patungan";
-    if (kind === "kas") requireAdmin(me);
+    if (kind === "kas") requireLead(me);
     const title = str(b.title, 120);
-    if (!title) throw new HttpError(400, "Judul wajib diisi");
-    const creditorId = me.is_admin && b.creditor_id ? str(b.creditor_id, 64) : me.id;
+    if (!title) throw new HttpError(400, "Judul tagihan wajib diisi.");
+    const creditorId = isLead(me) && b.creditor_id ? str(b.creditor_id, 64) : me.id;
     const items = (Array.isArray(b.items) ? b.items : [])
       .map((i: Body) => ({ debtor_id: str(i.debtor_id, 64), amount: Math.round(Number(i.amount)) }))
       .filter((i: { debtor_id: string; amount: number }) => i.debtor_id && i.debtor_id !== creditorId && i.amount > 0);
-    if (!items.length) throw new HttpError(400, "Pilih minimal satu anggota dengan nominal > 0");
+    if (!items.length) throw new HttpError(400, "Pilih minimal satu anggota dengan nominal lebih dari 0.");
     const due = str(b.due_date, 10);
     const bill = must(await db.from("bills").insert({
       kind, title, description: optStr(b.description, 1000), creditor_id: creditorId,
@@ -202,9 +352,8 @@ const handlers: Record<string, Handler> = {
     const ins = await db.from("bill_items").insert(items.map((i: object) => ({ ...i, bill_id: bill.id })));
     if (ins.error) {
       await db.from("bills").delete().eq("id", bill.id);
-      throw new HttpError(400, "Gagal menyimpan rincian (anggota dobel?)");
+      throw new HttpError(400, "Rincian gagal disimpan. Pastikan tidak ada anggota yang dipilih dua kali.");
     }
-    // kabari tiap anggota
     const creditor = creditorId === me.id ? me : must(await db.from("members").select("*").eq("id", creditorId).single()) as Member;
     const bank = bill.bank_info || creditor.bank_info;
     const debtors = must(await db.from("members").select("*").in("id", items.map((i: { debtor_id: string }) => i.debtor_id))) as Member[];
@@ -224,7 +373,7 @@ const handlers: Record<string, Handler> = {
 
   async "bills.delete"(me, b) {
     const bill = must(await db.from("bills").select("*").eq("id", str(b.id, 64)).single()) as Bill;
-    if (bill.created_by !== me.id && bill.creditor_id !== me.id && !me.is_admin) throw new HttpError(403, "Tidak diizinkan");
+    if (bill.created_by !== me.id && bill.creditor_id !== me.id && !isLead(me)) throw new HttpError(403, "Kamu tidak bisa menghapus tagihan ini.");
     const items = must(await db.from("bill_items").select("proof_path").eq("bill_id", bill.id)) as { proof_path: string | null }[];
     const paths = items.map((i) => i.proof_path).filter(Boolean) as string[];
     if (paths.length) await db.storage.from("proofs").remove(paths);
@@ -235,16 +384,16 @@ const handlers: Record<string, Handler> = {
   async "items.submit_proof"(me, form: FormData) {
     const itemId = str(form.get("item_id"), 64);
     const file = form.get("file");
-    if (!(file instanceof File) || !file.size) throw new HttpError(400, "Gambar bukti transfer wajib diupload");
-    if (file.size > 5 * 1024 * 1024) throw new HttpError(400, "Ukuran gambar maksimal 5 MB");
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new HttpError(400, "Format harus JPG/PNG/WebP");
+    if (!(file instanceof File) || !file.size) throw new HttpError(400, "Pilih gambar bukti transfer dulu.");
+    if (file.size > 5 * 1024 * 1024) throw new HttpError(400, "Ukuran gambar maksimal 5 MB.");
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new HttpError(400, "Format gambar harus JPG, PNG, atau WebP.");
     const item = must(await db.from("bill_items").select("*").eq("id", itemId).maybeSingle()) as BillItem | null;
-    if (!item || item.debtor_id !== me.id) throw new HttpError(404, "Data tidak ditemukan");
-    if (item.status === "paid") throw new HttpError(400, "Sudah lunas");
+    if (!item || item.debtor_id !== me.id) throw new HttpError(404, "Data tidak ditemukan.");
+    if (item.status === "paid") throw new HttpError(400, "Sudah lunas, tidak perlu upload lagi.");
     const ext = file.type.split("/")[1].replace("jpeg", "jpg");
     const path = `${item.bill_id}/${item.id}-${Date.now()}.${ext}`;
     const up = await db.storage.from("proofs").upload(path, file, { contentType: file.type });
-    if (up.error) throw new HttpError(500, "Upload gagal, coba lagi");
+    if (up.error) throw new HttpError(500, "Upload gagal. Coba lagi.");
     if (item.proof_path) await db.storage.from("proofs").remove([item.proof_path]);
     must(await db.from("bill_items").update({
       status: "submitted", proof_path: path, submitted_at: new Date().toISOString(), note: optStr(form.get("note"), 300),
@@ -270,22 +419,22 @@ const handlers: Record<string, Handler> = {
 
   async "items.proof_url"(me, b) {
     const item = must(await db.from("bill_items").select("*").eq("id", str(b.item_id, 64)).maybeSingle()) as BillItem | null;
-    if (!item?.proof_path) throw new HttpError(404, "Belum ada bukti");
+    if (!item?.proof_path) throw new HttpError(404, "Belum ada bukti transfer.");
     const bill = must(await db.from("bills").select("creditor_id").eq("id", item.bill_id).single()) as { creditor_id: string };
-    if (![item.debtor_id, bill.creditor_id].includes(me.id) && !me.is_admin) throw new HttpError(403, "Tidak diizinkan");
+    if (![item.debtor_id, bill.creditor_id].includes(me.id) && !isLead(me)) throw new HttpError(403, "Kamu tidak punya akses ke bukti ini.");
     const { data, error } = await db.storage.from("proofs").createSignedUrl(item.proof_path, 600);
-    if (error) throw new HttpError(500, "Gagal membuka bukti");
+    if (error) throw new HttpError(500, "Gagal membuka bukti. Coba lagi.");
     return { url: data.signedUrl };
   },
 
-  // ---------- personal notes (hanya milik sendiri) ----------
+  // ---------- personal notes (privat, termasuk dari DL/CT) ----------
   async "notes.list"(me) {
     return must(await db.from("notes").select("*").eq("member_id", me.id)
       .order("pinned", { ascending: false }).order("updated_at", { ascending: false }));
   },
   async "notes.save"(me, b) {
     const row = { title: str(b.title, 200), body: str(b.body, 20000), pinned: !!b.pinned, updated_at: new Date().toISOString() };
-    if (!row.title && !row.body) throw new HttpError(400, "Catatan masih kosong");
+    if (!row.title && !row.body) throw new HttpError(400, "Catatan masih kosong.");
     if (b.id) return must(await db.from("notes").update(row).eq("id", str(b.id, 64)).eq("member_id", me.id).select("*").single());
     return must(await db.from("notes").insert({ ...row, member_id: me.id }).select("*").single());
   },
@@ -294,23 +443,37 @@ const handlers: Record<string, Handler> = {
     return { ok: true };
   },
 
-  // ---------- resolusi tahunan (semua bisa lihat, hanya pemilik yang ubah) ----------
-  async "resolutions.list"(_me, b) {
+  // ---------- resolusi tahunan ----------
+  // Semua bisa melihat & mengambil resolusi. Nama penulis hanya terlihat oleh DL/CT; DM melihatnya anonim.
+  async "resolutions.list"(me, b) {
     const year = Number(b.year) || new Date().getFullYear();
     const rows = must(await db.from("resolutions").select("*").eq("year", year).order("created_at")) as
-      { member_id: string; [k: string]: unknown }[];
-    const members = must(await db.from("members").select("*")) as Member[];
+      { id: string; member_id: string; adopted_from: string | null; [k: string]: unknown }[];
+    const lead = isLead(me);
+    const members = lead ? await allMembers() : [];
     const byId = new Map(members.map((m) => [m.id, m]));
-    return rows.map((r) => ({ ...r, author: memberName(byId.get(r.member_id)) }));
+    return rows
+      .filter((r) => lead || r.member_id === me.id || !r.adopted_from) // salinan milik DM lain tidak perlu terlihat
+      .map((r) => {
+        const mine = r.member_id === me.id;
+        return {
+          ...r,
+          member_id: lead || mine ? r.member_id : null,
+          mine,
+          author: mine ? "Kamu" : lead ? memberName(byId.get(r.member_id)) : null,
+          adopt_count: rows.filter((x) => x.adopted_from === r.id).length,
+          adopted_by_me: rows.some((x) => x.adopted_from === r.id && x.member_id === me.id),
+        };
+      });
   },
   async "resolutions.save"(me, b) {
     const content = str(b.content, 500);
-    if (!content) throw new HttpError(400, "Resolusi masih kosong");
+    if (!content) throw new HttpError(400, "Resolusi masih kosong.");
     if (b.id) {
       return must(await db.from("resolutions").update({ content, updated_at: new Date().toISOString() })
         .eq("id", str(b.id, 64)).eq("member_id", me.id).select("*").single());
     }
-    if (!CATEGORIES.includes(b.category)) throw new HttpError(400, "Kategori tidak valid");
+    if (!CATEGORIES.includes(b.category)) throw new HttpError(400, "Kategori tidak dikenal.");
     return must(await db.from("resolutions").insert({
       member_id: me.id, year: Number(b.year), category: b.category, content,
     }).select("*").single());
@@ -326,11 +489,11 @@ const handlers: Record<string, Handler> = {
   async "resolutions.adopt"(me, b) {
     const src = must(await db.from("resolutions").select("*").eq("id", str(b.id, 64)).single()) as
       { id: string; member_id: string; year: number; category: string; content: string };
-    if (src.member_id === me.id) throw new HttpError(400, "Ini sudah resolusimu");
+    if (src.member_id === me.id) throw new HttpError(400, "Ini sudah resolusimu.");
     const { data, error } = await db.from("resolutions").insert({
       member_id: me.id, year: src.year, category: src.category, content: src.content, adopted_from: src.id,
     }).select("*").single();
-    if (error) throw new HttpError(400, "Resolusi ini sudah kamu ambil");
+    if (error) throw new HttpError(400, "Resolusi ini sudah kamu ambil.");
     return data;
   },
 };
@@ -353,11 +516,11 @@ Deno.serve(async (req) => {
       action = String(body.action ?? "");
     }
     const handler = handlers[action];
-    if (!handler) return json({ error: `Aksi tidak dikenal: ${action}` }, 400);
+    if (!handler) return json({ error: "Fitur ini belum tersedia. Muat ulang app." }, 400);
     return json(await handler(me, body));
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, e.status);
     console.error(e);
-    return json({ error: "Terjadi kesalahan di server" }, 500);
+    return json({ error: "Terjadi kesalahan di server. Coba lagi sebentar." }, 500);
   }
 });

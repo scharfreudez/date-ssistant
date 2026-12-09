@@ -9,7 +9,9 @@ create table public.members (
   first_name      text not null default '',
   last_name       text,
   photo_url       text,
-  is_admin        boolean not null default false,
+  -- dl = Date Leader, ct = Core Team, dm = Date Member, probation = anggota baru
+  role            text not null default 'probation' check (role in ('dl','ct','dm','probation')),
+  theme           text not null default 'professional',
   bot_started     boolean not null default false,   -- bot boleh kirim DM
   notify_enabled  boolean not null default true,
   bank_info       text,                              -- rekening penerima transfer
@@ -42,6 +44,39 @@ create table public.rsvps (
   primary key (event_id, member_id)
 );
 create index rsvps_member_idx on public.rsvps (member_id);
+
+-- Jadwal tugas per acara (konsumsi, fasilitator, worship, dll.)
+create table public.duties (
+  id          uuid primary key default gen_random_uuid(),
+  event_id    uuid not null references public.events(id) on delete cascade,
+  role        text not null check (length(role) between 1 and 60),
+  notes       text,
+  created_by  uuid references public.members(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+create index duties_event_idx on public.duties (event_id);
+create index duties_created_by_idx on public.duties (created_by);
+
+create table public.duty_assignees (
+  duty_id       uuid not null references public.duties(id) on delete cascade,
+  member_id     uuid not null references public.members(id) on delete cascade,
+  status        text not null default 'pending' check (status in ('pending','confirmed','declined')),
+  reason        text,
+  responded_at  timestamptz,
+  primary key (duty_id, member_id)
+);
+create index duty_assignees_member_idx on public.duty_assignees (member_id);
+
+-- Chat tim tugas (mis. konsumsi: siapa bawa apa)
+create table public.duty_messages (
+  id          uuid primary key default gen_random_uuid(),
+  duty_id     uuid not null references public.duties(id) on delete cascade,
+  member_id   uuid not null references public.members(id) on delete cascade,
+  body        text not null check (length(body) between 1 and 1000),
+  created_at  timestamptz not null default now()
+);
+create index duty_messages_duty_idx on public.duty_messages (duty_id, created_at);
+create index duty_messages_member_idx on public.duty_messages (member_id);
 
 -- Tagihan: patungan, uang kas, piutang antar anggota
 create table public.bills (
@@ -115,7 +150,7 @@ create table public.notification_log (
 do $$
 declare t text;
 begin
-  foreach t in array array['members','events','rsvps','bills','bill_items','notes','resolutions','notification_log'] loop
+  foreach t in array array['members','events','rsvps','duties','duty_assignees','duty_messages','bills','bill_items','notes','resolutions','notification_log'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;

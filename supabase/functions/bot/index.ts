@@ -1,8 +1,8 @@
 // Webhook Telegram bot: /start, /status, tombol RSVP, tombol konfirmasi transfer.
 // GET ?setup=<CRON_SECRET> => daftarkan webhook, menu button, dan daftar perintah.
 import {
-  buildReminder, confirmPayment, getMemberByTelegram, HttpError, pendingFor, rsvpFollowUp, sendTo, setRsvp,
-  snapshot, upsertMember,
+  buildReminder, confirmPayment, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
+  setRsvp, snapshot, upsertMember,
 } from "../_shared/core.ts";
 import { esc, openAppButton, tg, WEBAPP_URL } from "../_shared/telegram.ts";
 
@@ -44,7 +44,7 @@ async function handleMessage(msg: any) {
   if (text.startsWith("/start") || text.startsWith("/app")) {
     await sendTo(me,
       `Halo ${esc(me.first_name || "teman")}! 👋 Selamat datang di <b>DATE-ssistant</b>.\n\n` +
-        `Di sini kamu bisa:\n• konfirmasi kehadiran DATE / hangout\n• lihat & bayar outstanding (patungan, kas)\n` +
+        `Di sini kamu bisa:\n• konfirmasi kehadiran DATE / hangout\n• konfirmasi jadwal tugas (mis. konsumsi) & chat dengan partner tugas\n• lihat & bayar outstanding (patungan, kas)\n` +
         `• tulis resolusi tahunan & personal notes\n\nPengingat otomatis jam 08.00 & 18.00 WIB, hanya kalau ada yang perlu ditindaklanjuti.`,
       markup);
     return;
@@ -64,6 +64,14 @@ async function handleCallback(cq: any) {
       await answer(status === "hadir" ? "Tercatat: Hadir ✅" : "Tercatat: Tidak hadir");
       const f = rsvpFollowUp(ev, status);
       await sendTo(me, f.text, f.reply_markup);
+    } else if (type === "d") {
+      const ok = val === "y";
+      const { duty, event } = await respondDuty(id, me, ok ? "confirmed" : "declined");
+      await answer(ok ? "Siap, tugas dikonfirmasi 👍" : "Tercatat tidak bisa");
+      await sendTo(me, ok
+        ? `👍 Kamu terkonfirmasi tugas <b>${esc(duty.role)}</b> di ${esc(event.title)}.\nPakai chat tugas di app untuk koordinasi (mis. siapa bawa apa).`
+        : `Oke, DL/CT sudah dikabari untuk cari pengganti tugas <b>${esc(duty.role)}</b>.`,
+        { inline_keyboard: [openAppButton("Buka chat tugas")].filter((r) => r.length) });
     } else if (type === "p") {
       const accept = val === "ok";
       const res = await confirmPayment(id, me, accept);

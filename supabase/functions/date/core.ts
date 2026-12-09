@@ -25,6 +25,8 @@ export const THEMES = ["professional", "clean", "dark", "cute", "classic"];
 export type Member = {
   id: string; telegram_id: number; username: string | null; first_name: string; last_name: string | null;
   photo_url: string | null; role: Role; theme: string; bot_started: boolean; notify_enabled: boolean; bank_info: string | null;
+  /** pending = menunggu persetujuan DL/CT, inactive = dinonaktifkan (riwayat tetap ada). */
+  status: "pending" | "active" | "inactive";
 };
 export type EventRow = {
   id: string; kind: "date" | "hangout"; title: string; starts_at: string; location: string | null;
@@ -43,6 +45,14 @@ export type DutyAssignee = { duty_id: string; member_id: string; status: "pendin
 
 /** DL & CT boleh melihat dan mengelola semuanya. */
 export const isLead = (m?: Pick<Member, "role"> | null) => !!m && (m.role === "dl" || m.role === "ct");
+export const isActive = (m?: Pick<Member, "status"> | null) => !!m && m.status === "active";
+
+export async function activeLeads(): Promise<Member[]> {
+  return must(await db.from("members").select("*").in("role", ["dl", "ct"]).eq("status", "active")) as Member[];
+}
+export async function activeMembers(): Promise<Member[]> {
+  return must(await db.from("members").select("*").eq("status", "active").order("first_name")) as Member[];
+}
 
 
 export function must<T>(res: { data: T; error: unknown }): T {
@@ -85,7 +95,8 @@ export async function upsertMember(u: TgUser, opts: { botStarted?: boolean } = {
     isBootDL = anyDL.length === 0;
   }
   const { data, error } = await db.from("members")
-    .insert({ ...base, telegram_id: u.id, role: isBootDL ? "dl" : "probation" }).select("*").single();
+    .insert({ ...base, telegram_id: u.id, role: isBootDL ? "dl" : "probation", status: isBootDL ? "active" : "pending" })
+    .select("*").single();
   if (error) { // balapan dua request pertama: ambil yang sudah ada
     const again = await getMemberByTelegram(u.id);
     if (again) return again;
@@ -93,12 +104,32 @@ export async function upsertMember(u: TgUser, opts: { botStarted?: boolean } = {
   }
   const m = data as Member;
   if (!isBootDL) {
-    const leads = must(await db.from("members").select("*").in("role", ["dl", "ct"])) as Member[];
-    for (const l of leads) {
-      await sendTo(l, `👋 Anggota baru bergabung: <b>${esc(memberName(m))}</b>${m.username ? ` (@${esc(m.username)})` : ""}.\nStatus awal: Probation. Atur perannya di tab <b>Tim</b>.`);
+    for (const l of await activeLeads()) {
+      await sendTo(l,
+        `🙋 <b>${esc(memberName(m))}</b>${m.username ? ` (@${esc(m.username)})` : ""} minta bergabung ke DATE-ssistant.\n` +
+          `Sebelum disetujui, dia tidak bisa melihat acara, anggota, atau data apa pun.`,
+        { inline_keyboard: [[
+          { text: "✅ Terima (Probation)", callback_data: `a:${m.id}:y` },
+          { text: "✖️ Tolak", callback_data: `a:${m.id}:n` },
+        ]] });
     }
   }
   return m;
+}
+
+/** DL/CT menerima atau menolak pendaftar baru. */
+export async function approveMember(actor: Member, memberId: string, accept: boolean) {
+  if (!isLead(actor) || !isActive(actor)) throw new HttpError(403, "Khusus Date Leader dan Core Team.");
+  const m = must(await db.from("members").select("*").eq("id", memberId).maybeSingle()) as Member | null;
+  if (!m) throw new HttpError(404, "Anggota tidak ditemukan.");
+  if (m.status !== "pending") return { member: m, changed: false };
+  const status = accept ? "active" : "inactive";
+  must(await db.from("members").update({ status }).eq("id", m.id));
+  await sendTo(m, accept
+    ? `🎉 Kamu sudah diterima di DATE-ssistant sebagai <b>Probation</b>. Buka app untuk lihat acara dan jadwal.`
+    : `Maaf, pendaftaranmu di DATE-ssistant belum bisa diterima. Hubungi Date Leader kalau ini keliru.`,
+    accept ? { inline_keyboard: [openAppButton()].filter((r) => r.length) } : undefined);
+  return { member: { ...m, status }, changed: true };
 }
 
 /** Kirim DM; tandai bot_started sesuai hasil (403 = user belum /start atau memblokir bot). */
@@ -147,11 +178,11 @@ export async function snapshot(): Promise<Snapshot> {
   ]).then((rs) => rs.map(must));
   const dutyIds = (duties as Duty[]).map((d) => d.id);
   const assignees = dutyIds.length ? must(await db.from("duty_assignees").select("*").in("duty_id", dutyIds)) : [];
-  const ms = members as Member[];
+  const ms = (members as Member[]).filter(isActive);
   const evs = events as EventRow[];
   return {
     members: ms,
-    memberById: new Map(ms.map((m) => [m.id, m])),
+    memberById: new Map((members as Member[]).map((m) => [m.id, m])), // termasuk nonaktif, agar nama tetap tampil
     bills: new Map((bills as Bill[]).map((b) => [b.id, b])),
     items: items as BillItem[],
     events: evs,
@@ -305,7 +336,7 @@ export function rsvpFollowUp(ev: EventRow, status: "hadir" | "tidak") {
 }
 
 export async function broadcastEvent(ev: EventRow, intro = "baru dijadwalkan") {
-  const members = must(await db.from("members").select("*").eq("notify_enabled", true)) as Member[];
+  const members = must(await db.from("members").select("*").eq("notify_enabled", true).eq("status", "active")) as Member[];
   const text = [
     `📅 <b>${kindLabel(ev.kind)}: ${esc(ev.title)}</b> ${intro}`,
     `🗓 ${fmtDateTime(ev.starts_at)}`,
@@ -365,8 +396,7 @@ export async function respondDuty(dutyId: string, me: Member, status: "confirmed
   must(await db.from("duty_assignees").update({ status, reason: reason ?? null, responded_at: new Date().toISOString() })
     .eq("duty_id", dutyId).eq("member_id", me.id));
   if (status === "declined") { // kabari DL/CT supaya cari pengganti
-    const leads = must(await db.from("members").select("*").in("role", ["dl", "ct"])) as Member[];
-    for (const l of leads.filter((x) => x.id !== me.id)) {
+    for (const l of (await activeLeads()).filter((x) => x.id !== me.id)) {
       await sendTo(l, `⚠️ <b>${esc(memberName(me))}</b> tidak bisa tugas <b>${esc(duty.role)}</b> di ${esc(event.title)} (${fmtDateTime(event.starts_at)}).` +
         (reason ? `\nAlasan: ${esc(reason)}` : "") + `\nCari pengganti di tab Jadwal.`);
     }
@@ -379,7 +409,7 @@ export async function confirmPayment(itemId: string, actor: Member, accept: bool
   const item = must(await db.from("bill_items").select("*").eq("id", itemId).maybeSingle()) as BillItem | null;
   if (!item) throw new HttpError(404, "Data tidak ditemukan.");
   const bill = must(await db.from("bills").select("*").eq("id", item.bill_id).single()) as Bill;
-  if (bill.creditor_id !== actor.id && !isLead(actor)) throw new HttpError(403, "Hanya penerima dana, DL, atau CT yang bisa konfirmasi.");
+  if (bill.creditor_id !== actor.id && !(isLead(actor) && isActive(actor))) throw new HttpError(403, "Hanya penerima dana, DL, atau CT yang bisa konfirmasi.");
   if (item.status === "paid" && accept) return { item, bill, changed: false };
 
   const patch = accept

@@ -57,3 +57,10 @@ Mengikuti aturan UI tracker: 5 tema (Professional default, Clean, Dark, Cute, Cl
 - Foto dikompres di HP (maks 1600 px, JPEG) sebelum upload; batas 5 MB.
 - Pengingat dicatat di `notification_log`, jadi cron yang terpanggil dua kali tidak mengirim dobel.
 - Nominal dalam Rupiah bulat. "Bagi rata" membulatkan ke atas per orang.
+
+## Pengujian
+`tests/simulasi_peran.ts` mensimulasikan 38 skenario (DL, CT, DM, Probation, orang asing): pendaftaran & persetujuan, peran, RSVP + pengingat, jadwal tugas + chat, notes acara, uang kas + bukti transfer, resolusi, notes pribadi, pengingat 18.00, nonaktifkan anggota. Jalankan terhadap Postgres lokal dengan Telegram & Storage di-mock (lihat komentar di `tests/sim_lib.ts`).
+
+## Keanggotaan
+- Siapa pun yang menekan **Start** di bot masuk status **menunggu persetujuan** dan tidak bisa melihat data apa pun. DL/CT dapat pesan dengan tombol **Terima / Tolak** (juga di menu ⋯ → Kelola tim).
+- Anggota yang keluar **dinonaktifkan**, bukan dihapus: tagihan, RSVP, dan riwayat tetap ada; dia tidak bisa membuka app dan tidak dapat pengingat.

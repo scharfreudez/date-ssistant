@@ -2,7 +2,8 @@
 // Aturan visibilitas: DL & CT melihat semuanya; DM & Probation hanya melihat data miliknya sendiri.
 import { BUCKET, storage } from "./db.ts";
 import {
-  broadcastEvent, confirmPayment, db, loadRuntime, dutyAccess, HttpError, isLead, memberName, must, notifyDutyAssigned,
+  activeLeads, activeMembers, approveMember, broadcastEvent, confirmPayment, db, loadRuntime, dutyAccess, HttpError, isActive, isLead,
+  memberName, must, notifyDutyAssigned, rsvpButtons,
   pendingFor, respondDuty, ROLE_LABEL, sendTo, setRsvp, snapshot, THEMES, upsertMember,
   type Bill, type BillItem, type Duty, type DutyAssignee, type EventRow, type Member, type Role,
 } from "./core.ts";
@@ -27,9 +28,11 @@ const optStr = (v: unknown, max = 2000) => str(v, max) || null;
 const requireLead = (me: Member) => { if (!isLead(me)) throw new HttpError(403, "Khusus Date Leader dan Core Team."); };
 const fullMember = (m: Member) => ({
   id: m.id, name: memberName(m), username: m.username, role: m.role, role_label: ROLE_LABEL[m.role],
-  bot_started: m.bot_started, notify_enabled: m.notify_enabled, telegram_id: m.telegram_id,
+  bot_started: m.bot_started, notify_enabled: m.notify_enabled, telegram_id: m.telegram_id, status: m.status,
 });
-const allMembers = async () => must(await db.from("members").select("*").order("first_name")) as Member[];
+/** Anggota aktif saja (pendaftar & nonaktif tidak ikut di daftar, hitungan RSVP, atau pilihan tugas). */
+const allMembers = activeMembers;
+const everyone = async () => must(await db.from("members").select("*").order("first_name")) as Member[];
 
 function parseEventInput(b: Body) {
   const title = str(b.title, 120);
@@ -50,8 +53,12 @@ const handlers: Record<string, Handler> = {
   async home(me) {
     const s = await snapshot();
     const p = pendingFor(s, me.id);
+    const pendingMembers = isLead(me)
+      ? (must(await db.from("members").select("id").eq("status", "pending")) as unknown[]).length
+      : 0;
     return {
       config: { myjpcc_url: RUNTIME.myjpccUrl },
+      lead: isLead(me) ? { pending_members: pendingMembers } : null,
       me: { ...fullMember(me), bank_info: me.bank_info, theme: me.theme, is_lead: isLead(me) },
       pending: {
         outstanding: p.outstanding.map((i) => ({
@@ -70,8 +77,55 @@ const handlers: Record<string, Handler> = {
 
   /** Daftar nama untuk memilih anggota (patungan). DM hanya dapat nama; DL/CT dapat detail. */
   async "members.list"(me) {
-    const ms = await allMembers();
-    return isLead(me) ? ms.map(fullMember) : ms.map((m) => ({ id: m.id, name: memberName(m) }));
+    if (isLead(me)) return (await everyone()).map(fullMember);
+    return (await allMembers()).map((m) => ({ id: m.id, name: memberName(m) }));
+  },
+
+  async "members.approve"(me, b) {
+    const r = await approveMember(me, str(b.id, 64), b.accept !== false);
+    return { ok: true, changed: r.changed };
+  },
+
+  /** Nonaktifkan / aktifkan lagi. Riwayat (RSVP, tagihan, tugas) tetap tersimpan. */
+  async "members.set_status"(me, b) {
+    requireLead(me);
+    const status = b.status === "active" ? "active" : "inactive";
+    const target = must(await db.from("members").select("*").eq("id", str(b.id, 64)).maybeSingle()) as Member | null;
+    if (!target) throw new HttpError(404, "Anggota tidak ditemukan.");
+    if (target.id === me.id) throw new HttpError(400, "Tidak bisa menonaktifkan diri sendiri.");
+    if (me.role === "ct" && isLead(target)) throw new HttpError(403, "Core Team hanya bisa mengatur DM dan Probation.");
+    if (status === "inactive" && target.role === "dl") {
+      const dls = (await activeLeads()).filter((m) => m.role === "dl");
+      if (dls.length <= 1) throw new HttpError(400, "Harus ada minimal satu Date Leader aktif.");
+    }
+    must(await db.from("members").update({ status }).eq("id", target.id));
+    return { ok: true };
+  },
+
+  /** Ringkasan satu anggota untuk DL/CT: outstanding, tugas, kehadiran. */
+  async "members.detail"(me, b) {
+    requireLead(me);
+    const id = str(b.id, 64);
+    const m = must(await db.from("members").select("*").eq("id", id).maybeSingle()) as Member | null;
+    if (!m) throw new HttpError(404, "Anggota tidak ditemukan.");
+    const items = must(await db.from("bill_items").select("*").eq("debtor_id", id).neq("status", "paid")) as BillItem[];
+    const bills = items.length ? must(await db.from("bills").select("*").in("id", items.map((i) => i.bill_id))) as Bill[] : [];
+    const past = must(await db.from("events").select("*").eq("status", "scheduled").lte("starts_at", new Date().toISOString())
+      .order("starts_at", { ascending: false }).limit(8)) as EventRow[];
+    const rs = past.length ? must(await db.from("rsvps").select("event_id,status").eq("member_id", id).in("event_id", past.map((e) => e.id))) as
+      { event_id: string; status: string }[] : [];
+    const das = must(await db.from("duty_assignees").select("*").eq("member_id", id)) as DutyAssignee[];
+    const duties = das.length ? must(await db.from("duties").select("*").in("id", das.map((d) => d.duty_id))) as Duty[] : [];
+    const dEvents = duties.length ? must(await db.from("events").select("*").in("id", duties.map((d) => d.event_id)).gte("starts_at", new Date().toISOString())) as EventRow[] : [];
+    return {
+      member: { ...fullMember(m), bank_info: m.bank_info, created_at: (m as unknown as { created_at: string }).created_at },
+      outstanding: items.map((i) => ({ id: i.id, amount: i.amount, status: i.status, title: bills.find((x) => x.id === i.bill_id)?.title ?? "-" })),
+      attendance: past.map((e) => ({ title: e.title, starts_at: e.starts_at, status: rs.find((r) => r.event_id === e.id)?.status ?? null })),
+      duties: dEvents.map((e) => {
+        const d = duties.find((x) => x.event_id === e.id)!;
+        return { role: d.role, event: e.title, starts_at: e.starts_at, status: das.find((a) => a.duty_id === d.id)?.status };
+      }),
+    };
   },
 
   async "members.set_role"(me, b) {
@@ -92,14 +146,6 @@ const handlers: Record<string, Handler> = {
     if (target.role === "probation" && role !== "probation") {
       await sendTo(target, `🎉 Selamat! Status kamu sekarang <b>${ROLE_LABEL[role]}</b> di DATE.`);
     }
-    return { ok: true };
-  },
-
-  async "members.remove"(me, b) {
-    if (me.role !== "dl") throw new HttpError(403, "Hanya Date Leader yang bisa mengeluarkan anggota.");
-    const id = str(b.id, 64);
-    if (id === me.id) throw new HttpError(400, "Tidak bisa mengeluarkan diri sendiri.");
-    must(await db.from("members").delete().eq("id", id));
     return { ok: true };
   },
 
@@ -190,6 +236,23 @@ const handlers: Record<string, Handler> = {
     return { ok: true };
   },
 
+  /** Kirim pengingat RSVP sekarang ke anggota aktif yang belum konfirmasi. */
+  async "events.nudge"(me, b) {
+    requireLead(me);
+    const ev = must(await db.from("events").select("*").eq("id", str(b.id, 64)).maybeSingle()) as EventRow | null;
+    if (!ev || ev.status !== "scheduled") throw new HttpError(404, "Acara tidak ditemukan atau dibatalkan.");
+    if (new Date(ev.starts_at).getTime() < Date.now()) throw new HttpError(400, "Acara sudah mulai.");
+    const rs = must(await db.from("rsvps").select("member_id").eq("event_id", ev.id)) as { member_id: string }[];
+    const targets = (await allMembers()).filter((m) => !rs.some((r) => r.member_id === m.id));
+    let sent = 0;
+    for (const m of targets) {
+      const r = await sendTo(m, `⏰ Pengingat dari ${esc(memberName(me))}: kamu belum konfirmasi <b>${esc(ev.title)}</b> (${fmtDateTime(ev.starts_at)}).`,
+        { inline_keyboard: [rsvpButtons(ev)] });
+      if (r.ok) sent++;
+    }
+    return { sent, total: targets.length };
+  },
+
   async "events.repeat"(me, b) {
     requireLead(me);
     const src = must(await db.from("events").select("*").eq("id", str(b.id, 64)).single()) as EventRow;
@@ -208,8 +271,7 @@ const handlers: Record<string, Handler> = {
     if (!ev) throw new HttpError(404, "Acara tidak ditemukan.");
     const rows = must(await db.from("event_notes").select("*").eq("event_id", str(b.event_id, 64)).order("created_at")) as
       { id: string; member_id: string; body: string; created_at: string; updated_at: string }[];
-    const members = await allMembers();
-    const byId = new Map(members.map((m) => [m.id, m]));
+    const byId = new Map((await everyone()).map((m) => [m.id, m]));
     // tandai siapa yang bertugas Firman/Sharing agar notes-nya mudah dikenali
     const duties = must(await db.from("duties").select("id,role").eq("event_id", str(b.event_id, 64))) as { id: string; role: string }[];
     const das = duties.length ? must(await db.from("duty_assignees").select("duty_id,member_id").in("duty_id", duties.map((d) => d.id))) as { duty_id: string; member_id: string }[] : [];
@@ -268,8 +330,7 @@ const handlers: Record<string, Handler> = {
     const msgs = duties.length
       ? must(await db.from("duty_messages").select("duty_id,created_at").in("duty_id", duties.map((d) => d.id))) as { duty_id: string }[]
       : [];
-    const members = await allMembers();
-    const byId = new Map(members.map((m) => [m.id, m]));
+    const byId = new Map((await everyone()).map((m) => [m.id, m]));
     const usedEvents = isLead(me) ? events : events.filter((e) => duties.some((d) => d.event_id === e.id));
     return {
       events: usedEvents.map((e) => ({ id: e.id, title: e.title, kind: e.kind, starts_at: e.starts_at, status: e.status, location: e.location })),
@@ -326,8 +387,7 @@ const handlers: Record<string, Handler> = {
     const { duty, event, assignees } = await dutyAccess(str(b.duty_id, 64), me);
     const msgs = must(await db.from("duty_messages").select("*").eq("duty_id", duty.id).order("created_at")) as
       { id: string; member_id: string; body: string; created_at: string }[];
-    const members = await allMembers();
-    const byId = new Map(members.map((m) => [m.id, m]));
+    const byId = new Map((await everyone()).map((m) => [m.id, m]));
     return {
       duty, event: { id: event.id, title: event.title, starts_at: event.starts_at, location: event.location },
       assignees: assignees.map((a) => ({ name: memberName(byId.get(a.member_id)), status: a.status, me: a.member_id === me.id })),
@@ -364,8 +424,7 @@ const handlers: Record<string, Handler> = {
     const managedItems = managed.length
       ? must(await db.from("bill_items").select("*").in("bill_id", managed.map((b) => b.id))) as BillItem[]
       : [];
-    const members = await allMembers();
-    const byId = new Map(members.map((m) => [m.id, m]));
+    const byId = new Map((await everyone()).map((m) => [m.id, m]));
     const strip = (i: BillItem) => ({ ...i, has_proof: !!i.proof_path, proof_path: undefined });
     return {
       toPay: myItems.map((i) => {
@@ -405,7 +464,7 @@ const handlers: Record<string, Handler> = {
     }
     const creditor = creditorId === me.id ? me : must(await db.from("members").select("*").eq("id", creditorId).single()) as Member;
     const bank = bill.bank_info || creditor.bank_info;
-    const debtors = must(await db.from("members").select("*").in("id", items.map((i: { debtor_id: string }) => i.debtor_id))) as Member[];
+    const debtors = must(await db.from("members").select("*").in("id", items.map((i: { debtor_id: string }) => i.debtor_id)).eq("status", "active")) as Member[];
     for (const d of debtors) {
       const amt = items.find((i: { debtor_id: string; amount: number }) => i.debtor_id === d.id)!.amount;
       await sendTo(d, [
@@ -418,6 +477,29 @@ const handlers: Record<string, Handler> = {
       ].filter(Boolean).join("\n"), { inline_keyboard: [openAppButton("Upload bukti")].filter((r) => r.length) });
     }
     return { bill };
+  },
+
+  /** Ingatkan yang belum transfer untuk satu tagihan (penerima dana atau DL/CT). */
+  async "bills.nudge"(me, b) {
+    const bill = must(await db.from("bills").select("*").eq("id", str(b.id, 64)).maybeSingle()) as Bill | null;
+    if (!bill) throw new HttpError(404, "Tagihan tidak ditemukan.");
+    if (bill.creditor_id !== me.id && !isLead(me)) throw new HttpError(403, "Kamu tidak bisa mengingatkan tagihan ini.");
+    const items = must(await db.from("bill_items").select("*").eq("bill_id", bill.id).eq("status", "unpaid")) as BillItem[];
+    const ms = items.length ? must(await db.from("members").select("*").in("id", items.map((i) => i.debtor_id)).eq("status", "active")) as Member[] : [];
+    const creditor = must(await db.from("members").select("*").eq("id", bill.creditor_id).single()) as Member;
+    const bank = bill.bank_info || creditor.bank_info;
+    let sent = 0;
+    for (const m of ms) {
+      const amt = items.find((i) => i.debtor_id === m.id)!.amount;
+      const r = await sendTo(m, [
+        `🔔 Pengingat: <b>${esc(bill.title)}</b> — ${rupiah(amt)} ke ${esc(memberName(creditor))}`,
+        bill.due_date ? `Sebelum: ${fmtDate(bill.due_date)}` : "",
+        bank ? `Rekening: <code>${esc(bank)}</code>` : "",
+        `Kalau sudah transfer, upload buktinya di app ya 🙏`,
+      ].filter(Boolean).join("\n"), { inline_keyboard: [openAppButton("Upload bukti")].filter((r) => r.length) });
+      if (r.ok) sent++;
+    }
+    return { sent, total: items.length };
   },
 
   async "bills.delete"(me, b) {
@@ -499,8 +581,7 @@ const handlers: Record<string, Handler> = {
     const rows = must(await db.from("resolutions").select("*").eq("year", year).order("created_at")) as
       { id: string; member_id: string; adopted_from: string | null; [k: string]: unknown }[];
     const lead = isLead(me);
-    const members = lead ? await allMembers() : [];
-    const byId = new Map(members.map((m) => [m.id, m]));
+    const byId = new Map((lead ? await everyone() : []).map((m) => [m.id, m]));
     return rows
       .filter((r) => lead || r.member_id === me.id || !r.adopted_from) // salinan milik DM lain tidak perlu terlihat
       .map((r) => {
@@ -555,6 +636,11 @@ export async function handleApi(req: Request): Promise<Response> {
     const user = await validateInitData(req.headers.get("x-telegram-init-data") ?? "");
     if (!user) return json({ error: "Sesi Telegram tidak valid. Tutup lalu buka ulang app dari bot." }, 401);
     const me = await upsertMember(user);
+    if (!isActive(me)) {
+      const body = await req.json().catch(() => ({}));
+      if (body.action === "home") return json({ me: { ...fullMember(me), is_lead: false, theme: me.theme }, gate: me.status });
+      return json({ error: me.status === "pending" ? "Akunmu masih menunggu persetujuan Date Leader / Core Team." : "Akunmu sudah tidak aktif." }, 403);
+    }
 
     let action: string;
     let body: Body;

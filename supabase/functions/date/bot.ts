@@ -1,7 +1,7 @@
 // Webhook Telegram bot: /start, /status, tombol RSVP, tombol konfirmasi transfer.
 // GET ?setup=<CRON_SECRET> => daftarkan webhook, menu button, dan daftar perintah.
 import {
-  buildReminder, confirmPayment, loadRuntime, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
+  approveMember, buildReminder, confirmPayment, isActive, loadRuntime, memberName, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
   setRsvp, snapshot, upsertMember,
 } from "./core.ts";
 import { esc, hasBotToken, openAppButton, RUNTIME, tg } from "./telegram.ts";
@@ -34,6 +34,15 @@ async function handleMessage(msg: any) {
   const app = openAppButton();
   const markup = app.length ? { inline_keyboard: [app] } : undefined;
 
+  if (me.status === "pending") {
+    await sendTo(me, `Halo ${esc(me.first_name || "teman")}! 👋 Pendaftaranmu di <b>DATE-ssistant</b> sudah diterima sistem dan sedang menunggu persetujuan Date Leader / Core Team. Kamu akan dapat pesan di sini begitu disetujui.`);
+    return;
+  }
+  if (me.status === "inactive") {
+    await sendTo(me, "Akunmu di DATE-ssistant sedang tidak aktif. Hubungi Date Leader kalau ini keliru.");
+    return;
+  }
+
   if (text.startsWith("/status")) {
     const r = buildReminder(me, pendingFor(await snapshot(), me.id), "pagi");
     await sendTo(me, r?.text ?? "Semua beres 🎉 Tidak ada outstanding atau acara yang perlu dikonfirmasi.", r?.reply_markup ?? markup);
@@ -56,7 +65,20 @@ async function handleCallback(cq: any) {
   const me = await getMemberByTelegram(cq.from.id) ?? await upsertMember(cq.from, { botStarted: true });
   const [type, id, val] = String(cq.data ?? "").split(":");
   try {
-    if (type === "r") {
+    if (!isActive(me)) throw new HttpError(403, me.status === "pending" ? "Akunmu masih menunggu persetujuan." : "Akunmu sudah tidak aktif.");
+    if (type === "a") {
+      const accept = val === "y";
+      const res = await approveMember(me, id, accept);
+      await answer(!res.changed ? "Sudah diproses sebelumnya" : accept ? "Diterima ✅" : "Ditolak");
+      if (cq.message) {
+        await tg("editMessageReplyMarkup", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
+        await tg("sendMessage", {
+          chat_id: cq.message.chat.id, reply_to_message_id: cq.message.message_id,
+          text: !res.changed ? `${memberName(res.member)} sudah diproses sebelumnya (${res.member.status}).`
+            : accept ? `✅ ${memberName(res.member)} diterima sebagai Probation oleh ${memberName(me)}.` : `${memberName(res.member)} ditolak oleh ${memberName(me)}.`,
+        });
+      }
+    } else if (type === "r") {
       const status = val === "h" ? "hadir" : "tidak";
       const ev = await setRsvp(id, me, status);
       await answer(status === "hadir" ? "Tercatat: Hadir ✅" : "Tercatat: Tidak hadir");

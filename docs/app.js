@@ -1,7 +1,7 @@
 /* DATE-ssistant — Telegram Mini App (vanilla JS, tanpa build step) */
 (() => {
   "use strict";
-  const CFG = Object.assign({ version: 5 }, window.DATE_CONFIG || {});
+  const CFG = Object.assign({ version: 6 }, window.DATE_CONFIG || {});
   const TG = window.Telegram && window.Telegram.WebApp;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -123,7 +123,21 @@
     clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2800);
   }
   const confirmBox = (msg) => new Promise((res) => { try { TG.showConfirm(msg, (ok) => res(!!ok)); } catch (_) { res(window.confirm(msg)); } });
-  const promptBox = (msg) => Promise.resolve(window.prompt(msg, "") ?? null);
+  /** Pengganti window.prompt (tidak selalu didukung di webview Telegram). Resolve null bila dibatalkan. */
+  function promptBox(msg, opts = {}) {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (v) => { if (done) return; done = true; resolve(v); };
+      openSheet(opts.title || "Konfirmasi", `<label class="field"><span>${esc(msg)}</span>
+        <textarea id="pb-in" maxlength="300" style="min-height:70px" placeholder="${esc(opts.placeholder || "Boleh dikosongkan")}"></textarea></label>
+        <button class="btn primary block" id="pb-ok">${esc(opts.ok || "Lanjut")}</button>
+        <button class="btn block" id="pb-cancel" style="margin-top:10px">Batal</button>`, (el) => {
+        $("#pb-ok", el).onclick = () => { const v = $("#pb-in", el).value.trim(); closeSheet(); finish(v); };
+        $("#pb-cancel", el).onclick = () => { closeSheet(); finish(null); };
+      });
+      state.onSheetClose = () => finish(null);
+    });
+  }
   function openLink(url) { try { TG.openLink(url); } catch (_) { window.open(url, "_blank"); } }
   async function copy(text) { try { await navigator.clipboard.writeText(text); toast("Disalin"); } catch (_) { toast(text); } }
 
@@ -201,9 +215,15 @@
     $("#sheet-title").textContent = title;
     $("#sheet-body").innerHTML = html;
     $("#sheet").hidden = false;
+    state.onSheetClose = null;
+    try { TG.BackButton.show(); } catch (_) { /* noop */ }
     if (mount) mount($("#sheet-body"));
   }
-  function closeSheet() { $("#sheet").hidden = true; $("#sheet-body").innerHTML = ""; clearInterval(state.chatTimer); }
+  function closeSheet() {
+    $("#sheet").hidden = true; $("#sheet-body").innerHTML = ""; clearInterval(state.chatTimer);
+    try { TG.BackButton.hide(); } catch (_) { /* noop */ }
+    const cb = state.onSheetClose; state.onSheetClose = null; if (cb) cb();
+  }
   $("#sheet").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeSheet(); });
 
   function renderMenu() {
@@ -311,6 +331,10 @@
     const unpaid = p.outstanding.filter((i) => i.status === "unpaid");
     const nothing = !unpaid.length && !p.unconfirmed.length && !p.toVerify.length && !p.todayHadir.length && !p.dutiesPending.length && !p.dutiesToday.length;
     let h = "";
+    const L = state.home.lead;
+    if (L && L.pending_members) {
+      h += `<div class="card clickable" data-goto="team" style="background:var(--accbg);color:var(--accfg)"><b>${L.pending_members} orang menunggu persetujuan.</b> Ketuk untuk terima atau tolak.</div>`;
+    }
     if (!me().bot_started) {
       h += `<div class="card" style="background:var(--warnbg);color:var(--warnfg)"><b>Notifikasi belum aktif.</b> Izinkan bot mengirim pesan supaya pengingat 08.00 &amp; 18.00 masuk.
         <div class="actions"><button class="btn primary sm" data-act="enable-notif">Aktifkan</button></div></div>`;
@@ -394,6 +418,7 @@
       ${lead() ? `<div class="actions" style="border-top:1.5px solid var(--line);padding-top:8px;margin-top:12px">
         ${!cancelled ? `<button class="btn link" data-act="edit-event" data-id="${e.id}">Edit</button>` : ""}
         ${!cancelled ? `<button class="btn link" data-act="new-duty" data-event="${e.id}">+ Jadwal tugas</button>` : ""}
+        ${!cancelled && !past && c.belum ? `<button class="btn link" data-act="nudge-event" data-id="${e.id}" data-n="${c.belum}">🔔 Ingatkan ${c.belum} yang belum</button>` : ""}
         <button class="btn link" data-act="repeat-event" data-id="${e.id}">Ulangi +7 hari</button>
         ${!cancelled && !past ? `<button class="btn link danger-text" data-act="cancel-event" data-id="${e.id}">Batalkan</button>` : ""}
         <button class="btn link danger-text" data-act="delete-event" data-id="${e.id}">Hapus</button></div>` : ""}
@@ -528,7 +553,7 @@
         <input type="text" id="d-role" maxlength="60" value="${esc(role)}"/></label>
       <label class="field"><span>Catatan untuk yang bertugas (opsional)</span><textarea id="d-notes" maxlength="500" style="min-height:60px" placeholder="mis. untuk 15 orang, budget dari kas Rp300.000">${esc(duty ? duty.notes || "" : "")}</textarea></label>
       <div class="group-title" style="margin-top:4px">Yang bertugas <span class="meta" id="d-count"></span></div>
-      <div id="d-members">${state.members.map((m) => `<label class="member-pick"><input type="checkbox" value="${m.id}" ${chosen.has(m.id) ? "checked" : ""}/><span>${esc(m.name)} <span class="meta">${m.role ? esc(ROLE[m.role].replace(/ \(.+\)/, "")) : ""}</span></span></label>`).join("")}</div>
+      <div id="d-members">${state.members.filter((m) => !m.status || m.status === "active").map((m) => `<label class="member-pick"><input type="checkbox" value="${m.id}" ${chosen.has(m.id) ? "checked" : ""}/><span>${esc(m.name)} <span class="meta">${m.role ? esc(ROLE[m.role].replace(/ \(.+\)/, "")) : ""}</span></span></label>`).join("")}</div>
       <label class="check"><input type="checkbox" id="d-notify" checked/><span>Kabari yang bertugas lewat bot (minta konfirmasi)</span></label>
       <button class="btn primary block" id="d-save">${duty ? "Simpan" : "Buat jadwal"}</button>`, (el) => {
       const count = () => {
@@ -658,7 +683,10 @@
               ${i.status === "submitted" ? `<button class="btn primary sm" data-act="confirm" data-id="${i.id}" data-accept="1" data-fx="stamp">Terima</button>` : ""}
               ${i.status === "unpaid" ? `<button class="btn sm" data-act="confirm" data-id="${i.id}" data-accept="1" data-ask="1" data-fx="confetti">Tandai lunas</button>` : ""}
             </div></div></div>`).join("")}
-          <div class="li"><button class="btn link danger-text" data-act="delete-bill" data-id="${bill.id}">Hapus tagihan</button></div></div>`;
+          <div class="li row" style="flex-wrap:wrap;gap:4px">
+            ${bill.items.some((i) => i.status === "unpaid") ? `<button class="btn link" data-act="nudge-bill" data-id="${bill.id}">🔔 Ingatkan yang belum transfer</button>` : ""}
+            <button class="btn link" data-act="dup-bill" data-id="${bill.id}">Duplikat (mis. kas bulan depan)</button>
+            <button class="btn link danger-text" data-act="delete-bill" data-id="${bill.id}">Hapus</button></div></div>`;
       }).join("");
     }
     return h;
@@ -707,15 +735,17 @@
   async function newBillSheet() {
     const members = state.members || await load.members();
     const m = me();
-    const others = members.filter((x) => x.id !== m.id);
-    openSheet("Buat tagihan", `
+    const activeOnly = members.filter((x) => !x.status || x.status === "active");
+    const others = activeOnly.filter((x) => x.id !== m.id);
+    const pre = state.billDraft || null; state.billDraft = null;
+    openSheet(pre ? "Duplikat tagihan" : "Buat tagihan", `
       <label class="field"><span>Jenis</span><select id="b-kind">
         <option value="patungan">Patungan</option><option value="piutang">Piutang (orang lain berhutang ke saya)</option>
         ${lead() ? `<option value="kas">Uang Kas</option>` : ""}</select></label>
       <label class="field"><span>Judul</span><input type="text" id="b-title" maxlength="120" placeholder="mis. Patungan kado ulang tahun Andi"/></label>
       <label class="field"><span>Keterangan (opsional)</span><textarea id="b-desc" maxlength="1000" style="min-height:60px"></textarea></label>
       <div class="two"><label class="field"><span>Transfer sebelum</span><input type="date" id="b-due"/></label>
-        ${lead() ? `<label class="field"><span>Penerima dana</span><select id="b-creditor">${members.map((x) => `<option value="${x.id}" ${x.id === m.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "<div></div>"}</div>
+        ${lead() ? `<label class="field"><span>Penerima dana</span><select id="b-creditor">${activeOnly.map((x) => `<option value="${x.id}" ${x.id === (pre ? pre.creditor_id : m.id) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "<div></div>"}</div>
       <label class="field"><span>Rekening tujuan</span><input type="text" id="b-bank" maxlength="300" value="${esc(m.bank_info || "")}" placeholder="mis. BCA 1234567890 a.n. Budi"/></label>
       <div class="group-title" style="margin-top:4px">Anggota &amp; nominal <button class="btn link" id="b-all">Pilih semua</button></div>
       <div class="card" style="box-shadow:none;background:var(--surface2)">
@@ -736,6 +766,17 @@
         sum();
       });
       el.addEventListener("change", sum);
+      if (pre) { // duplikat: isi ulang dari tagihan lama
+        $("#b-kind", el).value = pre.kind;
+        $("#b-title", el).value = pre.title;
+        $("#b-desc", el).value = pre.description || "";
+        $("#b-bank", el).value = pre.bank_info || m.bank_info || "";
+        pre.items.forEach((i) => {
+          const c = el.querySelector(`[data-mid="${i.debtor_id}"]`);
+          if (c) { c.checked = true; amt(i.debtor_id).value = i.amount; }
+        });
+        sum();
+      }
       $("#b-all", el).onclick = () => { const all = rows().every((c) => c.checked); rows().forEach((c) => (c.checked = !all)); sum(); };
       $("#b-split", el).onclick = () => {
         const total = Number($("#b-total", el).value); const sel = checked();
@@ -846,36 +887,65 @@
   // =====================================================================
   RENDER.team = () => {
     const ms = state.members;
+    const pending = ms.filter((m) => m.status === "pending");
+    const active = ms.filter((m) => m.status === "active");
+    const inactive = ms.filter((m) => m.status === "inactive");
     const order = ["probation", "dm", "ct", "dl"];
-    const label = { probation: "Probation (baru)", dm: "Date Member", ct: "Core Team", dl: "Date Leader" };
-    let h = `<div class="meta" style="margin:2px 2px 8px">DL & CT melihat semua aktivitas. DM & Probation hanya melihat data miliknya.
-      ${me().role === "ct" ? " Core Team bisa mengatur DM dan Probation." : ""}</div>`;
-    h += order.map((r) => {
-      const list = ms.filter((m) => m.role === r);
-      if (!list.length) return "";
-      return `<div class="group-title">${label[r]} <span class="pill">${list.length}</span></div><div class="card flat">${list.map((m) => `<div class="li row">
+    const label = { probation: "Probation", dm: "Date Member", ct: "Core Team", dl: "Date Leader" };
+    const row = (m) => `<div class="li row clickable" data-act="member" data-id="${m.id}" data-fx="shine">
         <div class="grow"><div class="title ellipsis">${esc(m.name)}${m.id === me().id ? " (kamu)" : ""}</div>
           <div class="meta">${m.username ? "@" + esc(m.username) + " · " : ""}${m.bot_started ? "notifikasi aktif" : '<span class="late">belum /start bot</span>'}</div></div>
-        ${m.id !== me().id ? `<button class="btn sm" data-act="set-role" data-id="${m.id}">Ubah peran</button>` : ""}</div>`).join("")}</div>`;
+        <span class="meta">›</span></div>`;
+    let h = `<div class="meta" style="margin:2px 2px 8px">DL & CT melihat semua aktivitas. DM & Probation hanya melihat data miliknya.
+      ${me().role === "ct" ? " Core Team bisa mengatur DM dan Probation." : ""} Ketuk nama untuk detail.</div>`;
+    if (pending.length) {
+      h += `<div class="group-title">Menunggu persetujuan <span class="pill warn">${pending.length}</span></div><div class="card flat">${pending.map((m) => `<div class="li">
+        <div class="title">${esc(m.name)}</div><div class="meta">${m.username ? "@" + esc(m.username) : "tanpa username"} · Telegram ID ${m.telegram_id}</div>
+        <div class="actions"><button class="btn primary sm" data-act="approve" data-id="${m.id}" data-accept="1" data-fx="stamp">✅ Terima (Probation)</button>
+          <button class="btn sm" data-act="approve" data-id="${m.id}" data-accept="0" data-fx="shake">Tolak</button></div></div>`).join("")}</div>`;
+    }
+    h += order.map((r) => {
+      const list = active.filter((m) => m.role === r);
+      if (!list.length) return "";
+      return `<div class="group-title">${label[r]} <span class="pill">${list.length}</span></div><div class="card flat">${list.map(row).join("")}</div>`;
     }).join("");
+    if (inactive.length) h += `<div class="group-title">Nonaktif <span class="pill">${inactive.length}</span></div><div class="card flat">${inactive.map(row).join("")}</div>`;
     return h;
   };
-  function roleSheet(id) {
-    const m = state.members.find((x) => x.id === id);
+  async function memberSheet(id) {
+    const d = await api("members.detail", { id });
+    const m = d.member;
+    const isMe = m.id === me().id;
     const allowed = me().role === "dl" ? ["dl", "ct", "dm", "probation"] : ["dm", "probation"];
-    openSheet(`Peran ${m.name}`, `<div class="chips">${["dl", "ct", "dm", "probation"].map((r) =>
-      `<button class="chip" data-role="${r}" aria-pressed="${m.role === r}" ${allowed.includes(r) ? "" : "disabled"}>${ROLE[r]}</button>`).join("")}</div>
-      ${me().role === "ct" ? `<div class="meta" style="margin-top:10px">Peran DL/CT hanya bisa diubah oleh Date Leader.</div>` : ""}
-      ${me().role === "dl" ? `<button class="btn danger block" id="r-remove" style="margin-top:18px">Keluarkan dari komunitas</button>` : ""}`, (el) => {
+    const canManage = !isMe && (me().role === "dl" || !["dl", "ct"].includes(m.role));
+    const unpaid = d.outstanding.filter((i) => i.status === "unpaid");
+    const hadir = d.attendance.filter((a) => a.status === "hadir").length;
+    openSheet(m.name, `
+      <div class="pills"><span class="pill accent">${esc(ROLE[m.role])}</span>${m.status !== "active" ? `<span class="pill danger">${m.status === "pending" ? "Menunggu persetujuan" : "Nonaktif"}</span>` : ""}
+        ${m.bot_started ? '<span class="pill ok">Notifikasi aktif</span>' : '<span class="pill warn">Belum /start bot</span>'}</div>
+      <div class="metrics" style="margin:12px 0">
+        <div class="metric" style="cursor:default"><div class="k">Belum ditransfer</div><div class="v">${rp(unpaid.reduce((a, i) => a + Number(i.amount), 0))}</div></div>
+        <div class="metric" style="cursor:default"><div class="k">Hadir ${d.attendance.length} acara terakhir</div><div class="v">${hadir}/${d.attendance.length}</div></div>
+      </div>
+      ${d.outstanding.length ? `<div class="group-title">Outstanding</div>${d.outstanding.map((i) => `<div class="row between" style="padding:4px 0"><span class="ellipsis">${esc(i.title)}</span><span><b>${rp(i.amount)}</b> ${i.status === "submitted" ? '<span class="pill warn">cek bukti</span>' : ""}</span></div>`).join("")}` : ""}
+      ${d.duties.length ? `<div class="group-title">Tugas mendatang</div>${d.duties.map((t) => `<div class="row between" style="padding:4px 0"><span>${esc(t.role)} · ${esc(t.event)}</span>${dutyPill(t.status)}</div>`).join("")}` : ""}
+      ${d.attendance.length ? `<div class="group-title">Kehadiran</div><div class="meta">${d.attendance.map((a) => `${a.status === "hadir" ? "✅" : a.status === "tidak" ? "❌" : "·"} ${fmt(a.starts_at, false)}`).join(" &nbsp; ")}</div>` : ""}
+      ${canManage && m.status === "active" ? `<div class="group-title">Peran</div><div class="chips">${["dl", "ct", "dm", "probation"].map((r) =>
+        `<button class="chip" data-role="${r}" aria-pressed="${m.role === r}" ${allowed.includes(r) ? "" : "disabled"}>${ROLE[r]}</button>`).join("")}</div>` : ""}
+      ${me().role === "ct" && ["dl", "ct"].includes(m.role) && !isMe ? `<div class="meta" style="margin-top:10px">Peran DL/CT hanya bisa diubah oleh Date Leader.</div>` : ""}
+      ${canManage && m.status === "active" ? `<button class="btn danger block" id="m-off" style="margin-top:18px">Nonaktifkan (riwayat tetap tersimpan)</button>` : ""}
+      ${canManage && m.status === "inactive" ? `<button class="btn block" id="m-on" style="margin-top:18px">Aktifkan lagi</button>` : ""}`, (el) => {
       $$("[data-role]", el).forEach((b) => (b.onclick = () => act(async () => {
         await api("members.set_role", { id, role: b.dataset.role });
         hapticN("success"); closeSheet(); toast("Peran diperbarui"); await reloadAll("team");
       })));
-      const rm = $("#r-remove", el);
-      if (rm) rm.onclick = async () => {
-        if (!(await confirmBox(`Keluarkan ${m.name}? Semua data miliknya (RSVP, tagihan, catatan, resolusi) ikut terhapus.`))) return;
-        act(async () => { await api("members.remove", { id }); closeSheet(); await reloadAll("team"); });
+      const off = $("#m-off", el);
+      if (off) off.onclick = async () => {
+        if (!(await confirmBox(`Nonaktifkan ${m.name}? Dia tidak bisa membuka app dan tidak dapat pengingat. Tagihan & riwayatnya tetap tersimpan.`))) return;
+        act(async () => { await api("members.set_status", { id, status: "inactive" }); closeSheet(); toast("Dinonaktifkan"); await reloadAll("team"); });
       };
+      const on = $("#m-on", el);
+      if (on) on.onclick = () => act(async () => { await api("members.set_status", { id, status: "active" }); closeSheet(); toast("Aktif lagi"); await reloadAll("team"); });
     });
   }
 
@@ -922,7 +992,11 @@
           $("#bank-save", s).onclick = () => act(async () => { await api("profile.update", { bank_info: $("#bank", s).value }); closeSheet(); toast("Tersimpan"); await reloadAll("home"); });
         });
       case "rsvp": {
-        const reason = el.dataset.status === "tidak" && el.dataset.ask ? await promptBox("Alasan (opsional):") : null;
+        let reason = null;
+        if (el.dataset.status === "tidak" && el.dataset.ask) {
+          reason = await promptBox("Alasan tidak bisa hadir (opsional, hanya terlihat DL/CT):", { title: "Tidak bisa hadir", ok: "Kirim" });
+          if (reason === null) return;
+        }
         return act(async () => {
           const r = await api("rsvp.set", { event_id: id, status: el.dataset.status, reason });
           hapticN("success");
@@ -939,7 +1013,7 @@
           await reloadAll("home", "duties");
         });
       case "duty-no": {
-        const reason = await promptBox("Kenapa tidak bisa? (opsional, untuk DL/CT)");
+        const reason = await promptBox("Kenapa tidak bisa? (opsional, untuk DL/CT supaya bisa cari pengganti)", { title: "Tidak bisa bertugas", ok: "Kirim" });
         if (reason === null) return;
         return act(async () => {
           await api("duties.respond", { duty_id: id, status: "declined", reason });
@@ -982,7 +1056,8 @@
         return act(async () => { const r = await api("events.repeat", { id }); toast(`Dibuat · undangan ke ${r.sent} orang`); await reloadAll("events", "home"); });
       case "cancel-event": {
         if (!(await confirmBox("Batalkan acara ini? Yang hadir dan yang bertugas akan dikabari."))) return;
-        const reason = (await promptBox("Alasan pembatalan (opsional):")) || "";
+        const reason = await promptBox("Alasan pembatalan (opsional, ikut dikirim ke yang hadir & bertugas):", { title: "Batalkan acara", ok: "Batalkan acara" });
+        if (reason === null) return;
         return act(async () => { await api("events.cancel", { id, reason }); await reloadAll("events", "home"); });
       }
       case "delete-event":
@@ -1004,7 +1079,24 @@
       case "res-adopt":
         return act(async () => { await api("resolutions.adopt", { id }); hapticN("success"); toast("Ditambahkan ke resolusimu"); await reloadAll("resolutions"); });
       case "open-note": return noteSheet(id ? state.notes.find((n) => n.id === id) : null);
-      case "set-role": return roleSheet(id);
+      case "member": return act(() => memberSheet(id));
+      case "approve":
+        return act(async () => {
+          const accept = el.dataset.accept === "1";
+          await api("members.approve", { id, accept });
+          hapticN(accept ? "success" : "warning"); toast(accept ? "Diterima sebagai Probation" : "Ditolak");
+          await reloadAll("team", "home");
+        });
+      case "nudge-event":
+        if (!(await confirmBox(`Kirim pengingat sekarang ke ${el.dataset.n} orang yang belum konfirmasi?`))) return;
+        return act(async () => { const r = await api("events.nudge", { id }); toast(`Pengingat terkirim ke ${r.sent} dari ${r.total} orang`); });
+      case "nudge-bill":
+        return act(async () => { const r = await api("bills.nudge", { id }); toast(`Pengingat terkirim ke ${r.sent} dari ${r.total} orang`); });
+      case "dup-bill": {
+        const b = state.bills.managed.find((x) => x.id === id);
+        state.billDraft = { ...b, items: b.items };
+        return act(newBillSheet);
+      }
     }
   });
 
@@ -1053,10 +1145,19 @@
       return;
     }
     TG.ready(); TG.expand();
+    try { TG.BackButton.onClick(() => { if (!$("#sheet").hidden) closeSheet(); }); } catch (_) { /* noop */ }
     if (!CFG.apiUrl || CFG.apiUrl.includes("<PROJECT_REF>")) { view.innerHTML = `<div class="card empty">config.js belum diisi (apiUrl).</div>`; return; }
     try {
       await load.home();
       applyTheme(me().theme);
+      if (state.home.gate) { // belum disetujui / nonaktif: tidak ada data yang ditampilkan
+        $("#tabs").hidden = true; $("#menu-btn").hidden = true;
+        $("#who-name").textContent = me().name; $("#who-role").textContent = "";
+        view.innerHTML = state.home.gate === "pending"
+          ? `<div class="card empty"><div class="big">⏳</div><b>Menunggu persetujuan</b><br>Pendaftaranmu sudah masuk. Date Leader / Core Team akan menyetujui, lalu kamu dapat pesan di bot. Setelah itu buka app lagi.</div>`
+          : `<div class="card empty"><div class="big">🔒</div><b>Akun tidak aktif</b><br>Hubungi Date Leader kalau ini keliru.</div>`;
+        return;
+      }
       const start = TG.initDataUnsafe && TG.initDataUnsafe.start_param;
       await show(VIEWS.includes(start) ? start : "home", { reload: false });
     } catch (e) {

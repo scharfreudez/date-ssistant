@@ -64,3 +64,10 @@ Mengikuti aturan UI tracker: 5 tema (Professional default, Clean, Dark, Cute, Cl
 ## Keanggotaan
 - Siapa pun yang menekan **Start** di bot masuk status **menunggu persetujuan** dan tidak bisa melihat data apa pun. DL/CT dapat pesan dengan tombol **Terima / Tolak** (juga di menu ⋯ → Kelola tim).
 - Anggota yang keluar **dinonaktifkan**, bukan dihapus: tagihan, RSVP, dan riwayat tetap ada; dia tidak bisa membuka app dan tidak dapat pengingat.
+
+## Backup ke Google Drive
+
+- Server: `GET /functions/v1/date/backup` dengan header `x-backup-secret` (vault `date_backup_secret`, terpisah dari secret cron). Isi: semua tabel skema `date` dalam satu snapshot konsisten + link unduh bukti transfer (berlaku 15 menit).
+- Penarik: `tools/backup-apps-script.gs` (Google Apps Script di akun DL), jadwal harian 02.00 WIB → folder Drive `DATE-ssistant Backup/` (`harian/` 30 hari, `bulanan/` tiap tanggal 1, `bukti-transfer/`). Gagal = email dari Google.
+- Pulihkan: `TARGET_DB_URL=... deno run -A tools/restore.ts <file.json>` (cek saja) lalu `--replace` (satu transaksi; jumlah baris diverifikasi).
+- Uji: `tests/simulasi_backup.ts` (endpoint), `tests/simulasi_apps_script.js` (skrip Drive dengan mock), restore diuji identik per baris ke database kosong.

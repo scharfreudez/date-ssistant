@@ -7,7 +7,14 @@ globalThis.fetch = (async (input: any, init?: any) => {
     tg.push({ method: url.split("/").pop()!, body });
     return new Response(JSON.stringify({ ok: true, result: { username: "date_test_bot" } }));
   }
-  if (url.startsWith("http://storage.mock")) return new Response(JSON.stringify({ Key: "x", signedURL: "/x" }), { headers: { "content-type": "application/json" } });
+  if (url.startsWith("http://storage.mock")) {
+    // tanda tangan banyak file sekaligus (createSignedUrls) → array
+    if (/\/object\/sign\/[^/]+$/.test(url.split("?")[0]) && init?.body) {
+      const { paths } = JSON.parse(String(init.body));
+      return new Response(JSON.stringify(paths.map((p: string) => ({ path: p, signedURL: `/object/sign/date-proofs/${p}?token=t`, error: null }))), { headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ Key: "x", signedURL: "/x" }), { headers: { "content-type": "application/json" } });
+  }
   return realFetch(input, init);
 }) as typeof fetch;
 const TOKEN = Deno.env.get("DATE_BOT_TOKEN")!;

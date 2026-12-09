@@ -208,3 +208,10 @@ textarea { resize: vertical; min-height: 90px; }
 .three label { display: flex; flex-direction: column; gap: 4px; }
 .chip.ghost { border-style: dashed; }
 .me-tag { font-weight: 800; color: var(--text); }
+
+/* bill: langkah & hitungan */
+.step-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--btnbg); color: var(--btnfg); font-size: 12px; font-weight: 800; margin-right: 6px; }
+.calc { border-top: 1.5px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.calc .strong { font-weight: 800; border-top: 1.5px solid var(--line); padding-top: 6px; margin-top: 2px; }
+.progress-line { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 14px; border: var(--bw) dashed var(--line); border-radius: var(--rc); font-size: 13px; color: var(--muted); }
+.progress-line.ok { border-style: solid; border-color: var(--okfg); color: var(--okfg); background: var(--okbg); }

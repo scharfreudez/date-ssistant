@@ -1,7 +1,7 @@
 /* DATE-ssistant — Telegram Mini App (vanilla JS, tanpa build step) */
 (() => {
   "use strict";
-  const CFG = Object.assign({ version: 10 }, window.DATE_CONFIG || {});
+  const CFG = Object.assign({ version: 11 }, window.DATE_CONFIG || {});
   const TG = window.Telegram && window.Telegram.WebApp;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -363,9 +363,9 @@
         <div class="actions"><button class="btn primary sm" data-act="enable-notif">Aktifkan</button></div></div>`;
     }
     h += `<div class="metrics">
-      <button class="metric ${unpaid.length ? "hot" : ""}" data-goto="money"><div class="k">Outstanding</div><div class="v">${rp(p.outstandingUnpaidTotal)}</div></button>
       <button class="metric ${p.unconfirmed.length ? "hot" : ""}" data-goto="events"><div class="k">Belum konfirmasi hadir</div><div class="v">${p.unconfirmed.length}</div></button>
       <button class="metric ${p.dutiesPending.length ? "hot" : ""}" data-goto="duties"><div class="k">Tugas belum dikonfirmasi</div><div class="v">${p.dutiesPending.length}</div></button>
+      <button class="metric ${unpaid.length ? "hot" : ""}" data-goto="money"><div class="k">Outstanding</div><div class="v">${rp(p.outstandingUnpaidTotal)}</div></button>
       <button class="metric ${p.toVerify.length ? "hot" : ""}" data-goto="money" data-seg-to="approve"><div class="k">Bukti menunggu approve-ku</div><div class="v">${p.toVerify.length}</div></button>
     </div>`;
     if (nothing) h += `<div class="card empty"><div class="big">🎉</div>Semua beres. Tidak ada yang perlu ditindaklanjuti.</div>`;
@@ -707,6 +707,7 @@
   // =====================================================================
   // UANG: bill struk, bayar beberapa hutang sekaligus, approve penalang
   // =====================================================================
+  const breakdown = (items, disc, extra) => `item ${rp(items)}${disc ? ` − diskon ${rp(disc)}` : ""}${extra ? ` ${extra < 0 ? "−" : "+"} service/pajak ${rp(Math.abs(extra))}` : ""}`;
   const payStatus = (s) => s === "paid" ? `<span class="pill ok">Lunas</span>` : s === "submitted" ? `<span class="pill warn">Menunggu approve</span>` : `<span class="pill danger">Belum ditransfer</span>`;
   const billName = (b) => esc(b.place || b.title) + (b.bill_date ? ` <span class="meta">· ${fmtD(b.bill_date)}</span>` : "");
   RENDER.money = () => {
@@ -739,7 +740,7 @@
               <span class="grow"><span class="title">${billName(i.bill)}</span>
                 <span class="meta">${KIND[i.bill.kind]}${i.bill.due_date ? ` · <span class="${overdue(i.bill.due_date) ? "late" : ""}">sebelum ${fmtD(i.bill.due_date)}</span>` : ""}</span></span>
               <span class="amount">${rp(i.amount)}</span></label>
-              <div class="pay-sub">${i.charges_amount ? `<span class="meta">item ${rp(i.items_amount)} + service/pajak ${rp(i.charges_amount)}</span>` : "<span></span>"}
+              <div class="pay-sub">${i.items_amount != null && i.items_amount !== i.amount ? `<span class="meta">${breakdown(i.items_amount, i.discount_amount, i.amount - i.items_amount + (i.discount_amount || 0))}</span>` : "<span></span>"}
                 <button class="btn link" data-act="bill-detail" data-id="${i.bill_id}">Rincian</button></div>`).join("")}</div>
           <button class="btn primary block" data-act="pay" data-creditor="${cid}" ${sel.length ? "" : "disabled"}>${sel.length ? `Bayar ${rp(total)} (${sel.length} hutang)` : "Pilih hutang yang mau dibayar"}</button></div>`;
       }
@@ -861,13 +862,13 @@
       ${d.lines.length ? `<div class="group-title">Item di struk</div><div class="card flat">${d.lines.map((l) => `<div class="li">
           <div class="row between"><span class="title">${esc(l.name)}${l.qty > 1 ? ` <span class="meta">×${l.qty}</span>` : ""}</span><span>${rp(l.amount)}</span></div>
           <div class="meta" style="margin-top:4px">${l.who.map((w) => `<span class="${w.me ? "me-tag" : ""}">${esc(w.name)}${w.units > 1 ? ` ×${w.units}` : ""}</span>`).join(", ")}</div></div>`).join("")}</div>
-        <div class="card">${line("Subtotal", rp(b.subtotal))}${b.discount ? line("Diskon", "−" + rp(b.discount)) : ""}${b.service_amount ? line("Service charge", rp(b.service_amount)) : ""}
-          ${b.tax_amount ? line("Pajak", rp(b.tax_amount)) : ""}${b.adjust_amount ? line("Pembulatan / lainnya", rp(b.adjust_amount)) : ""}${line("Grand total", rp(b.grand_total), true)}</div>` : ""}
+        <div class="card">${line("Subtotal", rp(b.subtotal))}${b.discount ? line(`Diskon (${pct(b.discount, b.subtotal)})`, "−" + rp(b.discount)) : ""}
+          ${b.extra ? line(b.extra > 0 ? `Service + pajak (${pct(b.extra, b.subtotal - b.discount)})` : "Potongan lain", (b.extra < 0 ? "−" : "") + rp(Math.abs(b.extra))) : ""}${line("Total", rp(b.grand_total), true)}</div>` : ""}
       <div class="group-title">Bagian tiap orang</div>
       <div class="card flat">${d.people.map((p) => `<div class="li"><div class="row between"><span class="title">${esc(p.name)}${p.is_creditor ? ' <span class="pill accent">penalang</span>' : ""}</span><b>${rp(p.total)}</b></div>
-        <div class="row between meta" style="margin-top:4px"><span>${d.lines.length ? `item ${rp(p.items_amount)} + service/pajak ${rp(p.charges_amount)}` : ""}</span>
+        <div class="row between meta" style="margin-top:4px"><span>${d.lines.length ? breakdown(p.items_amount, p.discount_amount, p.extra_amount) : ""}</span>
         ${p.is_creditor ? "<span>tidak ditagih</span>" : payStatus(p.status)}</div></div>`).join("")}</div>
-      <div class="meta" style="margin:10px 4px 0">Service, pajak, diskon, dan pembulatan dibagi sebanding subtotal item masing-masing. Jumlah semua bagian sama persis dengan grand total.</div>
+      <div class="meta" style="margin:10px 4px 0">Diskon dan service/pajak dibagi sebanding subtotal item masing-masing. Jumlah semua bagian sama persis dengan total struk.</div>
       ${d.receipt_url ? `<div class="group-title">Foto struk</div><img class="proof-img" src="${esc(d.receipt_url)}" alt="Foto struk"/>` : ""}`);
   }
 
@@ -880,21 +881,24 @@
     for (const r of rows) { out.set(r.k, r.floor + (rest > 0 ? 1 : 0)); if (rest > 0) rest--; }
     return out;
   }
-  function computeBill(lines, c) {
-    const subtotal = lines.reduce((a, l) => a + l.amount, 0);
-    const grand = subtotal - c.discount + c.service_amount + c.tax_amount + c.adjust_amount;
-    const unassigned = lines.filter((l) => !l.shares.length).map((l) => l.name || "(tanpa nama)");
-    if (!lines.length || subtotal <= 0 || grand <= 0 || unassigned.length || c.discount > subtotal) return { subtotal, grand, unassigned, per: null };
+  /** Bagian tiap orang = item × total / subtotal (diskon & service/pajak ikut sebanding). */
+  function computeBill(lines, subtotal, discount, total) {
+    const itemsSum = lines.reduce((a, l) => a + l.amount, 0);
+    const unassigned = lines.filter((l) => l.amount > 0 && !l.shares.length).map((l) => l.name || "(tanpa nama)");
+    if (!lines.length || itemsSum <= 0 || itemsSum !== subtotal || total <= 0 || discount > subtotal || unassigned.length) return { itemsSum, unassigned, per: null };
     const items = new Map();
     lines.forEach((l) => {
       const u = l.shares.reduce((a, s) => a + s.units, 0);
       l.shares.forEach((s) => items.set(s.member_id, (items.get(s.member_id) || 0) + (l.amount * s.units) / u));
     });
-    const totals = largestRemainder(new Map([...items].map(([k, v]) => [k, (v * grand) / subtotal])), grand);
-    return { subtotal, grand, unassigned, per: totals };
+    const scale = (f) => new Map([...items].map(([k, v]) => [k, (v * f) / subtotal]));
+    const tot = largestRemainder(scale(total), total), it = largestRemainder(items, subtotal), di = largestRemainder(scale(discount), discount);
+    const per = new Map([...tot.keys()].map((k) => [k, { total: tot.get(k), items: it.get(k), disc: di.get(k), extra: tot.get(k) - it.get(k) + di.get(k) }]));
+    return { itemsSum, unassigned, per };
   }
+  const pct = (n, d) => (d > 0 ? (Math.round((n / d) * 1000) / 10).toLocaleString("id-ID") + "%" : "-");
 
-  /** Bill dari struk: tempat, item → siapa, service/pajak, cocokkan dengan grand total struk. */
+  /** Bill dari struk. Urutan: tempat & peserta → angka struk (subtotal, diskon, total) → item per orang. */
   async function receiptSheet() {
     const members = state.members || await load.members();
     const m = me();
@@ -907,32 +911,48 @@
       <div class="two"><label class="field"><span>Tanggal</span><input type="date" id="r-date" value="${today}"/></label>
         ${lead() ? `<label class="field"><span>Yang menalangi</span><select id="r-cred">${active.map((x) => `<option value="${x.id}" ${x.id === m.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>`
           : `<label class="field"><span>Yang menalangi</span><input type="text" value="Kamu" disabled/></label>`}</div>
-      <div class="field"><span>Siapa saja yang ikut</span><div class="chips" id="r-people">${active.map((x) => `<button type="button" class="chip ${model.people.includes(x.id) ? "on" : ""}" data-person="${x.id}" aria-pressed="${model.people.includes(x.id)}">${esc(x.name)}</button>`).join("")}</div></div>
-      <div class="group-title">Item di struk <span class="meta">ketuk nama = punya siapa</span></div>
+      <div class="field"><span>Siapa saja yang ikut</span><div class="chips" id="r-people">${active.map((x) => `<button type="button" class="chip" data-person="${x.id}" aria-pressed="${model.people.includes(x.id)}">${esc(x.name)}</button>`).join("")}</div></div>
+
+      <div class="group-title"><span><span class="step-no">1</span>Angka dari struk</span></div>
+      <div class="card" style="box-shadow:none;background:var(--surface2)">
+        <label class="field"><span>Subtotal</span><input type="number" inputmode="numeric" id="r-sub" min="0" placeholder="total harga item sebelum diskon & pajak"/></label>
+        <label class="field"><span>Diskon (kosongkan kalau tidak ada)</span><input type="number" inputmode="numeric" id="r-disc" min="0" placeholder="0"/></label>
+        <label class="field"><span>Total yang dibayar</span><input type="number" inputmode="numeric" id="r-total" min="0" placeholder="angka paling bawah di struk"/></label>
+        <div id="r-calc"></div>
+      </div>
+
+      <div class="group-title"><span><span class="step-no">2</span>Item per orang</span><span class="meta">ketuk nama = punya siapa</span></div>
+      <div id="r-progress"></div>
       <div id="r-lines"></div>
       <button type="button" class="btn block" id="r-add">+ Tambah item</button>
-      <div class="group-title">Biaya tambahan sesuai struk</div>
-      <div class="card" style="box-shadow:none;background:var(--surface2)">
-        <label class="field"><span>Diskon (Rp)</span><input type="number" inputmode="numeric" id="r-disc" min="0" placeholder="0"/></label>
-        <div class="two"><label class="field"><span>Service (%)</span><input type="number" inputmode="decimal" id="r-svp" min="0" step="0.5" placeholder="mis. 5"/></label>
-          <label class="field"><span>Service (Rp)</span><input type="number" inputmode="numeric" id="r-sv" min="0" placeholder="0"/></label></div>
-        <div class="two"><label class="field"><span>Pajak (%)</span><input type="number" inputmode="decimal" id="r-txp" min="0" step="0.5" placeholder="mis. 10"/></label>
-          <label class="field"><span>Pajak (Rp)</span><input type="number" inputmode="numeric" id="r-tx" min="0" placeholder="0"/></label></div>
-        <div class="meta" style="margin:-6px 0 12px">Persen otomatis mengisi Rupiah (pajak dihitung dari subtotal − diskon + service). Kalau angka di struk beda, ketik Rupiah-nya langsung.</div>
-        <label class="field"><span>Pembulatan / biaya lain (Rp, boleh minus)</span><input type="number" inputmode="numeric" id="r-adj" placeholder="0"/></label>
-        <label class="field"><span>Grand total di struk (Rp)</span><input type="number" inputmode="numeric" id="r-grand" min="0" placeholder="wajib, untuk cek salah ketik"/></label>
-      </div>
-      <div class="two"><label class="field"><span>Transfer sebelum (opsional)</span><input type="date" id="r-due"/></label><div></div></div>
+
+      <div class="two" style="margin-top:14px"><label class="field"><span>Transfer sebelum (opsional)</span><input type="date" id="r-due"/></label><div></div></div>
       ${imagePicker(null, "Foto struk (opsional, bisa dilihat peserta)")}
-      <div id="r-sum" class="card" style="margin-top:14px"></div>
+      <div class="group-title"><span><span class="step-no">3</span>Bagian tiap orang</span></div>
+      <div id="r-sum" class="card"></div>
       <button class="btn primary block" id="r-save" disabled>Simpan &amp; kabari yang ikut</button>`, (el) => {
       let receipt = null;
       bindPicker(el, (f) => { receipt = f; });
-      const num = (id) => Math.round(Number($(id, el).value) || 0);
-      const lines = () => model.lines.map((l) => ({ name: l.name.trim(), qty: l.qty, amount: Math.round(l.qty * l.unit), shares: [...l.shares].map(([member_id, units]) => ({ member_id, units })) }));
-      const charges = () => ({ discount: num("#r-disc"), service_amount: num("#r-sv"), tax_amount: num("#r-tx"), adjust_amount: num("#r-adj") });
+      const num = (id) => Math.max(0, Math.round(Number($(id, el).value) || 0));
+      const lines = () => model.lines.map((l) => ({ name: l.name.trim(), qty: l.qty, amount: Math.round(l.qty * l.unit), shares: [...l.shares].map(([member_id, units]) => ({ member_id, units })) }))
+        .filter((l) => l.amount > 0 || l.name || l.shares.length);
       const creditor = () => ($("#r-cred", el) ? $("#r-cred", el).value : m.id);
 
+      const drawCalc = () => {
+        const sub = num("#r-sub"), disc = num("#r-disc"), total = num("#r-total");
+        let h = "";
+        if (sub && total) {
+          const extra = total - (sub - disc);
+          h = `<div class="calc">
+            <div class="row between"><span>Subtotal</span><span>${rp(sub)}</span></div>
+            ${disc ? `<div class="row between"><span>Diskon (${pct(disc, sub)} dari subtotal)</span><span>−${rp(disc)}</span></div>` : ""}
+            <div class="row between"><span>${extra >= 0 ? "Service + pajak (dihitung)" : "Potongan lain (dihitung)"}${sub - disc > 0 ? ` · ${pct(Math.abs(extra), sub - disc)}` : ""}</span><span>${extra >= 0 ? "" : "−"}${rp(Math.abs(extra))}</span></div>
+            <div class="row between strong"><span>Total</span><span>${rp(total)}</span></div>
+            <div class="meta" style="margin-top:6px">Tiap Rp10.000 item jadi <b>${rp((10000 * total) / sub)}</b> setelah diskon &amp; service/pajak, dibagi sebanding untuk semua orang.</div>
+            ${disc > sub ? `<div class="late" style="margin-top:6px">Diskon lebih besar dari subtotal.</div>` : ""}</div>`;
+        } else h = `<div class="meta">Isi subtotal dan total; diskon dan service/pajak per orang dihitung otomatis.</div>`;
+        $("#r-calc", el).innerHTML = h;
+      };
       const drawLines = () => {
         $("#r-lines", el).innerHTML = model.lines.map((l, i) => `<div class="card line-card" data-line="${i}">
           <div class="row" style="gap:10px"><input type="text" class="grow" data-f="name" maxlength="120" value="${esc(l.name)}" placeholder="Nama item ${i + 1}" aria-label="Nama item ${i + 1}"/>
@@ -942,35 +962,32 @@
             <div style="text-align:right"><span class="meta">Total</span><div class="amount" data-total>${rp(l.qty * l.unit)}</div></div></div>
           <div class="chips" style="margin-top:10px">${model.people.map((pid) => {
             const u = l.shares.get(pid);
-            return `<button type="button" class="chip ${u ? "on" : ""}" data-share="${pid}" aria-pressed="${!!u}">${esc(nameOf(pid))}${u && (l.qty > 1 || u > 1) ? ` ×${u}` : ""}</button>`;
+            return `<button type="button" class="chip" data-share="${pid}" aria-pressed="${!!u}">${esc(nameOf(pid))}${u && (l.qty > 1 || u > 1) ? ` ×${u}` : ""}</button>`;
           }).join("")}<button type="button" class="chip ghost" data-share-all>Semua</button></div>
           ${l.qty > 1 ? `<div class="meta" style="margin-top:6px">Qty ${l.qty}: ketuk nama lagi untuk menambah porsinya.</div>` : ""}
         </div>`).join("");
       };
       const drawSum = () => {
-        const ls = lines(), c = charges(), r = computeBill(ls, c);
-        const grandStruk = num("#r-grand");
-        const match = grandStruk > 0 && grandStruk === r.grand;
-        const cred = creditor();
-        let h = `<div class="row between meta"><span>Subtotal item</span><span>${rp(r.subtotal)}</span></div>
-          <div class="row between"><b>Grand total hitungan</b><b>${rp(r.grand)}</b></div>
-          <div class="row between" style="margin-top:6px">${!grandStruk ? `<span class="meta">Isi grand total di struk untuk dicocokkan.</span>`
-            : match ? `<span class="pill ok">✓ Cocok dengan struk</span>` : `<span class="pill danger">Selisih ${rp(Math.abs(r.grand - grandStruk))} dari struk</span>`}</div>`;
-        if (r.unassigned.length) h += `<div class="meta late" style="margin-top:8px">Belum dipilih punya siapa: ${r.unassigned.map(esc).join(", ")}</div>`;
-        if (r.per) {
-          h += `<div style="margin-top:10px;padding-top:8px;border-top:1.5px solid var(--line)">` + [...r.per].sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0])))
-            .map(([id, v]) => `<div class="row between"><span>${esc(nameOf(id))}${id === cred ? ' <span class="meta">(penalang, tidak ditagih)</span>' : ""}</span><b>${rp(v)}</b></div>`).join("") + `</div>`;
+        const sub = num("#r-sub"), disc = num("#r-disc"), total = num("#r-total");
+        const ls = lines(), r = computeBill(ls, sub, disc, total), cred = creditor();
+        const diff = sub - r.itemsSum;
+        $("#r-progress", el).innerHTML = sub ? `<div class="progress-line ${diff === 0 ? "ok" : ""}">
+            <span>Item terisi <b>${rp(r.itemsSum)}</b> dari subtotal ${rp(sub)}</span>
+            <span>${diff === 0 ? "✓ pas" : diff > 0 ? `kurang ${rp(diff)}` : `lebih ${rp(-diff)}`}</span></div>` : "";
+        let h = "";
+        if (!sub || !total) h = `<div class="meta">Isi angka dari struk dulu (langkah 1).</div>`;
+        else if (r.unassigned.length) h = `<div class="meta late">Belum dipilih punya siapa: ${r.unassigned.map(esc).join(", ")}</div>`;
+        else if (diff !== 0) h = `<div class="meta">Jumlah item harus sama dengan subtotal struk (${diff > 0 ? "kurang" : "lebih"} ${rp(Math.abs(diff))}).</div>`;
+        else if (r.per) {
+          h = [...r.per].sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0]))).map(([id, v]) => `<div class="li"><div class="row between">
+              <span class="title">${esc(nameOf(id))}${id === cred ? ' <span class="pill accent">penalang</span>' : ""}</span><b>${rp(v.total)}</b></div>
+              <div class="meta">item ${rp(v.items)}${v.disc ? ` − diskon ${rp(v.disc)}` : ""}${v.extra ? ` ${v.extra < 0 ? "−" : "+"} service/pajak ${rp(Math.abs(v.extra))}` : ""}${id === cred ? " · tidak ditagih" : ""}</div></div>`).join("") +
+            `<div class="row between" style="padding-top:8px"><span class="meta">Jumlah semua</span><b>${rp([...r.per.values()].reduce((a, v) => a + v.total, 0))} = total struk ✓</b></div>`;
         }
         $("#r-sum", el).innerHTML = h;
-        $("#r-save", el).disabled = !(match && r.per && $("#r-place", el).value.trim() && [...r.per.keys()].some((k) => k !== cred));
+        $("#r-save", el).disabled = !(r.per && $("#r-place", el).value.trim() && [...r.per.keys()].some((k) => k !== cred));
       };
-      const fillPct = () => {
-        const sub = lines().reduce((a, l) => a + l.amount, 0) - num("#r-disc");
-        const svp = Number($("#r-svp", el).value), txp = Number($("#r-txp", el).value);
-        if ($("#r-svp", el).value !== "") $("#r-sv", el).value = Math.round((sub * svp) / 100);
-        if ($("#r-txp", el).value !== "") $("#r-tx", el).value = Math.round(((sub + num("#r-sv")) * txp) / 100);
-      };
-      drawLines(); drawSum();
+      drawCalc(); drawLines(); drawSum();
 
       el.addEventListener("input", (e) => {
         const card = e.target.closest("[data-line]");
@@ -984,10 +1001,7 @@
           }
           $("[data-total]", card).textContent = rp(l.qty * l.unit);
         }
-        // ketik Rupiah langsung = angka manual dari struk; persen dikosongkan supaya tidak menimpa
-        if (e.target.id === "r-sv") $("#r-svp", el).value = "";
-        if (e.target.id === "r-tx") $("#r-txp", el).value = "";
-        if (["r-svp", "r-txp", "r-disc", "r-sv"].includes(e.target.id) || (card && e.target.dataset.f !== "name")) fillPct();
+        if (["r-sub", "r-disc", "r-total"].includes(e.target.id)) drawCalc();
         drawSum();
       });
       el.addEventListener("change", (e) => { if (e.target.dataset.f === "qty") drawLines(); if (e.target.id === "r-cred") drawSum(); });
@@ -999,7 +1013,7 @@
             model.people = model.people.filter((x) => x !== id);
             model.lines.forEach((l) => l.shares.delete(id));
           } else model.people.push(id);
-          p.classList.toggle("on"); p.setAttribute("aria-pressed", model.people.includes(id));
+          p.setAttribute("aria-pressed", model.people.includes(id));
           drawLines(); drawSum(); return;
         }
         const card = e.target.closest("[data-line]");
@@ -1016,7 +1030,7 @@
           drawLines(); drawSum(); return;
         }
         const del = e.target.closest("[data-del-line]");
-        if (del) { model.lines.splice(Number(del.dataset.delLine), 1); if (!model.lines.length) model.lines.push({ name: "", qty: 1, unit: 0, shares: new Map() }); drawLines(); fillPct(); drawSum(); }
+        if (del) { model.lines.splice(Number(del.dataset.delLine), 1); if (!model.lines.length) model.lines.push({ name: "", qty: 1, unit: 0, shares: new Map() }); drawLines(); drawSum(); }
       });
       $("#r-add", el).onclick = () => {
         model.lines.push({ name: "", qty: 1, unit: 0, shares: new Map() });
@@ -1026,7 +1040,7 @@
       $("#r-save", el).onclick = () => act(async () => {
         const res = await api("bills.create_receipt", {
           place: $("#r-place", el).value, bill_date: $("#r-date", el).value, creditor_id: creditor(),
-          lines: lines(), ...charges(), receipt_total: num("#r-grand"), due_date: $("#r-due", el).value,
+          lines: lines(), subtotal: num("#r-sub"), discount: num("#r-disc"), total: num("#r-total"), due_date: $("#r-due", el).value,
         });
         if (receipt) {
           const fd = new FormData(); fd.append("action", "bills.receipt"); fd.append("bill_id", res.bill.id); fd.append("file", receipt);

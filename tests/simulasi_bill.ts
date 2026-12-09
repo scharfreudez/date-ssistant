@@ -44,14 +44,16 @@ const lines = [
   { name: "Es teh", qty: 3, amount: 30000, shares: [S("Dewi", 2), S("Eka", 1)] },
 ];
 const sub = 245000, sv = Math.round(sub * 0.05), tx = Math.round((sub + sv) * 0.1), grand = sub + sv + tx; // 245000 + 12250 + 25725 = 282975
-const body = (extra = {}) => ({ place: "Bakmi GM Kelapa Gading", bill_date: "2026-12-09", creditor_id: id("Citra"), lines, discount: 0, service_amount: sv, tax_amount: tx, adjust_amount: 0, receipt_total: grand, ...extra });
-r = await call("andi", "bills.create_receipt", body({ receipt_total: grand + 1000 }));
-ok("Struk", "Grand total struk beda → ditolak dengan selisih", r.status === 400 && /selisih Rp1\.000/.test(r.body.error), r.body);
-r = await call("andi", "bills.create_receipt", body({ lines: [...lines, { name: "Kerupuk", qty: 1, amount: 5000, shares: [] }], receipt_total: grand + 5000 }));
+const body = (extra = {}) => ({ place: "Bakmi GM Kelapa Gading", bill_date: "2026-12-09", creditor_id: id("Citra"), lines, subtotal: sub, discount: 0, total: grand, ...extra });
+r = await call("andi", "bills.create_receipt", body({ subtotal: sub + 1000 }));
+ok("Struk", "Jumlah item ≠ subtotal struk → ditolak, disebut kurang berapa", r.status === 400 && /kurang Rp1\.000/.test(r.body.error), r.body);
+r = await call("andi", "bills.create_receipt", body({ total: 0 }));
+ok("Struk", "Total struk wajib", r.status === 400, r.body);
+r = await call("andi", "bills.create_receipt", body({ lines: [...lines, { name: "Kerupuk", qty: 1, amount: 5000, shares: [] }], subtotal: sub + 5000 }));
 ok("Struk", "Item belum dipilih punya siapa → ditolak", r.status === 400 && /Kerupuk/.test(r.body.error), r.body);
-r = await call("andi", "bills.create_receipt", body({ lines: [{ name: "X", qty: 1, amount: 10000, shares: [{ member_id: id("Gita"), units: 1 }] }], service_amount: 0, tax_amount: 0, receipt_total: 10000 }));
+r = await call("andi", "bills.create_receipt", body({ lines: [{ name: "X", qty: 1, amount: 10000, shares: [{ member_id: id("Gita"), units: 1 }] }], subtotal: 10000, total: 10000 }));
 ok("Struk", "Pendaftar pending (Gita) tidak bisa ikut ditagih", r.status === 400, r.body);
-r = await call("andi", "bills.create_receipt", body({ lines: [{ name: "X", qty: 1, amount: 10000, shares: [S("Dewi"), S("Dewi")] }], service_amount: 0, tax_amount: 0, receipt_total: 10000 }));
+r = await call("andi", "bills.create_receipt", body({ lines: [{ name: "X", qty: 1, amount: 10000, shares: [S("Dewi"), S("Dewi")] }], subtotal: 10000, total: 10000 }));
 ok("Struk", "Orang yang sama dipilih dua kali di satu item → ditolak", r.status === 400);
 r = await call("andi", "bills.create_receipt", body({ place: "" }));
 ok("Struk", "Nama tempat wajib", r.status === 400);
@@ -75,12 +77,23 @@ ok("Struk", "Notif ke Dewi: tempat, nominal, rincian service/pajak, rekening Cit
 ok("Struk", "Penalang tidak dapat notif tagihan untuk dirinya", !sent(U.citra.id).some((c) => /Outstanding baru/.test(c.body.text ?? "")));
 r = await call("fer", "bills.detail", { id: bill1.id });
 ok("Akses", "DL bisa lihat rincian bill", r.status === 200);
+// bill dengan diskon: subtotal 200rb, diskon 40rb, total 176rb (service+pajak 16rb)
+r = await call("andi", "bills.create_receipt", { place: "Sushi Tei", bill_date: "2026-12-09", lines: [
+  { name: "Ramen", qty: 1, amount: 80000, shares: [S("Dewi")] }, { name: "Sushi set", qty: 1, amount: 120000, shares: [S("Eka")] }], subtotal: 200000, discount: 40000, total: 176000 });
+ok("Diskon", "Bill dengan diskon tersimpan", r.status === 200, r.body);
+const sushi = (await call("dewi", "bills.detail", { id: r.body.bill.id })).body;
+const dw = sushi.people.find((p: any) => p.name === "Dewi"), ekS = sushi.people.find((p: any) => p.name === "Eka");
+ok("Diskon", "Dewi (40%): item 80.000 − diskon 16.000 + service/pajak 6.400 = 70.400", dw.items_amount === 80000 && dw.discount_amount === 16000 && dw.extra_amount === 6400 && dw.total === 70400, dw);
+ok("Diskon", "Eka (60%): 120.000 − 24.000 + 9.600 = 105.600", ekS.total === 105600 && ekS.discount_amount === 24000, ekS);
+ok("Diskon", "Rincian bill: service+pajak dihitung 16.000", sushi.bill.extra === 16000 && sushi.bill.discount === 40000, sushi.bill);
+ok("Diskon", "Notif ke Dewi menyebut diskon", sent(U.dewi.id).some((c) => /diskon Rp16\.000/.test(c.body.text ?? "")));
+await call("andi", "bills.delete", { id: r.body.bill.id });
 await call("fer", "members.approve", { id: id("Gita"), accept: true });
 r = await call("gita", "bills.detail", { id: bill1.id });
 ok("Akses", "Anggota yang tidak ikut tidak bisa lihat rincian bill", r.status === 403, r.body);
 
 // DM membuat bill sendiri sebagai penalang (boleh)
-r = await call("citra", "bills.create_receipt", { place: "Timezone", bill_date: "2026-12-09", lines: [{ name: "Saldo kartu", qty: 1, amount: 100000, shares: [S("Citra"), S("Dewi")] }], receipt_total: 100000 });
+r = await call("citra", "bills.create_receipt", { place: "Timezone", bill_date: "2026-12-09", lines: [{ name: "Saldo kartu", qty: 1, amount: 100000, shares: [S("Citra"), S("Dewi")] }], subtotal: 100000, total: 100000 });
 ok("Struk", "DM membuat bill dengan dirinya sendiri sebagai penalang", r.status === 200 && r.body.debts === 1, r.body);
 const bill2 = r.body.bill;
 r = await call("fer", "bills.create", { kind: "patungan", title: "Kado Andi", items: [{ debtor_id: id("Dewi"), amount: 30000 }] });

@@ -576,19 +576,18 @@ const handlers: Record<string, Handler> = {
       if (new Set(shares.map((s: { member_id: string }) => s.member_id)).size !== shares.length) throw new HttpError(400, `Item "${name}": ada orang yang dipilih dua kali.`);
       return { name, qty, amount: rp(l.amount, `Harga item "${name}"`), shares };
     });
-    const charges = {
-      discount: rp(b.discount, "Diskon"), service_amount: rp(b.service_amount, "Service charge"),
-      tax_amount: rp(b.tax_amount, "Pajak"), adjust_amount: rp(b.adjust_amount, "Pembulatan", true),
-    };
+    // Angka dari struk: subtotal, diskon (kalau ada), total. Service + pajak = total − (subtotal − diskon).
+    const subtotal = rp(b.subtotal, "Subtotal struk");
+    const discount = rp(b.discount, "Diskon");
+    const total = rp(b.total ?? b.receipt_total, "Total struk");
+    if (subtotal <= 0) throw new HttpError(400, "Isi subtotal sesuai struk.");
+    if (total <= 0) throw new HttpError(400, "Isi total sesuai struk.");
     let calc;
-    try { calc = computeBill(lines, charges); } catch (e) {
+    try { calc = computeBill(lines, { subtotal, discount, total }); } catch (e) {
       if (e instanceof BillError) throw new HttpError(400, e.message);
       throw e;
     }
-    const receiptTotal = rp(b.receipt_total, "Grand total struk");
-    if (receiptTotal !== calc.grand_total) {
-      throw new HttpError(400, `Hitungan (${rupiah(calc.grand_total)}) tidak sama dengan grand total di struk (${rupiah(receiptTotal)}), selisih ${rupiah(Math.abs(calc.grand_total - receiptTotal))}. Cek lagi harga item, diskon, service, pajak, atau pembulatan.`);
-    }
+    const charges = { discount, service_amount: Math.max(calc.extra, 0), tax_amount: 0, adjust_amount: Math.min(calc.extra, 0) };
     await requireActive([...new Set(lines.flatMap((l) => l.shares.map((s) => s.member_id)))]);
     const debts = calc.allocations.filter((a) => a.member_id !== creditorId && a.total > 0);
     if (!debts.length) throw new HttpError(400, "Semua item milik penalang sendiri, jadi tidak ada hutang yang perlu dibuat.");
@@ -603,7 +602,7 @@ const handlers: Record<string, Handler> = {
       const shareRows = lines.flatMap((l, i) => l.shares.map((s) => ({ line_id: lineRows.find((r) => r.position === i)!.id, member_id: s.member_id, units: s.units })));
       must(await db.from("bill_line_shares").insert(shareRows));
       must(await db.from("bill_items").insert(debts.map((d) => ({
-        bill_id: bill.id, debtor_id: d.member_id, amount: d.total, items_amount: d.items_amount, charges_amount: d.charges_amount,
+        bill_id: bill.id, debtor_id: d.member_id, amount: d.total, items_amount: d.items_amount, charges_amount: d.charges_amount, discount_amount: d.discount_amount,
       }))));
     } catch (e) {
       await db.from("bills").delete().eq("id", bill.id);
@@ -624,20 +623,22 @@ const handlers: Record<string, Handler> = {
     const involved = bill.creditor_id === me.id || bill.created_by === me.id || isLead(me) || items.some((i) => i.debtor_id === me.id) || shares.some((s) => s.member_id === me.id);
     if (!involved) throw new HttpError(403, "Kamu tidak ikut dalam tagihan ini.");
     const byId = new Map((await everyone()).map((m) => [m.id, m]));
-    let people: { member_id: string; name: string; items_amount: number; charges_amount: number; total: number; status: string; is_creditor: boolean }[] = [];
+    let people: { member_id: string; name: string; items_amount: number; discount_amount: number; extra_amount: number; charges_amount: number; total: number; status: string; is_creditor: boolean }[] = [];
     if (lines.length) { // hitung ulang bagian penalang (tidak disimpan sebagai hutang)
       const calc = computeBill(lines.map((l) => ({ name: l.name, qty: l.qty, amount: Number(l.amount), shares: shares.filter((s) => s.line_id === l.id) })),
-        { discount: Number(bill.discount), service_amount: Number(bill.service_amount), tax_amount: Number(bill.tax_amount), adjust_amount: Number(bill.adjust_amount) });
+        { discount: Number(bill.discount), total: Number(bill.grand_total) });
       people = calc.allocations.map((a) => {
         const it = items.find((i) => i.debtor_id === a.member_id);
         return {
           member_id: a.member_id, name: memberName(byId.get(a.member_id)), is_creditor: a.member_id === bill.creditor_id,
-          items_amount: it?.items_amount ?? a.items_amount, charges_amount: it?.charges_amount ?? a.charges_amount, total: it?.amount ?? a.total,
+          items_amount: it?.items_amount ?? a.items_amount, discount_amount: it?.discount_amount ?? a.discount_amount,
+          extra_amount: it ? (it.amount - (it.items_amount ?? it.amount) + (it.discount_amount ?? 0)) : a.extra_amount,
+          charges_amount: it?.charges_amount ?? a.charges_amount, total: it?.amount ?? a.total,
           status: a.member_id === bill.creditor_id ? "penalang" : it?.status ?? "-",
         };
       });
     } else {
-      people = items.map((i) => ({ member_id: i.debtor_id, name: memberName(byId.get(i.debtor_id)), items_amount: i.amount, charges_amount: 0, total: i.amount, status: i.status, is_creditor: false }));
+      people = items.map((i) => ({ member_id: i.debtor_id, name: memberName(byId.get(i.debtor_id)), items_amount: i.amount, discount_amount: 0, extra_amount: 0, charges_amount: 0, total: i.amount, status: i.status, is_creditor: false }));
     }
     let receipt_url: string | null = null;
     if (bill.receipt_path) receipt_url = (await storage.from(BUCKET).createSignedUrl(String(bill.receipt_path), 600)).data?.signedUrl ?? null;
@@ -646,7 +647,8 @@ const handlers: Record<string, Handler> = {
       bill: {
         id: bill.id, kind: bill.kind, title: bill.title, place: bill.place, bill_date: bill.bill_date, due_date: bill.due_date, description: bill.description,
         subtotal: bill.subtotal, discount: bill.discount, service_amount: bill.service_amount, tax_amount: bill.tax_amount,
-        adjust_amount: bill.adjust_amount, grand_total: bill.grand_total, closed: bill.closed,
+        adjust_amount: bill.adjust_amount, extra: Number(bill.service_amount) + Number(bill.tax_amount) + Number(bill.adjust_amount),
+        grand_total: bill.grand_total, closed: bill.closed,
         creditor_id: bill.creditor_id, creditor_name: memberName(cr), bank: bill.bank_info || bankLine(cr),
         can_manage: bill.creditor_id === me.id || bill.created_by === me.id || isLead(me),
       },
@@ -983,7 +985,7 @@ function checkImage(file: unknown): File {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new HttpError(400, "Format gambar harus JPG, PNG, atau WebP.");
   return file;
 }
-async function notifyDebtors(bill: Bill, debts: { member_id?: string; debtor_id?: string; total: number; items_amount?: number; charges_amount?: number }[]) {
+async function notifyDebtors(bill: Bill, debts: { member_id?: string; debtor_id?: string; total: number; items_amount?: number; discount_amount?: number; extra_amount?: number; charges_amount?: number }[]) {
   const creditor = must(await db.from("members").select("*").eq("id", bill.creditor_id).single()) as Member;
   const bank = bill.bank_info || bankLine(creditor);
   const ids = debts.map((d) => (d.member_id ?? d.debtor_id)!);
@@ -993,7 +995,7 @@ async function notifyDebtors(bill: Bill, debts: { member_id?: string; debtor_id?
     await sendTo(m, [
       `💸 <b>Outstanding baru yang perlu ditransfer</b>`,
       `${esc(bill.title)}${bill.bill_date ? ` (${fmtDate(bill.bill_date)})` : ""} — <b>${rupiah(d.total)}</b> ke ${esc(memberName(creditor))}`,
-      d.charges_amount ? `Rincian: item ${rupiah(d.items_amount ?? 0)} + service/pajak ${rupiah(d.charges_amount)}` : "",
+      d.items_amount !== undefined ? `Rincian: item ${rupiah(d.items_amount)}${d.discount_amount ? ` − diskon ${rupiah(d.discount_amount)}` : ""}${d.extra_amount ? ` ${d.extra_amount < 0 ? "−" : "+"} service/pajak ${rupiah(Math.abs(d.extra_amount))}` : ""}` : "",
       bill.due_date ? `Sebelum: ${fmtDate(bill.due_date)}` : "",
       bank ? `Rekening: <code>${esc(bank)}</code>` : `Rekening ${esc(memberName(creditor))} belum diisi; tanyakan langsung ya.`,
       bill.description ? `\n${esc(bill.description)}` : "",

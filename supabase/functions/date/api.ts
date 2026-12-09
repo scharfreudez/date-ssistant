@@ -632,58 +632,163 @@ const handlers: Record<string, Handler> = {
   },
 
   // ---------- resolusi tahunan ----------
-  // Semua bisa melihat & mengambil resolusi. Nama penulis hanya terlihat oleh DL/CT; DM melihatnya anonim.
+  // Alur per tahun: tulis sendiri (privat) → submit → lihat pool & ambil inspirasi → tetapkan.
+  // Isi resolusi pribadi: tidak ada yang bisa melihat isi milik orang lain, termasuk DL/CT.
+  // Pool hanya terbuka untuk yang sudah submit, tanpa nama, dan baru tampil kalau minimal 3 orang submit.
+  // Tahap (siapa sudah/belum submit) terlihat oleh semua anggota aktif.
   async "resolutions.list"(me, b) {
-    const year = Number(b.year) || new Date().getFullYear();
-    const rows = must(await db.from("resolutions").select("*").eq("year", year).order("created_at")) as
-      { id: string; member_id: string; adopted_from: string | null; [k: string]: unknown }[];
-    const lead = isLead(me);
-    const byId = new Map((lead ? await everyone() : []).map((m) => [m.id, m]));
-    return rows
-      .filter((r) => lead || r.member_id === me.id || !r.adopted_from) // salinan milik DM lain tidak perlu terlihat
-      .map((r) => {
-        const mine = r.member_id === me.id;
-        return {
-          ...r,
-          member_id: lead || mine ? r.member_id : null,
-          mine,
-          author: mine ? "Kamu" : lead ? memberName(byId.get(r.member_id)) : null,
-          adopt_count: rows.filter((x) => x.adopted_from === r.id).length,
-          adopted_by_me: rows.some((x) => x.adopted_from === r.id && x.member_id === me.id),
-        };
-      });
+    const year = resYear(b.year);
+    const mine = must(await db.from("resolutions").select("*").eq("member_id", me.id).eq("year", year).order("created_at")) as ResRow[];
+    const stage = await resStage(me.id, year);
+    const board = await resBoard(year);
+    return {
+      year, stage, min_submit: RES_MIN_SUBMIT, max_per_cat: RES_MAX_PER_CAT, pool_min: RES_POOL_MIN,
+      mine: mine.map((r) => ({ id: r.id, category: r.category, content: r.content, done: r.done, adopted: r.adopted })),
+      board: board.rows, counts: board.counts, can_nudge: isLead(me),
+    };
+  },
+  async "resolutions.pool"(me, b) {
+    const year = resYear(b.year);
+    const stage = await resStage(me.id, year);
+    if (stage === "draft") throw new HttpError(403, "Submit resolusimu dulu untuk melihat pool.");
+    const st = must(await db.from("resolution_status").select("member_id").eq("year", year)) as { member_id: string }[];
+    if (st.length < RES_POOL_MIN) return { locked: true, submitted: st.length, need: RES_POOL_MIN, items: [] };
+    const all = must(await db.from("resolutions").select("id,member_id,category,content,adopted,adopted_from").eq("year", year)) as ResRow[];
+    const submitted = new Set(st.map((s) => s.member_id));
+    const items = all
+      .filter((r) => !r.adopted && submitted.has(r.member_id) && r.member_id !== me.id)
+      .map((r) => ({
+        id: r.id, category: r.category, content: r.content,
+        adopt_count: all.filter((x) => x.adopted_from === r.id).length,
+        adopted_by_me: all.some((x) => x.adopted_from === r.id && x.member_id === me.id),
+      }))
+      // urut isi (bukan waktu tulis) supaya urutan tidak membocorkan siapa penulisnya
+      .sort((a, b) => a.category.localeCompare(b.category) || a.content.localeCompare(b.content, "id"));
+    return { locked: false, submitted: st.length, items, can_adopt: stage === "submitted" };
   },
   async "resolutions.save"(me, b) {
     const content = str(b.content, 500);
     if (!content) throw new HttpError(400, "Resolusi masih kosong.");
     if (b.id) {
+      const row = await ownRes(me, str(b.id, 64));
+      await requireEditable(me, row.year);
       return must(await db.from("resolutions").update({ content, updated_at: new Date().toISOString() })
-        .eq("id", str(b.id, 64)).eq("member_id", me.id).select("*").single());
+        .eq("id", row.id).eq("member_id", me.id).select("*").single());
     }
+    const year = resYear(b.year);
     if (!CATEGORIES.includes(b.category)) throw new HttpError(400, "Kategori tidak dikenal.");
-    return must(await db.from("resolutions").insert({
-      member_id: me.id, year: Number(b.year), category: b.category, content,
-    }).select("*").single());
+    await requireEditable(me, year);
+    const n = must(await db.from("resolutions").select("id").eq("member_id", me.id).eq("year", year).eq("category", b.category)) as unknown[];
+    if (n.length >= RES_MAX_PER_CAT) throw new HttpError(400, `Maksimal ${RES_MAX_PER_CAT} resolusi per bidang.`);
+    return must(await db.from("resolutions").insert({ member_id: me.id, year, category: b.category, content }).select("*").single());
   },
   async "resolutions.toggle"(me, b) {
+    const row = await ownRes(me, str(b.id, 64));
+    if (await resStage(me.id, row.year) !== "final") throw new HttpError(400, "Tetapkan resolusimu dulu, baru bisa ditandai tercapai.");
     return must(await db.from("resolutions").update({ done: !!b.done, updated_at: new Date().toISOString() })
-      .eq("id", str(b.id, 64)).eq("member_id", me.id).select("*").single());
+      .eq("id", row.id).eq("member_id", me.id).select("*").single());
   },
   async "resolutions.delete"(me, b) {
-    must(await db.from("resolutions").delete().eq("id", str(b.id, 64)).eq("member_id", me.id));
+    const row = await ownRes(me, str(b.id, 64));
+    await requireEditable(me, row.year);
+    must(await db.from("resolutions").delete().eq("id", row.id).eq("member_id", me.id));
     return { ok: true };
   },
   async "resolutions.adopt"(me, b) {
-    const src = must(await db.from("resolutions").select("*").eq("id", str(b.id, 64)).single()) as
-      { id: string; member_id: string; year: number; category: string; content: string };
+    const src = must(await db.from("resolutions").select("*").eq("id", str(b.id, 64)).maybeSingle()) as ResRow | null;
+    if (!src) throw new HttpError(404, "Resolusi tidak ditemukan.");
+    const stage = await resStage(me.id, src.year);
+    if (stage === "draft") throw new HttpError(403, "Submit resolusimu dulu untuk melihat pool.");
+    if (stage === "final") throw new HttpError(400, "Resolusimu sudah ditetapkan. Tekan 'Ubah lagi' dulu.");
     if (src.member_id === me.id) throw new HttpError(400, "Ini sudah resolusimu.");
-    const { data, error } = await db.from("resolutions").insert({
-      member_id: me.id, year: src.year, category: src.category, content: src.content, adopted_from: src.id,
-    }).select("*").single();
+    const srcStage = await resStage(src.member_id, src.year);
+    if (src.adopted || srcStage === "draft") throw new HttpError(404, "Resolusi tidak ditemukan.");
+    const n = must(await db.from("resolutions").select("id").eq("member_id", me.id).eq("year", src.year).eq("category", src.category)) as unknown[];
+    if (n.length >= RES_MAX_PER_CAT) throw new HttpError(400, `Maksimal ${RES_MAX_PER_CAT} resolusi per bidang.`);
+    const { error } = await db.from("resolutions").insert({
+      member_id: me.id, year: src.year, category: src.category, content: src.content, adopted_from: src.id, adopted: true,
+    });
     if (error) throw new HttpError(400, "Resolusi ini sudah kamu ambil.");
-    return data;
+    return { ok: true };
+  },
+  async "resolutions.submit"(me, b) {
+    const year = resYear(b.year);
+    if (await resStage(me.id, year) !== "draft") throw new HttpError(400, "Kamu sudah submit.");
+    const rows = must(await db.from("resolutions").select("id").eq("member_id", me.id).eq("year", year)) as unknown[];
+    if (rows.length < RES_MIN_SUBMIT) throw new HttpError(400, `Tulis minimal ${RES_MIN_SUBMIT} resolusi dulu sebelum submit.`);
+    const { error } = await db.from("resolution_status").insert({ member_id: me.id, year, stage: "submitted" });
+    if (error) throw new HttpError(400, "Kamu sudah submit.");
+    return { ok: true };
+  },
+  async "resolutions.finalize"(me, b) {
+    const year = resYear(b.year);
+    const stage = await resStage(me.id, year);
+    if (stage === "draft") throw new HttpError(400, "Submit dulu, lalu lihat pool sebelum menetapkan.");
+    if (stage === "final") return { ok: true };
+    must(await db.from("resolution_status").update({ stage: "final", finalized_at: new Date().toISOString() }).eq("member_id", me.id).eq("year", year));
+    return { ok: true };
+  },
+  /** Buka lagi resolusi yang sudah ditetapkan (kembali ke tahap pool). Status ini terlihat semua. */
+  async "resolutions.reopen"(me, b) {
+    const year = resYear(b.year);
+    if (await resStage(me.id, year) !== "final") throw new HttpError(400, "Resolusimu belum ditetapkan.");
+    must(await db.from("resolution_status").update({ stage: "submitted", finalized_at: null }).eq("member_id", me.id).eq("year", year));
+    return { ok: true };
+  },
+  /** DL/CT: ingatkan anggota aktif yang belum submit. */
+  async "resolutions.nudge"(me, b) {
+    requireLead(me);
+    const year = resYear(b.year);
+    const board = await resBoard(year);
+    const targets = board.rows.filter((r) => r.stage === "none" || r.stage === "draft").map((r) => r.id);
+    const ms = targets.length ? must(await db.from("members").select("*").in("id", targets)) as Member[] : [];
+    let sent = 0;
+    for (const m of ms) {
+      const r = await sendTo(m, `✍️ Pengingat dari ${esc(memberName(me))}: resolusi ${year}-mu belum di-submit.\n` +
+        `Tulis dulu versimu sendiri, submit, lalu lihat pool resolusi teman-teman untuk inspirasi.\n` +
+        `Sudah submit: ${board.counts.submitted + board.counts.final} dari ${board.rows.length} orang.`,
+        { inline_keyboard: [openAppButton("Tulis resolusi")].filter((x) => x.length) });
+      if (r.ok) sent++;
+    }
+    return { sent, total: ms.length };
   },
 };
+
+// ---------- helper resolusi ----------
+type ResRow = { id: string; member_id: string; year: number; category: string; content: string; done: boolean; adopted: boolean; adopted_from: string | null };
+const RES_MIN_SUBMIT = 3;   // cegah submit asal-asalan hanya untuk mengintip pool
+const RES_MAX_PER_CAT = 10; // cegah pool dibanjiri
+const RES_POOL_MIN = 3;     // pool baru tampil kalau minimal 3 orang submit (anonimitas)
+const resYear = (v: unknown) => {
+  const y = Number(v) || new Date().getFullYear();
+  if (!Number.isInteger(y) || y < 2024 || y > 2100) throw new HttpError(400, "Tahun tidak valid.");
+  return y;
+};
+async function resStage(memberId: string, year: number): Promise<"draft" | "submitted" | "final"> {
+  const s = must(await db.from("resolution_status").select("stage").eq("member_id", memberId).eq("year", year).maybeSingle()) as { stage: string } | null;
+  return (s?.stage as "submitted" | "final") ?? "draft";
+}
+async function requireEditable(me: Member, year: number) {
+  if (await resStage(me.id, year) === "final") throw new HttpError(400, "Resolusimu sudah ditetapkan. Tekan 'Ubah lagi' dulu.");
+}
+async function ownRes(me: Member, id: string) {
+  const row = must(await db.from("resolutions").select("*").eq("id", id).eq("member_id", me.id).maybeSingle()) as ResRow | null;
+  if (!row) throw new HttpError(404, "Resolusi tidak ditemukan.");
+  return row;
+}
+/** Papan status: semua anggota aktif + tahapnya. Tidak ada isi atau jumlah resolusi. */
+async function resBoard(year: number) {
+  const members = await allMembers();
+  const st = must(await db.from("resolution_status").select("member_id,stage").eq("year", year)) as { member_id: string; stage: string }[];
+  const writers = new Set((must(await db.from("resolutions").select("member_id").eq("year", year)) as { member_id: string }[]).map((r) => r.member_id));
+  const rows = members.map((m) => ({
+    id: m.id, name: memberName(m),
+    stage: st.find((s) => s.member_id === m.id)?.stage ?? (writers.has(m.id) ? "draft" : "none"),
+  }));
+  const counts = { none: 0, draft: 0, submitted: 0, final: 0 } as Record<string, number>;
+  for (const r of rows) counts[r.stage]++;
+  return { rows, counts };
+}
 
 export async function handleApi(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });

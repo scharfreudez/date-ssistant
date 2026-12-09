@@ -110,11 +110,10 @@ ok("Tim", "DM tidak bisa lihat detail anggota lain (403)", r.status === 403);
 
 // ===== 7. Resolusi & notes pribadi =====
 const res = (await call("dewi", "resolutions.save", { year: 2027, category: "keuangan", content: "Dana darurat 6x pengeluaran" })).body;
-await call("eka", "resolutions.adopt", { id: res.id });
-r = await call("eka", "resolutions.list", { year: 2027 });
-ok("Resolusi", "Probation lihat resolusi orang lain tanpa nama", r.body.find((x: any) => x.id === res.id)?.author === null);
+r = await call("eka", "resolutions.adopt", { id: res.id });
+ok("Resolusi", "Probation belum submit tidak bisa ambil resolusi orang lain", r.status === 403);
 r = await call("fer", "resolutions.list", { year: 2027 });
-ok("Resolusi", "DL lihat nama penulis & 1 kali diambil", r.body.find((x: any) => x.id === res.id)?.author === "Dewi" && r.body.find((x: any) => x.id === res.id)?.adopt_count === 1);
+ok("Resolusi", "DL tidak melihat isi resolusi anggota (pribadi), hanya tahap", !JSON.stringify(r.body).includes("Dana darurat") && r.body.board.find((m: any) => m.name === "Dewi")?.stage === "draft");
 await call("dewi", "notes.save", { title: "pribadi", body: "rahasia" });
 ok("Notes", "Notes pribadi Dewi tidak terlihat DL", (await call("fer", "notes.list")).body.length === 0);
 

@@ -1,7 +1,7 @@
 /* DATE-ssistant — Telegram Mini App (vanilla JS, tanpa build step) */
 (() => {
   "use strict";
-  const CFG = Object.assign({ version: 8 }, window.DATE_CONFIG || {});
+  const CFG = Object.assign({ version: 9 }, window.DATE_CONFIG || {});
   const TG = window.Telegram && window.Telegram.WebApp;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -79,7 +79,7 @@
 
   const state = {
     theme: "professional", tab: "home", home: null, members: null, bills: null, events: null, duties: null,
-    notes: null, resolutions: null, moneySeg: "pay", resSeg: "mine",
+    notes: null, resolutions: null, moneySeg: "pay", resSeg: "mine", resPool: null,
     resYear: new Date().getMonth() >= 10 ? thisYear + 1 : thisYear,
     noteQuery: "", showPast: false, openEvent: null, chatTimer: null,
   };
@@ -268,7 +268,11 @@
     events: async () => (state.events = await api("events.list")),
     duties: async () => (state.duties = await api("duties.list")),
     notes: async () => (state.notes = await api("notes.list")),
-    resolutions: async () => (state.resolutions = await api("resolutions.list", { year: state.resYear })),
+    resolutions: async () => {
+      const d = await api("resolutions.list", { year: state.resYear });
+      state.resPool = d.stage === "draft" ? null : await api("resolutions.pool", { year: state.resYear });
+      return (state.resolutions = d);
+    },
     team: async () => (state.members = await api("members.list")),
   };
   const DATA_KEY = { home: "home", events: "events", duties: "duties", money: "bills", resolutions: "resolutions", notes: "notes", team: "members" };
@@ -866,42 +870,78 @@
   }
 
   // =====================================================================
-  // RESOLUSI
+  // RESOLUSI: tulis sendiri → submit → pool → tetapkan
   // =====================================================================
+  const RES_STAGE = {
+    none: { label: "Belum mulai", cls: "" }, draft: { label: "Masih menulis", cls: "warn" },
+    submitted: { label: "Sudah submit", cls: "accent" }, final: { label: "Sudah ditetapkan", cls: "ok" },
+  };
   RENDER.resolutions = () => {
-    const rows = state.resolutions;
-    const mine = rows.filter((r) => r.mine);
-    const byId = new Map(rows.map((r) => [r.id, r]));
+    const d = state.resolutions, pool = state.resPool;
+    const stage = d.stage, mine = d.mine;
     const years = [thisYear - 1, thisYear, thisYear + 1];
-    let h = `<div class="row between" style="margin:6px 2px 8px"><div class="title hfont" style="font-size:18px">Resolusi ${state.resYear}</div>
-      <select id="res-year" style="width:auto;padding:6px 10px" aria-label="Tahun">${years.map((y) => `<option ${y === state.resYear ? "selected" : ""}>${y}</option>`).join("")}</select></div>
+    const step = stage === "draft" ? (mine.length ? 1 : 0) : stage === "submitted" ? 2 : 3;
+    const steps = ["Tulis", "Submit", "Lihat pool", "Tetapkan"];
+    const done = d.counts.submitted + d.counts.final, total = d.board.length;
+    if (stage === "draft" && state.resSeg === "pool") state.resSeg = "mine";
+    let h = `<div class="row between" style="margin:6px 2px 12px"><div class="title hfont" style="font-size:18px">Resolusi ${d.year}</div>
+      <select id="res-year" style="width:auto;padding:6px 10px" aria-label="Tahun">${years.map((y) => `<option ${y === d.year ? "selected" : ""}>${y}</option>`).join("")}</select></div>
+      <div class="card"><div class="stepper">${steps.map((s, i) => `<div class="st ${i < step || stage === "final" ? "done" : i === step ? "now" : ""}"><span>${i < step || stage === "final" ? "✓" : i + 1}</span>${s}</div>`).join("")}</div>
+      <div class="meta" style="margin-top:10px">${
+        stage === "draft" ? `Tulis resolusimu sendiri dulu (minimal ${d.min_submit}). Isinya pribadi. Setelah submit, kamu bisa melihat pool resolusi teman-teman tanpa nama untuk inspirasi.`
+        : stage === "submitted" ? `Lihat pool, ambil yang menginspirasi, rapikan, lalu tetapkan. Sampai ditetapkan, resolusimu masih bisa diubah.`
+        : `Resolusimu sudah ditetapkan. Centang yang tercapai sepanjang tahun.`}</div>
+      <div class="meta" style="margin-top:6px"><b>${done} dari ${total}</b> anggota sudah submit.</div></div>
       <div class="seg"><button data-rseg="mine" class="${state.resSeg === "mine" ? "active" : ""}">Punyaku (${mine.length})</button>
-      <button data-rseg="all" class="${state.resSeg === "all" ? "active" : ""}">Semua orang</button></div>`;
+      <button data-rseg="pool" class="${state.resSeg === "pool" ? "active" : ""}">${stage === "draft" ? "🔒 " : ""}Pool</button>
+      <button data-rseg="status" class="${state.resSeg === "status" ? "active" : ""}">Status ${done}/${total}</button></div>`;
+
     if (state.resSeg === "mine") {
-      const done = mine.filter((r) => r.done).length;
-      if (mine.length) h += `<div class="meta" style="margin:0 4px 10px">${done} dari ${mine.length} tercapai</div>`;
+      const editable = stage !== "final";
+      if (stage === "final") {
+        const ok = mine.filter((r) => r.done).length;
+        h += `<div class="meta" style="margin:0 4px 12px">${ok} dari ${mine.length} tercapai</div>`;
+      }
       h += CATS.map((c) => {
         const items = mine.filter((r) => r.category === c.key);
+        if (!editable && !items.length) return "";
         return `<div class="card"><div class="cat-head"><span class="ico">${c.ico}</span>${c.label}</div>
-          ${items.map((r) => `<div class="res-item"><input type="checkbox" data-act="res-done" data-id="${r.id}" ${r.done ? "checked" : ""} aria-label="Tercapai"/>
-            <div class="grow"><div class="pre ${r.done ? "strike" : ""}">${esc(r.content)}</div>
-              ${r.adopted_from ? `<div class="meta">diambil dari ${esc((byId.get(r.adopted_from) || {}).author || "anggota lain")}</div>` : ""}</div>
-            <button class="btn link" data-act="res-edit" data-id="${r.id}">Ubah</button></div>`).join("")}
-          <div class="add-row"><input type="text" maxlength="500" placeholder="Tulis resolusi…" data-newres="${c.key}" aria-label="Resolusi ${c.label}"/>
-            <button class="btn sm" data-act="res-add" data-cat="${c.key}">Tambah</button></div></div>`;
+          ${items.map((r) => `<div class="res-item">${stage === "final" ? `<input type="checkbox" data-act="res-done" data-id="${r.id}" ${r.done ? "checked" : ""} aria-label="Tercapai"/>` : ""}
+            <div class="grow"><div class="pre ${r.done ? "strike" : ""}">${esc(r.content)}</div>${r.adopted ? `<div class="meta">✨ dari pool</div>` : ""}</div>
+            ${editable ? `<button class="btn link" data-act="res-edit" data-id="${r.id}">Ubah</button>` : ""}</div>`).join("")}
+          ${editable && items.length < d.max_per_cat ? `<div class="add-row"><input type="text" maxlength="500" placeholder="Tulis resolusi…" data-newres="${c.key}" aria-label="Resolusi ${c.label}"/>
+            <button class="btn sm" data-act="res-add" data-cat="${c.key}">Tambah</button></div>` : ""}</div>`;
       }).join("");
+      if (stage === "draft") {
+        const short = d.min_submit - mine.length;
+        h += `<button class="btn primary block" data-act="res-submit" data-fx="stamp" ${short > 0 ? "disabled" : ""}>Submit resolusi (${mine.length})</button>
+          ${short > 0 ? `<div class="meta" style="text-align:center;margin-top:8px">Tulis ${short} lagi untuk bisa submit.</div>` : ""}`;
+      } else if (stage === "submitted") {
+        h += `<button class="btn primary block" data-act="res-final" data-fx="stamp">Tetapkan jadi resolusi ${d.year}</button>`;
+      } else {
+        h += `<div style="text-align:center;margin-top:8px"><button class="btn link" data-act="res-reopen">Ubah lagi</button></div>`;
+      }
+    } else if (state.resSeg === "pool") {
+      if (!pool) h += `<div class="loading">Memuat…</div>`;
+      else if (pool.locked) h += `<div class="card empty"><div class="big">⏳</div>Pool terbuka setelah minimal ${pool.need} orang submit (sekarang ${pool.submitted}). Ini supaya isi resolusi tidak bisa ditebak penulisnya.</div>`;
+      else {
+        h += `<div class="meta" style="margin:0 4px 12px">Resolusi teman-teman yang sudah submit, tanpa nama. ${pool.can_adopt ? "Ambil yang menginspirasi ke daftarmu, nanti masih bisa kamu ubah." : "Tekan 'Ubah lagi' di Punyaku kalau mau mengambil lagi."}</div>`;
+        if (!pool.items.length) h += `<div class="card empty">Belum ada resolusi lain di pool.</div>`;
+        h += CATS.map((c) => {
+          const items = pool.items.filter((r) => r.category === c.key);
+          if (!items.length) return "";
+          return `<div class="card"><div class="cat-head"><span class="ico">${c.ico}</span>${c.label}<span class="meta" style="margin-left:auto">${items.length}</span></div>
+            ${items.map((r) => `<div class="res-item"><div class="grow"><div class="pre">${esc(r.content)}</div>
+                ${r.adopt_count ? `<div class="meta">diambil ${r.adopt_count} orang</div>` : ""}</div>
+                ${r.adopted_by_me ? `<span class="pill ok">Sudah diambil</span>` : pool.can_adopt ? `<button class="btn sm" data-act="res-adopt" data-id="${r.id}" data-fx="jelly">+ Ambil</button>` : ""}</div>`).join("")}</div>`;
+        }).join("");
+      }
     } else {
-      if (!lead()) h += `<div class="meta" style="margin:0 4px 10px">Resolusi anggota lain ditampilkan tanpa nama.</div>`;
-      const any = rows.some((r) => !r.adopted_from);
-      if (!any) h += `<div class="card empty">Belum ada yang menulis resolusi ${state.resYear}.</div>`;
-      h += CATS.map((c) => {
-        const items = rows.filter((r) => r.category === c.key && !r.adopted_from);
-        if (!items.length) return "";
-        return `<div class="card"><div class="cat-head"><span class="ico">${c.ico}</span>${c.label}</div>
-          ${items.map((r) => `<div class="res-item"><div class="grow"><div class="pre">${esc(r.content)}</div>
-              <div class="meta">${r.author ? esc(r.author) : "Anggota"}${r.adopt_count ? ` · diambil ${r.adopt_count} orang` : ""}</div></div>
-              ${r.mine ? "" : r.adopted_by_me ? `<span class="pill ok">Sudah diambil</span>` : `<button class="btn sm" data-act="res-adopt" data-id="${r.id}" data-fx="jelly">+ Ambil</button>`}</div>`).join("")}</div>`;
-      }).join("");
+      const order = ["final", "submitted", "draft", "none"];
+      h += `<div class="card flat">${[...d.board].sort((a, b) => order.indexOf(a.stage) - order.indexOf(b.stage) || a.name.localeCompare(b.name))
+        .map((m) => `<div class="li row between"><div class="title">${esc(m.name)}${m.id === me().id ? " (kamu)" : ""}</div><span class="pill ${RES_STAGE[m.stage].cls}">${RES_STAGE[m.stage].label}</span></div>`).join("")}</div>
+        <div class="meta" style="margin:0 4px">Yang terlihat hanya tahapnya. Isi resolusi tetap pribadi.</div>`;
+      if (d.can_nudge && d.counts.none + d.counts.draft > 0) h += `<button class="btn block" data-act="res-nudge" style="margin-top:16px">🔔 Ingatkan ${d.counts.none + d.counts.draft} yang belum submit</button>`;
     }
     return h;
   };
@@ -1130,7 +1170,7 @@
         return act(async () => { await api("resolutions.save", { year: state.resYear, category: el.dataset.cat, content: input.value }); await reloadAll("resolutions"); });
       }
       case "res-edit": {
-        const r = state.resolutions.find((x) => x.id === id);
+        const r = state.resolutions.mine.find((x) => x.id === id);
         return openSheet("Ubah resolusi", `<label class="field"><textarea id="r-text" maxlength="500" aria-label="Resolusi">${esc(r.content)}</textarea></label>
           <button class="btn primary block" id="r-save">Simpan</button><button class="btn danger block" id="r-del" style="margin-top:10px">Hapus</button>`, (s) => {
           $("#r-save", s).onclick = () => act(async () => { await api("resolutions.save", { id, content: $("#r-text", s).value }); closeSheet(); await reloadAll("resolutions"); });
@@ -1139,6 +1179,17 @@
       }
       case "res-adopt":
         return act(async () => { await api("resolutions.adopt", { id }); hapticN("success"); toast("Ditambahkan ke resolusimu"); await reloadAll("resolutions"); });
+      case "res-submit":
+        if (!(await confirmBox("Submit resolusimu? Setelah submit kamu bisa melihat pool resolusi teman-teman. Resolusimu masih bisa diubah sampai ditetapkan."))) return;
+        return act(async () => { await api("resolutions.submit", { year: state.resYear }); hapticN("success"); toast("Tersubmit. Pool terbuka 🎉"); state.resSeg = "pool"; await reloadAll("resolutions"); });
+      case "res-final":
+        if (!(await confirmBox(`Tetapkan ${state.resolutions.mine.length} resolusi ini untuk ${state.resYear}? Setelah ditetapkan, daftar dikunci (bisa dibuka lagi lewat 'Ubah lagi').`))) return;
+        return act(async () => { await api("resolutions.finalize", { year: state.resYear }); hapticN("success"); toast("Resolusi ditetapkan 🙌"); state.resSeg = "mine"; await reloadAll("resolutions"); });
+      case "res-reopen":
+        if (!(await confirmBox("Buka lagi resolusimu untuk diubah? Statusmu di papan kembali menjadi 'Sudah submit' sampai kamu tetapkan lagi."))) return;
+        return act(async () => { await api("resolutions.reopen", { year: state.resYear }); await reloadAll("resolutions"); });
+      case "res-nudge":
+        return act(async () => { const r = await api("resolutions.nudge", { year: state.resYear }); toast(`Pengingat terkirim ke ${r.sent} dari ${r.total} orang`); });
       case "open-note": return noteSheet(id ? state.notes.find((n) => n.id === id) : null);
       case "member": return act(() => memberSheet(id));
       case "approve":

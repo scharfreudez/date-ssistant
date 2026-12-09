@@ -1,7 +1,9 @@
 // Helper Telegram Bot API + validasi login Mini App
-const TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
-export const WEBAPP_URL = Deno.env.get("WEBAPP_URL") ?? "";
-export const MYJPCC_URL = Deno.env.get("MYJPCC_URL") ?? "";
+// Token bot DATE (BUKAN bot kantor). Secret project bernama DATE_BOT_TOKEN.
+const TOKEN = Deno.env.get("DATE_BOT_TOKEN") ?? "";
+export const hasBotToken = () => !!TOKEN;
+/** Diisi dari date.settings oleh loadRuntime() di core.ts. */
+export const RUNTIME = { webappUrl: "", myjpccUrl: "" };
 
 export type TgResult = { ok: boolean; result?: unknown; error_code?: number; description?: string };
 
@@ -104,4 +106,4 @@ export function fmtDate(isoDate: string): string {
 export const isHttpUrl = (u?: string | null) => !!u && /^https?:\/\/\S+$/i.test(u);
 
 export const openAppButton = (text = "Buka DATE-ssistant") =>
-  WEBAPP_URL ? [{ text, web_app: { url: WEBAPP_URL } }] : [];
+  RUNTIME.webappUrl ? [{ text, web_app: { url: RUNTIME.webappUrl } }] : [];

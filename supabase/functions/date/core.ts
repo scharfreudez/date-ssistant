@@ -1,14 +1,18 @@
 // Logika bersama: DB, anggota & peran, pending items, reminder, RSVP, jadwal tugas, konfirmasi bayar
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { config, db } from "./db.ts";
 import {
-  esc, fmtDate, fmtDateTime, isHttpUrl, MYJPCC_URL, openAppButton, rupiah, tg, type TgUser,
+  esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, RUNTIME, tg, type TgUser,
 } from "./telegram.ts";
 
-export const db = createClient(
-  Deno.env.get("SUPABASE_URL")!,
-  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-  { auth: { persistSession: false } },
-);
+export { db };
+
+/** Muat konfigurasi (vault + date.settings) sebelum menangani request. */
+export async function loadRuntime() {
+  const c = await config();
+  RUNTIME.webappUrl = c.webappUrl;
+  RUNTIME.myjpccUrl = c.myjpccUrl;
+  return c;
+}
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -40,9 +44,6 @@ export type DutyAssignee = { duty_id: string; member_id: string; status: "pendin
 /** DL & CT boleh melihat dan mengelola semuanya. */
 export const isLead = (m?: Pick<Member, "role"> | null) => !!m && (m.role === "dl" || m.role === "ct");
 
-// Telegram ID yang otomatis menjadi Date Leader (bootstrap); peran lain diatur dari tab Tim.
-const DL_IDS = (Deno.env.get("DL_TELEGRAM_IDS") ?? Deno.env.get("ADMIN_TELEGRAM_IDS") ?? "")
-  .split(",").map((s) => s.trim()).filter(Boolean);
 
 export function must<T>(res: { data: T; error: unknown }): T {
   if (res.error) {
@@ -70,12 +71,18 @@ export async function upsertMember(u: TgUser, opts: { botStarted?: boolean } = {
   };
   if (u.photo_url) base.photo_url = u.photo_url;
   if (opts.botStarted || u.allows_write_to_pm) base.bot_started = true;
-  const isBootDL = DL_IDS.includes(String(u.id));
+  const { dlIds } = await config();
+  // Date Leader awal: Telegram ID di settings dl_telegram_ids, atau orang pertama yang login bila belum ada DL.
+  let isBootDL = dlIds.includes(String(u.id));
 
   const existing = await getMemberByTelegram(u.id);
   if (existing) {
     if (isBootDL && existing.role !== "dl") base.role = "dl";
     return must(await db.from("members").update(base).eq("id", existing.id).select("*").single()) as Member;
+  }
+  if (!isBootDL && !dlIds.length) {
+    const anyDL = must(await db.from("members").select("id").eq("role", "dl").limit(1)) as unknown[];
+    isBootDL = anyDL.length === 0;
   }
   const { data, error } = await db.from("members")
     .insert({ ...base, telegram_id: u.id, role: isBootDL ? "dl" : "probation" }).select("*").single();
@@ -208,7 +215,7 @@ export function pendingFor(s: Snapshot, memberId: string): Pending {
 }
 
 export const absenLink = (e: Pick<EventRow, "absen_url">) =>
-  isHttpUrl(e.absen_url) ? e.absen_url! : isHttpUrl(MYJPCC_URL) ? MYJPCC_URL : null;
+  isHttpUrl(e.absen_url) ? e.absen_url! : isHttpUrl(RUNTIME.myjpccUrl) ? RUNTIME.myjpccUrl : null;
 
 const kindLabel = (k: string) => (k === "hangout" ? "Hangout" : "DATE");
 const short = (s: string, n = 16) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
@@ -283,7 +290,7 @@ export async function setRsvp(eventId: string, member: Member, status: "hadir" |
   if (new Date(ev.starts_at).getTime() + 6 * 3600e3 < Date.now()) throw new HttpError(400, "Acara sudah lewat.");
   must(await db.from("rsvps").upsert({
     event_id: eventId, member_id: member.id, status, reason: reason ?? null, responded_at: new Date().toISOString(),
-  }));
+  }, { onConflict: "event_id,member_id" }));
   return ev;
 }
 

@@ -1,10 +1,9 @@
 // Dipanggil pg_cron jam 08.00 & 18.00 WIB. Hanya kirim ke anggota yang punya hal untuk ditindaklanjuti.
-import { buildReminder, db, pendingFor, sendTo, snapshot, todayWIB } from "../_shared/core.ts";
+import { buildReminder, db, loadRuntime, pendingFor, sendTo, snapshot, todayWIB } from "./core.ts";
 
-const CRON_SECRET = Deno.env.get("CRON_SECRET") ?? "";
-
-Deno.serve(async (req) => {
-  if (!CRON_SECRET || req.headers.get("x-cron-secret") !== CRON_SECRET) {
+export async function handleNotify(req: Request): Promise<Response> {
+  const conf = await loadRuntime();
+  if (!conf.cronSecret || req.headers.get("x-cron-secret") !== conf.cronSecret) {
     return new Response("unauthorized", { status: 401 });
   }
   const body = await req.json().catch(() => ({}));
@@ -29,4 +28,4 @@ Deno.serve(async (req) => {
     }
   }
   return new Response(JSON.stringify(stats), { headers: { "content-type": "application/json" } });
-});
+}

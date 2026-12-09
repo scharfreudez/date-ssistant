@@ -1,11 +1,12 @@
 // API untuk Mini App. Setiap request membawa header x-telegram-init-data yang divalidasi.
 // Aturan visibilitas: DL & CT melihat semuanya; DM & Probation hanya melihat data miliknya sendiri.
+import { BUCKET, storage } from "./db.ts";
 import {
-  broadcastEvent, confirmPayment, db, dutyAccess, HttpError, isLead, memberName, must, notifyDutyAssigned,
+  broadcastEvent, confirmPayment, db, loadRuntime, dutyAccess, HttpError, isLead, memberName, must, notifyDutyAssigned,
   pendingFor, respondDuty, ROLE_LABEL, sendTo, setRsvp, snapshot, THEMES, upsertMember,
   type Bill, type BillItem, type Duty, type DutyAssignee, type EventRow, type Member, type Role,
-} from "../_shared/core.ts";
-import { esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, tgPhoto, validateInitData } from "../_shared/telegram.ts";
+} from "./core.ts";
+import { esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, RUNTIME, tgPhoto, validateInitData } from "./telegram.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -50,6 +51,7 @@ const handlers: Record<string, Handler> = {
     const s = await snapshot();
     const p = pendingFor(s, me.id);
     return {
+      config: { myjpcc_url: RUNTIME.myjpccUrl },
       me: { ...fullMember(me), bank_info: me.bank_info, theme: me.theme, is_lead: isLead(me) },
       pending: {
         outstanding: p.outstanding.map((i) => ({
@@ -423,7 +425,7 @@ const handlers: Record<string, Handler> = {
     if (bill.created_by !== me.id && bill.creditor_id !== me.id && !isLead(me)) throw new HttpError(403, "Kamu tidak bisa menghapus tagihan ini.");
     const items = must(await db.from("bill_items").select("proof_path").eq("bill_id", bill.id)) as { proof_path: string | null }[];
     const paths = items.map((i) => i.proof_path).filter(Boolean) as string[];
-    if (paths.length) await db.storage.from("proofs").remove(paths);
+    if (paths.length) await storage.from(BUCKET).remove(paths);
     must(await db.from("bills").delete().eq("id", bill.id));
     return { ok: true };
   },
@@ -439,9 +441,9 @@ const handlers: Record<string, Handler> = {
     if (item.status === "paid") throw new HttpError(400, "Sudah lunas, tidak perlu upload lagi.");
     const ext = file.type.split("/")[1].replace("jpeg", "jpg");
     const path = `${item.bill_id}/${item.id}-${Date.now()}.${ext}`;
-    const up = await db.storage.from("proofs").upload(path, file, { contentType: file.type });
+    const up = await storage.from(BUCKET).upload(path, file, { contentType: file.type });
     if (up.error) throw new HttpError(500, "Upload gagal. Coba lagi.");
-    if (item.proof_path) await db.storage.from("proofs").remove([item.proof_path]);
+    if (item.proof_path) await storage.from(BUCKET).remove([item.proof_path]);
     must(await db.from("bill_items").update({
       status: "submitted", proof_path: path, submitted_at: new Date().toISOString(), note: optStr(form.get("note"), 300),
     }).eq("id", item.id));
@@ -469,7 +471,7 @@ const handlers: Record<string, Handler> = {
     if (!item?.proof_path) throw new HttpError(404, "Belum ada bukti transfer.");
     const bill = must(await db.from("bills").select("creditor_id").eq("id", item.bill_id).single()) as { creditor_id: string };
     if (![item.debtor_id, bill.creditor_id].includes(me.id) && !isLead(me)) throw new HttpError(403, "Kamu tidak punya akses ke bukti ini.");
-    const { data, error } = await db.storage.from("proofs").createSignedUrl(item.proof_path, 600);
+    const { data, error } = await storage.from(BUCKET).createSignedUrl(item.proof_path, 600);
     if (error) throw new HttpError(500, "Gagal membuka bukti. Coba lagi.");
     return { url: data.signedUrl };
   },
@@ -545,10 +547,11 @@ const handlers: Record<string, Handler> = {
   },
 };
 
-Deno.serve(async (req) => {
+export async function handleApi(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   try {
+    await loadRuntime();
     const user = await validateInitData(req.headers.get("x-telegram-init-data") ?? "");
     if (!user) return json({ error: "Sesi Telegram tidak valid. Tutup lalu buka ulang app dari bot." }, 401);
     const me = await upsertMember(user);
@@ -570,4 +573,4 @@ Deno.serve(async (req) => {
     console.error(e);
     return json({ error: "Terjadi kesalahan di server. Coba lagi sebentar." }, 500);
   }
-});
+}

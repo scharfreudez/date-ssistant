@@ -16,61 +16,38 @@ Asisten komunitas DATE (JPCC) berbentuk **Telegram Mini App** + bot.
 
 ## Arsitektur
 
+Berbagi Supabase project **task-tracker-rmb** dengan Task Tracker kantor, terisolasi lewat penamaan:
+
+| Lapisan | Tracker (kantor) | DATE (persekutuan) |
+|---|---|---|
+| Skema database | `tracker` | `date` (tidak dibuka ke Data API) |
+| Edge Function | `tracker` | `date` → `/date/api`, `/date/bot`, `/date/notify` |
+| Bot Telegram | bot kantor (`TELEGRAM_BOT_TOKEN`) | bot DATE (`DATE_BOT_TOKEN`) |
+| Vault | `tracker_*` | `date_*` (cron & webhook secret dibuat acak di DB) |
+| Cron | `tracker-*` | `date-notify-pagi` 01:00 UTC, `date-notify-sore` 11:00 UTC |
+| Storage | — | bucket privat `date-proofs` |
+| Frontend | `tracker-web` (GitHub Pages) | `date-ssistant/docs` (GitHub Pages) |
+
+Login kantor vs persekutuan terpisah otomatis: `initData` Telegram ditandatangani per bot, jadi login dari bot DATE ditolak server tracker dan sebaliknya.
+
+Function DATE mengakses database langsung via `SUPABASE_DB_URL` (sama seperti tracker). Konfigurasi non-rahasia ada di tabel `date.settings` (`webapp_url`, `myjpcc_url`, `dl_telegram_ids`).
+
+## Status pemasangan (9 Des 2026)
+- ✅ Migration `date_init`, `date_vault_cron`, `date_cron_route` terpasang
+- ✅ Function `date` ter-deploy dan diuji (cron, auth, penolakan login palsu)
+- ⏳ `DATE_BOT_TOKEN` (diisi pemilik bot)
+- ⏳ Repo GitHub + Pages untuk `docs/`
+- ⏳ Hubungkan webhook bot (lihat `supabase/setup_cron.sql`, bagian bawah)
+
+## Mengubah konfigurasi
+```sql
+update date.settings set value = 'https://…' where key = 'myjpcc_url';      -- link absen default
+update date.settings set value = '123456,789012' where key = 'dl_telegram_ids'; -- opsional
 ```
-Telegram ──► bot (Edge Function, webhook) ──┐
-Mini App (GitHub Pages /docs) ──► api ──────┼──► Supabase Postgres + Storage (bucket privat "proofs")
-pg_cron 01:00 & 11:00 UTC ──► notify ───────┘
-```
+Bila `dl_telegram_ids` kosong, **orang pertama yang login** menjadi Date Leader.
 
-Semua tabel RLS aktif tanpa policy → hanya Edge Function (service role) yang bisa akses. Bukti transfer hanya bisa dibuka pengirim, penerima, dan admin (signed URL 10 menit).
-
-## Setup (± 30 menit)
-
-### 1. Bot Telegram
-1. Chat **@BotFather** → `/newbot` → beri nama, mis. `DATE-ssistant`. Simpan **token**.
-2. (Opsional) `/setdescription`, `/setuserpic`.
-
-### 2. Supabase
-1. Buat project (region Singapore).
-2. SQL Editor → jalankan `supabase/migrations/20261209000000_init.sql`.
-3. Edge Functions → Secrets, isi:
-
-| Secret | Isi |
-|---|---|
-| `TELEGRAM_BOT_TOKEN` | token dari BotFather |
-| `TELEGRAM_WEBHOOK_SECRET` | string acak, mis. hasil `openssl rand -hex 24` |
-| `CRON_SECRET` | string acak lain |
-| `WEBAPP_URL` | URL GitHub Pages, mis. `https://<user>.github.io/date-ssistant/` |
-| `DL_TELEGRAM_IDS` | Telegram ID Date Leader awal, dipisah koma. Peran lain (CT, DM) diatur dari menu ⋯ → **Kelola tim** |
-| `MYJPCC_URL` | link default absen myJPCC (opsional; admin juga bisa isi per acara) |
-
-4. Deploy function: `supabase functions deploy api bot notify --project-ref <REF>` (atau lewat GitHub Actions di langkah 3).
-
-### 3. GitHub
-1. Push repo ini ke GitHub.
-2. Edit `docs/config.js` → ganti `<PROJECT_REF>`.
-3. Settings → Pages → *Deploy from a branch* → `main` / `/docs`.
-4. Settings → Secrets → Actions: `SUPABASE_ACCESS_TOKEN` (dari supabase.com/dashboard/account/tokens) dan `SUPABASE_PROJECT_REF`. Setiap push ke `supabase/functions/**` otomatis deploy.
-
-### 4. Hubungkan bot
-Buka di browser (sekali saja):
-```
-https://<REF>.supabase.co/functions/v1/bot?setup=<CRON_SECRET>
-```
-Ini memasang webhook, tombol menu **Buka App**, dan daftar perintah (`/start`, `/status`, `/app`). Semua `ok: true` = berhasil.
-
-### 5. Jadwal pengingat
-Edit `supabase/setup_cron.sql` (isi `<PROJECT_REF>` dan `<CRON_SECRET>`), jalankan di SQL Editor.
-
-Uji tanpa mengirim pesan:
-```bash
-curl -X POST https://<REF>.supabase.co/functions/v1/notify \
-  -H "x-cron-secret: <CRON_SECRET>" -H "content-type: application/json" \
-  -d '{"slot":"pagi","dry_run":true}'
-```
-
-### 6. Ajak anggota
-Bagikan link bot (`t.me/<nama_bot>`). Tiap anggota: **Start** → **Buka App** → isi rekening di Profil (kalau sering jadi penerima patungan). Telegram ID terlihat di menu ⋯. Anggota baru otomatis **Probation** dan DL/CT dikabari bot; naikkan ke DM/CT lewat **Kelola tim**. CT hanya bisa mengatur DM & Probation; hanya DL yang bisa mengangkat CT/DL atau mengeluarkan anggota.
+## Deploy ulang function
+`supabase functions deploy date --project-ref hxnfvmhtrwrfdevcrqus --no-verify-jwt` (atau push ke `main` bila GitHub Actions disetel dengan secret `SUPABASE_ACCESS_TOKEN` + `SUPABASE_PROJECT_REF`).
 
 ## Tampilan
 Mengikuti aturan UI tracker: 5 tema (Professional default, Clean, Dark, Cute, Classic) dipilih per anggota dari menu ⋯; garis 2 px + bayangan keras; tab bar sticky di atas (di HP tab non-aktif tampil sebagai ikon); satu aksi per waktu; animasi klik (stempel ✓ OK, konfeti, getar) yang mati bila *reduce motion* aktif. Audit kontras WCAG: 0 masalah di semua tema × HP/laptop × peran.

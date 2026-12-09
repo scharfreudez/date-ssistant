@@ -17,4 +17,4 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
-      - run: supabase functions deploy api bot notify --project-ref "$PROJECT_REF"
+      - run: supabase functions deploy date --project-ref "$PROJECT_REF" --no-verify-jwt

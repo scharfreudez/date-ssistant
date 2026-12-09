@@ -1,19 +1,17 @@
 // Webhook Telegram bot: /start, /status, tombol RSVP, tombol konfirmasi transfer.
 // GET ?setup=<CRON_SECRET> => daftarkan webhook, menu button, dan daftar perintah.
 import {
-  buildReminder, confirmPayment, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
+  buildReminder, confirmPayment, loadRuntime, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
   setRsvp, snapshot, upsertMember,
-} from "../_shared/core.ts";
-import { esc, openAppButton, tg, WEBAPP_URL } from "../_shared/telegram.ts";
+} from "./core.ts";
+import { esc, hasBotToken, openAppButton, RUNTIME, tg } from "./telegram.ts";
 
-const WEBHOOK_SECRET = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
-const CRON_SECRET = Deno.env.get("CRON_SECRET") ?? "";
-
-async function setup() {
-  const hook = `${Deno.env.get("SUPABASE_URL")}/functions/v1/bot`;
+async function setup(projectUrl: string, webhookSecret: string) {
+  const WEBAPP_URL = RUNTIME.webappUrl;
+  const hook = `${projectUrl}/functions/v1/date/bot`;
   return {
     webhook: await tg("setWebhook", {
-      url: hook, secret_token: WEBHOOK_SECRET, allowed_updates: ["message", "callback_query"], drop_pending_updates: true,
+      url: hook, secret_token: webhookSecret, allowed_updates: ["message", "callback_query"], drop_pending_updates: true,
     }),
     menu: WEBAPP_URL
       ? await tg("setChatMenuButton", { menu_button: { type: "web_app", text: "Buka App", web_app: { url: WEBAPP_URL } } })
@@ -92,15 +90,17 @@ async function handleCallback(cq: any) {
   }
 }
 
-Deno.serve(async (req) => {
+export async function handleBot(req: Request): Promise<Response> {
   const url = new URL(req.url);
-  if (req.method === "GET") {
-    if (CRON_SECRET && url.searchParams.get("setup") === CRON_SECRET) {
-      return new Response(JSON.stringify(await setup(), null, 2), { headers: { "content-type": "application/json" } });
-    }
-    return new Response("DATE-ssistant bot", { status: 200 });
+  const conf = await loadRuntime();
+  if (url.searchParams.has("setup")) {
+    // Dipicu dari SQL (pg_net) dengan secret cron dari vault — tidak perlu ada yang mengetik secret.
+    if (!conf.cronSecret || req.headers.get("x-cron-secret") !== conf.cronSecret) return new Response("unauthorized", { status: 401 });
+    if (!hasBotToken()) return new Response(JSON.stringify({ ok: false, error: "Secret DATE_BOT_TOKEN belum diisi" }), { status: 400 });
+    return new Response(JSON.stringify(await setup(conf.projectUrl, conf.webhookSecret), null, 2), { headers: { "content-type": "application/json" } });
   }
-  if (!WEBHOOK_SECRET || req.headers.get("x-telegram-bot-api-secret-token") !== WEBHOOK_SECRET) {
+  if (req.method === "GET") return new Response("DATE-ssistant bot", { status: 200 });
+  if (!conf.webhookSecret || req.headers.get("x-telegram-bot-api-secret-token") !== conf.webhookSecret) {
     return new Response("unauthorized", { status: 401 });
   }
   const update = await req.json().catch(() => ({}));
@@ -111,4 +111,4 @@ Deno.serve(async (req) => {
     console.error(e);
   }
   return new Response("ok"); // selalu 200 agar Telegram tidak mengulang update
-});
+}

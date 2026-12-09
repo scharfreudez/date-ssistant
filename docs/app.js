@@ -1,7 +1,7 @@
 /* DATE-ssistant — Telegram Mini App (vanilla JS, tanpa build step) */
 (() => {
   "use strict";
-  const CFG = Object.assign({ version: 4 }, window.DATE_CONFIG || {});
+  const CFG = Object.assign({ version: 5 }, window.DATE_CONFIG || {});
   const TG = window.Telegram && window.Telegram.WebApp;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -229,7 +229,7 @@
   // DATA & NAVIGASI
   // =====================================================================
   const load = {
-    home: async () => (state.home = await api("home")),
+    home: async () => { state.home = await api("home"); if (state.home.config && state.home.config.myjpcc_url) CFG.myjpccUrl = state.home.config.myjpcc_url; return state.home; },
     members: async () => (state.members = await api("members.list")),
     bills: async () => (state.bills = await api("bills.list")),
     events: async () => (state.events = await api("events.list")),

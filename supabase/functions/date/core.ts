@@ -164,7 +164,7 @@ export async function sendTo(m: Member, text: string, reply_markup?: unknown) {
 export const todayWIB = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 export const startOfTodayWIB = () => new Date(`${todayWIB()}T00:00:00+07:00`);
 export const wibDay = (iso: string) => new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(0, 10);
-const REMINDER_WINDOW_DAYS = 14;
+const REMINDER_WINDOW_DAYS = 7; // hanya acara 7 hari ke depan yang diingatkan (acara bisa dibuat berminggu-minggu sebelumnya)
 
 // ---------- snapshot data kecil (komunitas < 100 orang) ----------
 export type Snapshot = {

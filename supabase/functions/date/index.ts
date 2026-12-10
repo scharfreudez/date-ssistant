@@ -1,7 +1,7 @@
 // DATE-ssistant — satu function, tiga rute (pola sama dengan function "tracker"):
 //   /date/api     Mini App
 //   /date/bot     webhook Telegram bot DATE
-//   /date/notify  pengingat 08.00 & 18.00 WIB (dipanggil pg_cron)
+//   /date/notify  pengingat 08.00, 12.00 & 18.00 WIB (dipanggil pg_cron)
 //   /date/health  cek database, storage, bot (secret cron)
 //   /date/backup  ekspor cadangan untuk Google Drive (secret backup)
 import { handleApi } from "./api.ts";

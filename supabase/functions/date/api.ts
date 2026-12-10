@@ -234,7 +234,7 @@ const handlers: Record<string, Handler> = {
   },
 
   async "bot.ping"(me) {
-    const r = await sendTo(me, "👋 Notifikasi DATE-ssistant aktif. Pengingat masuk jam 08.00 dan 18.00 WIB, hanya kalau ada yang perlu ditindaklanjuti.");
+    const r = await sendTo(me, "👋 Notifikasi DATE-ssistant aktif. Pengingat masuk jam 08.00, 12.00, dan 18.00 WIB, hanya kalau ada yang perlu ditindaklanjuti.");
     return { ok: r.ok };
   },
 

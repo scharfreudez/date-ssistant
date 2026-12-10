@@ -53,7 +53,7 @@ async function handleMessage(msg: any) {
     await sendTo(me,
       `Halo ${esc(me.first_name || "teman")}! 👋 Selamat datang di <b>DATE-ssistant</b>.\n\n` +
         `Di sini kamu bisa:\n• konfirmasi kehadiran DATE / hangout\n• konfirmasi jadwal tugas (mis. konsumsi) & chat dengan partner tugas\n• lihat & bayar outstanding (patungan, kas)\n` +
-        `• tulis resolusi tahunan & personal notes\n\nPengingat otomatis jam 08.00 & 18.00 WIB, hanya kalau ada yang perlu ditindaklanjuti.`,
+        `• tulis resolusi tahunan & personal notes\n\nPengingat otomatis jam 08.00, 12.00 & 18.00 WIB, hanya kalau ada yang perlu ditindaklanjuti.`,
       markup);
     return;
   }

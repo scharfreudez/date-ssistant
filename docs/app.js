@@ -1,7 +1,7 @@
 /* DATE-ssistant — Telegram Mini App (vanilla JS, tanpa build step) */
 (() => {
   "use strict";
-  const CFG = Object.assign({ version: 11 }, window.DATE_CONFIG || {});
+  const CFG = Object.assign({ version: 12 }, window.DATE_CONFIG || {});
   const TG = window.Telegram && window.Telegram.WebApp;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -243,7 +243,7 @@
     return `<div class="mh">Tema</div><div class="chips">${Object.entries(THEMES).map(([k, t]) =>
       `<button class="chip" data-act="theme" data-key="${k}" aria-pressed="${state.theme === k}">${esc(t.name)}</button>`).join("")}</div>
       <hr><button class="mi" data-act="edit-bank">Data diri &amp; rekening <span class="meta">${m.bank ? "Ubah" : "Belum diisi"}</span></button>
-      <label class="mi check"><span>Pengingat 08.00 &amp; 18.00</span><input type="checkbox" data-act="toggle-notif" ${m.notify_enabled ? "checked" : ""}/></label>
+      <label class="mi check"><span>Pengingat 08.00, 12.00 &amp; 18.00</span><input type="checkbox" data-act="toggle-notif" ${m.notify_enabled ? "checked" : ""}/></label>
       ${!m.bot_started ? `<button class="mi" data-act="enable-notif">Aktifkan notifikasi bot <span class="pill warn">Belum aktif</span></button>` : ""}
       <hr><button class="mi" data-act="copy" data-text="${m.telegram_id}">Telegram ID <span class="meta">${m.telegram_id}</span></button>
       <div class="mi" style="cursor:default">Peran <span class="meta">${esc(ROLE[m.role])}</span></div>
@@ -359,7 +359,7 @@
       h += `<div class="card clickable" data-goto="team" style="background:var(--accbg);color:var(--accfg)"><b>${L.pending_members} orang menunggu persetujuan.</b> Ketuk untuk terima atau tolak.</div>`;
     }
     if (!me().bot_started) {
-      h += `<div class="card" style="background:var(--warnbg);color:var(--warnfg)"><b>Notifikasi belum aktif.</b> Izinkan bot mengirim pesan supaya pengingat 08.00 &amp; 18.00 masuk.
+      h += `<div class="card" style="background:var(--warnbg);color:var(--warnfg)"><b>Notifikasi belum aktif.</b> Izinkan bot mengirim pesan supaya pengingat 08.00, 12.00 &amp; 18.00 masuk.
         <div class="actions"><button class="btn primary sm" data-act="enable-notif">Aktifkan</button></div></div>`;
     }
     h += `<div class="metrics">

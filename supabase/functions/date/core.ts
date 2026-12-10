@@ -283,7 +283,7 @@ export const dutyButtons = (d: Pick<Duty, "id" | "role">) => [
 
 /** Susun pesan reminder; null jika tidak ada yang perlu ditindaklanjuti (=> tidak kirim apa pun). */
 /** money=false: bagian hutang/bukti transfer tidak ikut (pengingat uang hanya tanggal 25 & 1, jam 08.00). */
-export function buildReminder(m: Member, p: Pending, slot: "pagi" | "sore", money = true) {
+export function buildReminder(m: Member, p: Pending, slot: "pagi" | "siang" | "sore", money = true) {
   if (!money) p = { ...p, outstanding: [], outstandingUnpaidTotal: 0, toVerify: [] };
   const unpaid = p.outstanding.filter((i) => i.status === "unpaid");
   const showToday = slot === "pagi" ? p.todayHadir : [];
@@ -291,7 +291,7 @@ export function buildReminder(m: Member, p: Pending, slot: "pagi" | "sore", mone
   if (!unpaid.length && !p.unconfirmed.length && !p.toVerify.length && !p.dutiesPending.length &&
     !showToday.length && !dutyToday.length) return null;
 
-  const L: string[] = [`${slot === "pagi" ? "Selamat pagi" : "Selamat sore"}, ${esc(m.first_name || "teman")} 👋`];
+  const L: string[] = [`${slot === "pagi" ? "Selamat pagi" : slot === "siang" ? "Selamat siang" : "Selamat sore"}, ${esc(m.first_name || "teman")} 👋`];
   if (showToday.length || dutyToday.length) {
     L.push("", "🙌 <b>Hari ini kita ketemu</b>");
     for (const e of showToday) L.push(`• ${esc(e.title)} — ${fmtDateTime(e.starts_at)}${whereLine(e) ? ` · ${whereLine(e)}` : ""}`);

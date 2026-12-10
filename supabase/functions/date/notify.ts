@@ -1,4 +1,4 @@
-// Dipanggil pg_cron jam 08.00 & 18.00 WIB. Hanya kirim ke anggota yang punya hal untuk ditindaklanjuti.
+// Dipanggil pg_cron jam 08.00, 12.00 & 18.00 WIB. Hanya kirim ke anggota yang punya hal untuk ditindaklanjuti.
 // Hutang & bukti transfer hanya diingatkan tanggal 25 dan 1 jam 08.00 (body.money_day bisa memaksa, untuk uji).
 import { activeLeads, buildReminder, db, isMoneyDay, loadRuntime, pendingFor, planningMessage, planningStatus, sendTo, snapshot, todayWIB } from "./core.ts";
 
@@ -8,7 +8,7 @@ export async function handleNotify(req: Request): Promise<Response> {
     return new Response("unauthorized", { status: 401 });
   }
   const body = await req.json().catch(() => ({}));
-  const slot: "pagi" | "sore" = body.slot === "sore" ? "sore" : "pagi";
+  const slot: "pagi" | "siang" | "sore" = body.slot === "sore" ? "sore" : body.slot === "siang" ? "siang" : "pagi";
   const dryRun = body.dry_run === true;
   const s = await snapshot();
   const day = todayWIB();

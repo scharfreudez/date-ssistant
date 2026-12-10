@@ -8,11 +8,19 @@ export const RUNTIME = { webappUrl: "", myjpccUrl: "" };
 export type TgResult = { ok: boolean; result?: unknown; error_code?: number; description?: string };
 
 export async function tg(method: string, payload: Record<string, unknown>): Promise<TgResult> {
-  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+  // Batas 15 detik: satu panggilan Telegram yang macet tidak boleh menahan seluruh pengingat.
+  let r: Response;
+  try {
+    r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (e) {
+    console.warn(`telegram ${method} gagal:`, (e as Error).name);
+    return { ok: false, description: (e as Error).name } as TgResult;
+  }
   const j = await r.json().catch(() => ({ ok: false, description: `HTTP ${r.status}` }));
   if (!j.ok) console.warn(`telegram ${method} gagal:`, j.description);
   return j as TgResult;

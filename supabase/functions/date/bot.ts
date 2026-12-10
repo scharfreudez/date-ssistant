@@ -105,11 +105,11 @@ async function handleCallback(cq: any) {
         await clear();
         const lines = [`✅ <b>${esc(r.ev.title)}</b> dibuat untuk ${fmtDateTime(r.ev.starts_at)}. Undangan terkirim ke ${r.sent} anggota.`];
         for (const d of r.duties) lines.push(`🧩 ${esc(d.role)}: ${d.names.map(esc).join(", ")} (${d.notified} dikabari)`);
-        if (r.unknown.length) lines.push(`⚠️ Nama tidak dikenali: ${r.unknown.map(esc).join(", ")}. Tugas untuk nama itu belum dibuat. Minta Claude menambahkan alias namanya.`);
+        if (r.unknown.length) lines.push(`⚠️ Tugas belum dibuat untuk: ${r.unknown.map(esc).join(", ")}. Nama tidak dikenali → minta Claude menambahkan alias; belum disetujui/nonaktif → aktifkan di tab Tim, lalu tambahkan tugasnya di tab Jadwal.`);
         if (r.sheetError) lines.push(`⚠️ Google Sheet tidak bisa dibaca (${esc(r.sheetError)}), jadi tugas tidak dibuat otomatis. Tambahkan di tab Jadwal.`);
         lines.push("Ubah detailnya di app kalau perlu.");
         await sendTo(me, lines.join("\n"), { inline_keyboard: [openAppButton("Buka app")].filter((x) => x.length) });
-        await tellOthers(`ℹ️ ${esc(memberName(me))} sudah mengonfirmasi <b>${esc(r.ev.title)}</b> (${fmtDateTime(r.ev.starts_at)}). Pengingat perencanaan berhenti, tidak perlu konfirmasi lagi.${r.unknown.length ? `\n⚠️ Nama tidak dikenali: ${r.unknown.map(esc).join(", ")}.` : ""}`);
+        await tellOthers(`ℹ️ ${esc(memberName(me))} sudah mengonfirmasi <b>${esc(r.ev.title)}</b> (${fmtDateTime(r.ev.starts_at)}). Pengingat perencanaan berhenti, tidak perlu konfirmasi lagi.${r.unknown.length ? `\n⚠️ Tugas belum dibuat untuk: ${r.unknown.map(esc).join(", ")}.` : ""}`);
       }
     } else if (type === "r") {
       const status = val === "h" ? "hadir" : "tidak";

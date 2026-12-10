@@ -4,7 +4,9 @@ import { activeLeads, buildReminder, db, isMoneyDay, loadRuntime, pendingFor, pl
 import { loadSchedule } from "./schedule.ts";
 
 export async function handleNotify(req: Request): Promise<Response> {
+  const t0 = Date.now(), lap: Record<string, number> = {};
   const conf = await loadRuntime();
+  lap.runtime = Date.now() - t0;
   if (!conf.cronSecret || req.headers.get("x-cron-secret") !== conf.cronSecret) {
     return new Response("unauthorized", { status: 401 });
   }
@@ -12,6 +14,7 @@ export async function handleNotify(req: Request): Promise<Response> {
   const slot: "pagi" | "siang" | "sore" = body.slot === "sore" ? "sore" : body.slot === "siang" ? "siang" : "pagi";
   const dryRun = body.dry_run === true;
   const s = await snapshot();
+  lap.snapshot = Date.now() - t0;
   const day = todayWIB();
   const money = slot === "pagi" && (body.money_day === true || isMoneyDay(day));
   const stats = { slot, day, money, sent: 0, nothing_pending: 0, already_sent: 0, failed: 0, muted: 0, preview: [] as unknown[] };
@@ -32,6 +35,7 @@ export async function handleNotify(req: Request): Promise<Response> {
   }
   // Perencanaan acara mingguan: jam 08.00 dan 18.00, hanya untuk DL/CT, sampai ada yang konfirmasi, menandai libur,
   // atau sheet menulis Libur. Saran jenis acara + tugas diambil dari Google Sheet (bila dikonfigurasi).
+  lap.members = Date.now() - t0;
   const planning = { needed: false, target: "", sent: 0, text: "" };
   if (slot === "pagi" || slot === "sore") {
     const p = await planningStatus(conf, day, await loadSchedule(conf, day));
@@ -51,5 +55,8 @@ export async function handleNotify(req: Request): Promise<Response> {
       }
     }
   }
-  return new Response(JSON.stringify({ ...stats, planning }), { headers: { "content-type": "application/json" } });
+  lap.total = Date.now() - t0;
+  // Catatan durasi per tahap (ms) untuk memantau run cron yang lambat di log Supabase.
+  console.log(JSON.stringify({ notify: slot, dry: dryRun, sent: stats.sent, failed: stats.failed, plan_sent: planning.sent, ms: lap }));
+  return new Response(JSON.stringify({ ...stats, planning, ms: lap }), { headers: { "content-type": "application/json" } });
 }

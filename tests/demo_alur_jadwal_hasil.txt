@@ -5,8 +5,10 @@ Sheet contoh (format baru):
   7 Jan Hangout
   14 Jan Offline · Firman Deddy · Makan Agnes, Sam   ← 'Deddy' dicocokkan lewat alias ke Dedi
 Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
+
 ━━━━━━━━ Minggu 13 Des, 08.00 — pengingat perencanaan pertama ━━━━━━━━
 (terkirim ke 2 orang: DL & CT; anggota lain tidak dapat apa-apa)
+
   ┌─ ke Fer
   │ 🗓 Acara Kamis, 17 Des belum dikonfirmasi.
   │ Menurut jadwal di Google Sheet:
@@ -19,11 +21,15 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Pengingat ini muncul jam 08.00 & 18.00 sampai ada DL/CT yang konfirmasi atau menandai libur.
   │ Tombol: [✅ Sesuai jadwal] [Ganti jadi DATE online] [Ganti jadi Hangout] [✏️ Atur sendiri di app] [🚫 Libur minggu ini]
   └─
+
 ━━━━━━━━ Minggu 13 Des, 18.00 — belum ada yang konfirmasi ━━━━━━━━
 (dikirim ulang ke 2 orang)
+
 ━━━━━━━━ Senin 14 Des, 08.00 — masih belum ━━━━━━━━
 (dikirim ulang ke 2 orang)
+
 ━━━━━━━━ Senin 14 Des, 09.12 — Sherli (CT) menekan ✅ Sesuai jadwal ━━━━━━━━
+
   ┌─ ke Fer
   │ 📅 DATE offline: DATE Mingguan baru dijadwalkan
   │ 🗓 Kam, 17 Des, 19.00 WIB
@@ -32,6 +38,7 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Kamu bisa hadir?
   │ Tombol: [✅ Hadir · DATE Mingguan] [❌ Tidak bisa] [Lihat di app]
   └─
+
   ┌─ ke Sherli
   │ 📅 DATE offline: DATE Mingguan baru dijadwalkan
   │ 🗓 Kam, 17 Des, 19.00 WIB
@@ -40,6 +47,7 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Kamu bisa hadir?
   │ Tombol: [✅ Hadir · DATE Mingguan] [❌ Tidak bisa] [Lihat di app]
   └─
+
   ┌─ ke Sam
   │ 📅 DATE offline: DATE Mingguan baru dijadwalkan
   │ 🗓 Kam, 17 Des, 19.00 WIB
@@ -48,6 +56,7 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Kamu bisa hadir?
   │ Tombol: [✅ Hadir · DATE Mingguan] [❌ Tidak bisa] [Lihat di app]
   └─
+
   ┌─ ke Lisda
   │ 📅 DATE offline: DATE Mingguan baru dijadwalkan
   │ 🗓 Kam, 17 Des, 19.00 WIB
@@ -56,6 +65,7 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Kamu bisa hadir?
   │ Tombol: [✅ Hadir · DATE Mingguan] [❌ Tidak bisa] [Lihat di app]
   └─
+
   ┌─ ke Irene
   │ 📅 DATE offline: DATE Mingguan baru dijadwalkan
   │ 🗓 Kam, 17 Des, 19.00 WIB
@@ -64,6 +74,7 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Kamu bisa hadir?
   │ Tombol: [✅ Hadir · DATE Mingguan] [❌ Tidak bisa] [Lihat di app]
   └─
+
   ┌─ ke Deddy
   │ 📅 DATE offline: DATE Mingguan baru dijadwalkan
   │ 🗓 Kam, 17 Des, 19.00 WIB
@@ -72,6 +83,7 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Kamu bisa hadir?
   │ Tombol: [✅ Hadir · DATE Mingguan] [❌ Tidak bisa] [Lihat di app]
   └─
+
   ┌─ ke Agnes
   │ 📅 DATE offline: DATE Mingguan baru dijadwalkan
   │ 🗓 Kam, 17 Des, 19.00 WIB
@@ -80,6 +92,7 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Kamu bisa hadir?
   │ Tombol: [✅ Hadir · DATE Mingguan] [❌ Tidak bisa] [Lihat di app]
   └─
+
   ┌─ ke Lisda
   │ 🧩 Kamu dapat jadwal tugas
   │ Firman / Sharing — DATE Mingguan
@@ -88,6 +101,7 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Bisa ambil tugas ini?
   │ Tombol: [👍 Siap Firman / Sharing] [🙏 Tidak bisa] [Buka chat tugas]
   └─
+
   ┌─ ke Sam
   │ 🧩 Kamu dapat jadwal tugas
   │ Konsumsi — DATE Mingguan
@@ -96,24 +110,30 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Bisa ambil tugas ini?
   │ Tombol: [👍 Siap Konsumsi] [🙏 Tidak bisa] [Buka chat tugas]
   └─
+
   ┌─ ke Sherli
   │ ✅ DATE Mingguan dibuat untuk Kam, 17 Des, 19.00 WIB. Undangan terkirim ke 7 anggota.
   │ 🧩 Firman / Sharing: Lisda (1 dikabari)
   │ 🧩 Konsumsi: Sam (1 dikabari)
-  │ ⚠️ Nama tidak dikenali: Febe. Tugas untuk nama itu belum dibuat. Minta Claude menambahkan alias namanya.
+  │ ⚠️ Tugas belum dibuat untuk: Febe. Nama tidak dikenali → minta Claude menambahkan alias; belum disetujui/nonaktif → aktifkan di tab Tim, lalu tambahkan tugasnya di tab Jadwal.
   │ Ubah detailnya di app kalau perlu.
   │ Tombol: [Buka app]
   └─
+
   ┌─ ke Fer
   │ ℹ️ Sherli Lie sudah mengonfirmasi DATE Mingguan (Kam, 17 Des, 19.00 WIB). Pengingat perencanaan berhenti, tidak perlu konfirmasi lagi.
-  │ ⚠️ Nama tidak dikenali: Febe.
+  │ ⚠️ Tugas belum dibuat untuk: Febe.
   └─
+
 ━━━━━━━━ Senin 14 Des, 09.30 — Fer masih menekan tombol lama ✅ Sesuai jadwal ━━━━━━━━
 (jawaban popup Telegram: ["Sudah ada acara di tanggal itu: DATE Mingguan"])
+
 ━━━━━━━━ Senin 14 Des, 18.00 — sudah dikonfirmasi, pengingat perencanaan berhenti ━━━━━━━━
 (pengingat perencanaan terkirim ke 0 orang)
+
 ━━━━━━━━ Selasa 15 Des, 10.00 — Sam tidak bisa, cari pengganti: pilih Agnes ━━━━━━━━
 (app Sam: "Permintaan terkirim ke Agnes". Tugas masih atas nama Sam.)
+
   ┌─ ke Agnes
   │ 🔄 Permintaan menggantikan tugas
   │ Sam minta tolong kamu menggantikan tugasnya.
@@ -126,25 +146,34 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Bisa menggantikan? Tugasnya baru pindah ke kamu setelah kamu menekan "Saya ambil".
   │ Tombol: [✅ Saya ambil] [🙏 Tidak bisa] [Buka app]
   └─
+
 ━━━━━━━━ Selasa 15 Des, 10.20 — Agnes menekan ✅ Saya ambil ━━━━━━━━
+
   ┌─ ke Sam
   │ ✅ Agnes menggantikan tugasmu: Konsumsi di DATE Mingguan (Kam, 17 Des, 19.00 WIB). Terima kasih sudah mencarikan pengganti!
   └─
+
   ┌─ ke Fer
   │ ℹ️ Agnes menggantikan Sam: Konsumsi di DATE Mingguan (Kam, 17 Des, 19.00 WIB).
   └─
+
   ┌─ ke Sherli
   │ ℹ️ Agnes menggantikan Sam: Konsumsi di DATE Mingguan (Kam, 17 Des, 19.00 WIB).
   └─
+
   ┌─ ke Agnes
   │ 👍 Kamu sekarang bertugas Konsumsi di DATE Mingguan, menggantikan Sam.
   │ Pakai chat tugas di app untuk koordinasi.
   │ Tombol: [Buka chat tugas]
   └─
+
 (Konsumsi sekarang: Agnes [confirmed])
+
 ━━━━━━━━ Minggu 20 Des, 08.00 — 24 Des di sheet = Libur ━━━━━━━━
 (pengingat perencanaan: 0 — libur, tidak ada notifikasi)
+
 ━━━━━━━━ Minggu 27 Des, 08.00 — sheet tidak bisa dibaca (belum dibagikan) ━━━━━━━━
+
   ┌─ ke Fer
   │ 🗓 Acara Kamis, 31 Des belum dikonfirmasi.
   │ ⚠️ Jadwal Google Sheet tidak bisa dibaca: sheet belum dibagikan sebagai 'siapa pun dengan link'. Pilih manual di bawah.
@@ -152,7 +181,9 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Pengingat ini muncul jam 08.00 & 18.00 sampai ada DL/CT yang konfirmasi atau menandai libur.
   │ Tombol: [🏠 DATE offline · Brokoli House 19.00] [💻 DATE online · Discord 19.30] [🍽 Hangout · 19.00] [✏️ Atur sendiri di app] [🚫 Libur minggu ini]
   └─
+
 ━━━━━━━━ Minggu 27 Des, 18.00 — sheet sudah dibetulkan, 31 Des Online ━━━━━━━━
+
   ┌─ ke Fer
   │ 🗓 Acara Kamis, 31 Des belum dikonfirmasi.
   │ Menurut jadwal di Google Sheet:
@@ -162,6 +193,7 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Pengingat ini muncul jam 08.00 & 18.00 sampai ada DL/CT yang konfirmasi atau menandai libur.
   │ Tombol: [✅ Sesuai jadwal] [Ganti jadi DATE offline] [Ganti jadi Hangout] [✏️ Atur sendiri di app] [🚫 Libur minggu ini]
   └─
+
   ┌─ ke Fer
   │ 📅 DATE online: DATE Online baru dijadwalkan
   │ 🗓 Kam, 31 Des, 19.30 WIB
@@ -170,6 +202,7 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Kamu bisa hadir?
   │ Tombol: [✅ Hadir · DATE Online] [❌ Tidak bisa] [🔗 Gabung online] [Lihat di app]
   └─
+
   ┌─ ke Irene
   │ 📅 DATE online: DATE Online baru dijadwalkan
   │ 🗓 Kam, 31 Des, 19.30 WIB
@@ -178,6 +211,7 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Kamu bisa hadir?
   │ Tombol: [✅ Hadir · DATE Online] [❌ Tidak bisa] [🔗 Gabung online] [Lihat di app]
   └─
+
   ┌─ ke Irene
   │ 🧩 Kamu dapat jadwal tugas
   │ Firman / Sharing — DATE Online
@@ -186,6 +220,7 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ Bisa ambil tugas ini?
   │ Tombol: [👍 Siap Firman / Sharing] [🙏 Tidak bisa] [Buka chat tugas]
   └─
+
   ┌─ ke Fer
   │ ✅ DATE Online dibuat untuk Kam, 31 Des, 19.30 WIB. Undangan terkirim ke 7 anggota.
   │ 🧩 Firman / Sharing: Irene (1 dikabari)

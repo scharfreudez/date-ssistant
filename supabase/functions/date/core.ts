@@ -1,6 +1,6 @@
 // Logika bersama: DB, anggota & peran, pending items, reminder, RSVP, jadwal tugas, konfirmasi bayar
-import { type Config, config, db } from "./db.ts";
-import { loadSchedule, type NameMember, resolveNames, type ScheduleLoad, type SheetRow } from "./schedule.ts";
+import { type Config, config, db, sql } from "./db.ts";
+import { loadSchedule, type NameMember, normName, resolveNames, type ScheduleLoad, type SheetRow } from "./schedule.ts";
 import {
   esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, RUNTIME, tg, type TgUser,
 } from "./telegram.ts";
@@ -408,30 +408,38 @@ export async function planningStatus(conf: Config, today = todayWIB(), sheet: Sc
 export type Suggestion = {
   kind: WeeklyKind; time: string;
   duties: { role: string; people: { raw: string; member: Member | null }[] }[];
-  unknown: string[]; notes: string[];
+  unknown: string[]; inactive: string[]; notes: string[];
 };
 /** Saran acara + tugas dari satu baris sheet; nama dicocokkan lewat alias. Kalau jenis tidak terbaca → null. */
 export async function suggestionFor(conf: Config, row: SheetRow, override?: WeeklyKind): Promise<Suggestion | null> {
   const kind = override ?? (row.kind ? SHEET_KIND[row.kind] : undefined);
   if (!kind) return null;
-  const names = kind === "hangout" ? [] : [...row.firman, ...row.makan];
+  // Online hanya Firman (aturan DATE); kolom MAKAN diabaikan dan diberi catatan.
+  const makan = kind === "date" ? row.makan : [];
+  const names = kind === "hangout" ? [] : [...row.firman, ...makan];
   const members = names.length ? must(await db.from("members").select("id,first_name,last_name,username,status")) as NameMember[] : [];
   const aliases = names.length ? must(await db.from("member_aliases").select("alias,member_id")) as { alias: string; member_id: string }[] : [];
   const res = resolveNames(names, members, aliases);
   const asMember = (n: string) => (res.get(n) as Member | null) ?? null;
   const duties = kind === "hangout" ? [] : [
     { role: "Firman / Sharing", people: row.firman.map((raw) => ({ raw, member: asMember(raw) })) },
-    { role: "Konsumsi", people: row.makan.map((raw) => ({ raw, member: asMember(raw) })) },
+    { role: "Konsumsi", people: makan.map((raw) => ({ raw, member: asMember(raw) })) },
   ].filter((d) => d.people.length);
   const notes: string[] = [];
+  if (kind === "date_online" && row.makan.length) notes.push(`Kolom MAKAN berisi ${row.makan.join(", ")}, diabaikan karena acara online hanya Firman`);
   if (kind !== "hangout") {
     if (row.firman.length !== 1) notes.push(`Firman/Sharing ${row.firman.length} orang (biasanya 1)`);
     if (kind === "date" && row.makan.length !== 2) notes.push(`Konsumsi ${row.makan.length} orang (biasanya 2)`);
   }
-  return {
-    kind, time: kind === "date_online" ? conf.onlineTime : conf.weeklyTime, duties, notes,
-    unknown: [...new Set(duties.flatMap((d) => d.people.filter((x) => !x.member).map((x) => x.raw)))],
-  };
+  // Nama yang cocok dengan anggota pending/nonaktif: bukan soal alias, tapi status keanggotaannya.
+  const unresolved = [...new Set(duties.flatMap((d) => d.people.filter((x) => !x.member).map((x) => x.raw)))];
+  const inactive: string[] = [], unknown: string[] = [];
+  for (const raw of unresolved) {
+    const key = normName(raw);
+    const m = members.find((x) => x.status !== "active" && (normName(x.first_name) === key || normName(`${x.first_name}${x.last_name ?? ""}`) === key));
+    if (m) inactive.push(`${raw} (${m.status === "pending" ? "belum disetujui" : "nonaktif"})`); else unknown.push(raw);
+  }
+  return { kind, time: kind === "date_online" ? conf.onlineTime : conf.weeklyTime, duties, notes, unknown, inactive };
 }
 
 const KIND_ICON: Record<WeeklyKind, string> = { date: "🏠", date_online: "💻", hangout: "🍽" };
@@ -446,6 +454,7 @@ export function planningMessage(conf: Config, p: Awaited<ReturnType<typeof plann
       `${KIND_ICON[sug.kind]} <b>${KIND_TEXT[sug.kind]}</b> · ${hhmm(sug.time)}${sug.kind === "date" && conf.defaultLocation ? ` · ${esc(conf.defaultLocation)}` : ""}`);
     for (const d of sug.duties) lines.push(`• ${esc(d.role)}: ${d.people.map((x) => x.member ? esc(memberName(x.member)) : `⚠️ ${esc(x.raw)}`).join(", ")}`);
     if (sug.unknown.length) lines.push(`\n⚠️ <b>Nama tidak dikenali:</b> ${sug.unknown.map(esc).join(", ")}. Tugas untuk nama itu belum dibuat. Minta Claude menambahkan alias namanya.`);
+    if (sug.inactive.length) lines.push(`⚠️ <b>Belum aktif di bot:</b> ${sug.inactive.map(esc).join(", ")}. Tugasnya belum dibuat; setujui/aktifkan dulu di tab Tim.`);
     for (const n of sug.notes) lines.push(`ℹ️ ${esc(n)}`);
   } else if (p.sheet.state === "ok") {
     lines.push(p.row ? `Jenis acara di sheet belum terbaca (${esc(p.row.kindRaw || "kosong")}). Pilih manual di bawah.` : "Tanggal ini belum ada di Google Sheet. Pilih manual di bawah.");
@@ -472,8 +481,6 @@ export function planningMessage(conf: Config, p: Awaited<ReturnType<typeof plann
  */
 export async function quickCreateWeekly(conf: Config, actor: Member, target: string, mode: "sheet" | WeeklyKind) {
   if (!isLead(actor) || !isActive(actor)) throw new HttpError(403, "Khusus Date Leader dan Core Team.");
-  const existing = await eventsOnDay(target);
-  if (existing.length) throw new HttpError(400, `Sudah ada acara di tanggal itu: ${existing[0].title}`);
   const sheet = await loadSchedule(conf, todayWIB());
   const row = sheet.state === "ok" ? sheet.rows.find((r) => r.date === target) ?? null : null;
   let kind: WeeklyKind;
@@ -483,18 +490,27 @@ export async function quickCreateWeekly(conf: Config, actor: Member, target: str
   } else kind = mode;
   const starts = new Date(`${target}T${kind === "date_online" ? conf.onlineTime : conf.weeklyTime}:00+07:00`);
   if (starts.getTime() < Date.now()) throw new HttpError(400, "Waktunya sudah lewat.");
-  const ev = must(await db.from("events").insert({
-    kind, title: WEEKLY_TITLE[kind], starts_at: starts.toISOString(),
-    location: kind === "date" ? conf.defaultLocation || null : null,
-    online_url: kind === "date_online" ? conf.discordUrl || null : null,
-    description: kind === "hangout" ? "Lokasi menyusul." : null, created_by: actor.id,
-  }).select("*").single()) as EventRow;
+  // Cek + insert dalam satu transaksi dengan kunci per tanggal: DL & CT yang menekan bersamaan
+  // tidak bisa membuat dua acara (yang kalah mendapat "Sudah ada acara").
+  const dayFrom = new Date(`${target}T00:00:00+07:00`).toISOString(), dayTo = new Date(`${target}T23:59:59+07:00`).toISOString();
+  const ev = await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext(${"date-weekly:" + target}))`;
+    const ex = await tx`select title from date.events where status = 'scheduled' and starts_at between ${dayFrom} and ${dayTo} limit 1`;
+    if (ex.length) throw new HttpError(400, `Sudah ada acara di tanggal itu: ${ex[0].title}`);
+    const [row] = await tx`insert into date.events ${tx({
+      kind, title: WEEKLY_TITLE[kind], starts_at: starts.toISOString(),
+      location: kind === "date" ? conf.defaultLocation || null : null,
+      online_url: kind === "date_online" ? conf.discordUrl || null : null,
+      description: kind === "hangout" ? "Lokasi menyusul." : null, created_by: actor.id,
+    })} returning *`;
+    return row;
+  }) as unknown as EventRow;
   const sent = await broadcastEvent(ev);
   const created: { role: string; names: string[]; notified: number }[] = [];
   let unknown: string[] = [];
   const sug = row ? await suggestionFor(conf, row, kind) : null;
   if (sug) {
-    unknown = sug.unknown;
+    unknown = [...sug.unknown, ...sug.inactive];
     for (const d of sug.duties) {
       const people = d.people.filter((x) => x.member);
       if (!people.length) continue;

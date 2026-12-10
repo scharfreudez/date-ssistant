@@ -1,0 +1,31 @@
+# Maintenance DATE-ssistant
+
+## Jadwal (WIB)
+- **Setiap hari 00.00 dan 12.30**: jendela perbaikan. Hanya dipakai bila ada perbaikan yang menunggu di bagian "Antrean deploy". (12.30, bukan 12.00, karena 12.00 bentrok dengan pengingat siang.)
+- **Senin 00.00** (Minggu tengah malam): pemeriksaan menyeluruh + saran ke Fer.
+- Hindari: 07.45–08.15, 11.45–12.15, 17.45–18.15 (pengingat) dan Kamis 18.30–21.30 (DATE).
+
+## Antrean deploy
+Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jendela berikutnya.
+
+| Commit | Isi | Status |
+|---|---|---|
+| 8e4a611b78df6fbc277366213ec9bd4a02776aa4 | Kunci per tanggal (anti acara ganda), online tanpa Konsumsi, anggota belum aktif dibedakan, batas waktu Telegram 15 dtk, log durasi pengingat | Menunggu persetujuan Fer |
+
+## Cara deploy
+1. Pastikan commit sudah ada di `main` dan semua simulasi lulus (`tests/`).
+2. Deploy function `date` (verify_jwt **false**) berisi satu `index.ts` pembungkus yang mengimpor `api.ts`, `bot.ts`, `notify.ts`, `health.ts`, `backup.ts` dari `https://raw.githubusercontent.com/scharfreudez/date-ssistant/<sha>/supabase/functions/date/`.
+3. Panggil `/date/health` (header `x-cron-secret` dari vault `date_cron_secret`) sampai 200; panggilan pertama bisa >60 dtk.
+4. Panggil `/date/notify` dengan `{"slot":"pagi","dry_run":true}`: harus 200 dan tidak mengirim pesan.
+5. Gagal → deploy ulang sha sebelumnya (lihat isi function sebelum deploy) dan laporkan.
+6. Migrasi database tidak pernah ikut otomatis: hanya yang menambah tabel/kolom, dan selalu dengan persetujuan Fer.
+
+## Pemeriksaan menyeluruh (mingguan)
+- Hasil cron `date-notify-*` 7 hari (net._http_response): status, timeout, log durasi `{"notify":...}` di function logs.
+- Error/500 dan request lambat (>5 dtk) di log function `date`.
+- `/date/health`: database, storage, webhook bot (`pending_updates`, `last_error`).
+- Anggota: pending yang belum disetujui, `bot_started = false`, rekening kosong.
+- Tagihan: belum lunas >14 hari, bukti menunggu approve >3 hari.
+- Jadwal: link sheet terisi & terbaca, nama tidak dikenali di 2 minggu ke depan.
+- Supabase advisors (security & performance) untuk skema `date`.
+- Backup Drive (bila Apps Script sudah dipasang): file harian terbaru.

@@ -1,7 +1,7 @@
 /* DATE-ssistant — Telegram Mini App (vanilla JS, tanpa build step) */
 (() => {
   "use strict";
-  const CFG = Object.assign({ version: 14 }, window.DATE_CONFIG || {});
+  const CFG = Object.assign({ version: 15 }, window.DATE_CONFIG || {});
   const TG = window.Telegram && window.Telegram.WebApp;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -419,34 +419,42 @@
     const open = state.openEvent === e.id;
     const link = absenUrl(e);
     const c = e.count;
-    const notesBtn = `<button class="btn sm" data-act="event-notes" data-id="${e.id}">🗒 Notes${e.note_count ? ` (${e.note_count})` : ""}</button>`;
+    const moreBtn = `<button class="btn sm" data-act="event-more" data-id="${e.id}" aria-label="Opsi lain untuk ${esc(e.title)}" title="Opsi lain">⋯</button>`;
     return `<div class="card">
       <div class="pills"><span class="pill accent">${KIND[e.kind]}</span>${cancelled ? '<span class="pill danger">Dibatalkan</span>' : ""}
         ${e.my_status === "hadir" ? '<span class="pill ok">Kamu hadir</span>' : e.my_status === "tidak" ? '<span class="pill">Kamu tidak hadir</span>' : (!cancelled && !past ? '<span class="pill warn">Belum konfirmasi</span>' : "")}</div>
       <div class="title ${cancelled ? "strike" : ""}">${esc(e.title)}</div>
       <div class="meta">${fmt(e.starts_at)}${where(e)}</div>
       ${e.description ? `<div class="meta pre" style="margin-top:6px">${esc(e.description)}</div>` : ""}
-      ${lead() ? `<button class="btn link" style="padding-left:0;margin-top:4px" data-act="toggle-att" data-id="${e.id}">${c.hadir} hadir · ${c.tidak} tidak · ${c.belum} belum${c.belum && !open ? ` (${e.belum.slice(0, 3).map(esc).join(", ")}${c.belum > 3 ? ` +${c.belum - 3}` : ""})` : ""} ${open ? "▴" : "▾"}</button>
+      ${lead() ? `<button class="btn link" style="padding-left:0;margin-top:4px;white-space:normal;text-align:left;height:auto;line-height:1.4;display:block;width:100%;border-radius:6px" data-act="toggle-att" data-id="${e.id}">${c.hadir} hadir · ${c.tidak} tidak · ${c.belum} belum${c.belum && !open ? ` (${e.belum.slice(0, 3).map(esc).join(", ")}${c.belum > 3 ? ` +${c.belum - 3}` : ""})` : ""} ${open ? "▴" : "▾"}</button>
         ${open ? `<div class="names"><b>Hadir:</b> ${e.hadir.map(esc).join(", ") || "-"}<br>
           <b>Tidak:</b> ${e.tidak.map((t) => esc(t.name) + (t.reason ? ` (${esc(t.reason)})` : "")).join(", ") || "-"}<br>
           <b>Belum:</b> ${e.belum.map(esc).join(", ") || "-"}</div>` : ""}`
         : `<div class="meta" style="margin-top:6px">${c.hadir} orang sudah konfirmasi hadir</div>`}
-      ${cancelled || past ? `<div class="actions">${notesBtn}</div>` : ""}
-      ${!cancelled && !past ? `<div class="actions">
+      <div class="actions">${!cancelled && !past ? `
         <button class="btn sm ${e.my_status === "hadir" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="hadir" data-fx="stamp">✅ Hadir</button>
         <button class="btn sm ${e.my_status === "tidak" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-ask="1" data-fx="shake">Tidak bisa</button>
-        ${e.my_status === "hadir" && link ? `<button class="btn primary sm" data-act="absen" data-url="${esc(link)}">📝 Absen myJPCC</button><button class="btn sm" data-act="copy" data-text="${esc(link)}">📋 Salin link</button>` : ""}
-        ${joinBtn(e)}
-        ${notesBtn}
-      </div>` : ""}
-      ${lead() ? `<div class="actions" style="border-top:1.5px solid var(--line);padding-top:12px;margin-top:16px">
-        ${!cancelled ? `<button class="btn link" data-act="edit-event" data-id="${e.id}">Edit</button>` : ""}
-        ${!cancelled ? `<button class="btn link" data-act="new-duty" data-event="${e.id}">+ Jadwal tugas</button>` : ""}
-        ${!cancelled && !past && c.belum ? `<button class="btn link" data-act="nudge-event" data-id="${e.id}" data-n="${c.belum}">🔔 Ingatkan ${c.belum} yang belum</button>` : ""}
-        <button class="btn link" data-act="repeat-event" data-id="${e.id}">Ulangi +7 hari</button>
-        ${!cancelled && !past ? `<button class="btn link danger-text" data-act="cancel-event" data-id="${e.id}">Batalkan</button>` : ""}
-        <button class="btn link danger-text" data-act="delete-event" data-id="${e.id}">Hapus</button></div>` : ""}
+        ${e.my_status === "hadir" && link ? `<button class="btn primary sm" data-act="absen" data-url="${esc(link)}">📝 Absen myJPCC</button>` : ""}
+        ${joinBtn(e)}` : ""}
+        ${moreBtn}</div>
     </div>`;
+  }
+  /** Opsi sekunder kartu acara (notes, salin link, aksi DL/CT) dikumpulkan di tombol ⋯ supaya kartu tetap sederhana. */
+  function eventMoreSheet(e) {
+    const cancelled = e.status === "cancelled", past = isPast(e), link = absenUrl(e), c = e.count;
+    const it = (act, label, extra = "", cls = "") => `<button class="mi ${cls}" data-close data-act="${act}" data-id="${e.id}" ${extra}>${label}</button>`;
+    let h = `<div class="menu-list">`;
+    h += it("event-notes", `🗒 Notes acara${e.note_count ? ` <span class="meta">${e.note_count}</span>` : ""}`);
+    if (link && !cancelled) h += `<button class="mi" data-close data-act="copy" data-text="${esc(link)}">📋 Salin link absen myJPCC</button>`;
+    if (lead()) {
+      h += `<hr>`;
+      if (!cancelled) h += it("edit-event", "✏️ Edit acara") + it("new-duty", "＋ Jadwal tugas", `data-event="${e.id}"`);
+      if (!cancelled && !past && c.belum) h += it("nudge-event", `🔔 Ingatkan ${c.belum} yang belum`, `data-n="${c.belum}"`);
+      h += it("repeat-event", "🔁 Ulangi +7 hari");
+      if (!cancelled && !past) h += it("cancel-event", "Batalkan acara", "", "danger-text");
+      h += it("delete-event", "Hapus acara", "", "danger-text");
+    }
+    openSheet(e.title, h + `</div>`);
   }
   RENDER.events = () => {
     const evs = state.events.events;
@@ -1449,6 +1457,7 @@
       case "plan-skip":
         if (!(await confirmBox("Tandai acara minggu ini libur? Pengingat perencanaan berhenti sampai minggu depan."))) return;
         return act(async () => { await api("plan.skip", { target: el.dataset.date }); toast("Ditandai libur"); await reloadAll("home"); });
+      case "event-more": return eventMoreSheet(state.events.events.find((x) => x.id === id));
       case "edit-event": return eventSheet(state.events.events.find((x) => x.id === id));
       case "repeat-event":
         if (!(await confirmBox("Buat acara yang sama 7 hari setelahnya dan kirim undangan?"))) return;

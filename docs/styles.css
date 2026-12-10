@@ -119,10 +119,12 @@ textarea { resize: vertical; min-height: 90px; }
 
 /* menu ⋯ */
 .menu { position: fixed; top: 58px; right: max(12px, calc(50% - 388px)); z-index: 40; width: 280px; background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r); box-shadow: var(--shadow); padding: 8px; }
-.menu .mi { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px; border: 0; background: transparent; border-radius: 10px; font-weight: 600; text-align: left; cursor: pointer; color: var(--text); }
-.menu .mi:hover { background: var(--uhover); }
+.menu .mi, .menu-list .mi { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px; border: 0; background: transparent; border-radius: 10px; font-weight: 600; text-align: left; cursor: pointer; color: var(--text); }
+.menu .mi:hover, .menu-list .mi:hover { background: var(--uhover); }
 .menu .mh { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: var(--muted); padding: 8px 10px 4px; text-transform: uppercase; }
-.menu hr { border: 0; border-top: 1.5px solid var(--line); margin: 6px 0; }
+.menu-list .mi { padding: 13px 10px; font-size: 15px; }
+.menu-list .mi.danger-text { color: var(--danger); }
+.menu hr, .menu-list hr { border: 0; border-top: 1.5px solid var(--line); margin: 6px 0; }
 .menu .chips { padding: 4px 10px 8px; }
 
 /* sheet */

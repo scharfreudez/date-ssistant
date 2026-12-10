@@ -1,7 +1,7 @@
 /* DATE-ssistant — Telegram Mini App (vanilla JS, tanpa build step) */
 (() => {
   "use strict";
-  const CFG = Object.assign({ version: 15 }, window.DATE_CONFIG || {});
+  const CFG = Object.assign({ version: 17 }, window.DATE_CONFIG || {});
   const TG = window.Telegram && window.Telegram.WebApp;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -244,7 +244,8 @@
       <hr><button class="mi" data-act="edit-bank">Data diri &amp; rekening <span class="meta">${m.bank ? "Ubah" : "Belum diisi"}</span></button>
       <label class="mi check"><span>Pengingat 08.00, 12.00 &amp; 18.00</span><input type="checkbox" data-act="toggle-notif" ${m.notify_enabled ? "checked" : ""}/></label>
       ${!m.bot_started ? `<button class="mi" data-act="enable-notif">Aktifkan notifikasi bot <span class="pill warn">Belum aktif</span></button>` : ""}
-      <hr><button class="mi" data-goto="resolutions">✨ Resolusi tahunan <span class="meta">Fitur tambahan</span></button>
+      <hr><button class="mi" data-act="faq">❓ FAQ &amp; bantuan</button>
+      <button class="mi" data-goto="resolutions">✨ Resolusi tahunan <span class="meta">Fitur tambahan</span></button>
       <hr><button class="mi" data-act="copy" data-text="${m.telegram_id}">Telegram ID <span class="meta">${m.telegram_id}</span></button>
       <div class="mi" style="cursor:default">Peran <span class="meta">${esc(ROLE[m.role])}</span></div>
       ${m.is_lead ? `<hr><button class="mi" data-goto="team">Kelola tim &amp; peran <span class="meta">DL/CT</span></button>
@@ -450,7 +451,6 @@
       h += `<hr>`;
       if (!cancelled) h += it("edit-event", "✏️ Edit acara") + it("new-duty", "＋ Jadwal tugas", `data-event="${e.id}"`);
       if (!cancelled && !past && c.belum) h += it("nudge-event", `🔔 Ingatkan ${c.belum} yang belum`, `data-n="${c.belum}"`);
-      h += it("repeat-event", "🔁 Ulangi +7 hari");
       if (!cancelled && !past) h += it("cancel-event", "Batalkan acara", "", "danger-text");
       h += it("delete-event", "Hapus acara", "", "danger-text");
     }
@@ -530,16 +530,19 @@
   function settingsSheet() {
     const c = conf();
     openSheet("Pengaturan acara", `
-      <div class="meta" style="margin-bottom:12px">Setiap Minggu 08.00, DL & CT diingatkan menentukan acara di hari ini, lalu diingatkan tiap pagi sampai acara dibuat atau ditandai libur.</div>
-      <div class="two"><label class="field"><span>Hari acara mingguan</span><select id="s-day">${HARI.map((h, i) => `<option value="${i}" ${i === c.weekly_day ? "selected" : ""}>${h}</option>`).join("")}</select></label>
-        <label class="field"><span>Jam default (WIB)</span><input type="time" id="s-time" value="${esc(c.weekly_time || "19:30")}"/></label></div>
+      <div class="meta" style="margin-bottom:12px">Setiap Minggu 08.00 DL &amp; CT diingatkan mengonfirmasi acara hari itu, lalu diingatkan jam 08.00 dan 18.00 setiap hari sampai ada yang konfirmasi atau menandai libur.</div>
+      <label class="field"><span>Hari acara mingguan</span><select id="s-day">${HARI.map((h, i) => `<option value="${i}" ${i === c.weekly_day ? "selected" : ""}>${h}</option>`).join("")}</select></label>
+      <div class="two"><label class="field"><span>Jam DATE offline &amp; hangout (WIB)</span><input type="time" id="s-time" value="${esc(c.weekly_time || "19:00")}"/></label>
+        <label class="field"><span>Jam DATE online (WIB)</span><input type="time" id="s-otime" value="${esc(c.online_time || "19:30")}"/></label></div>
+      <label class="field"><span>Link Google Sheet jadwal (opsional)</span><input type="url" id="s-sheet" maxlength="500" placeholder="https://docs.google.com/spreadsheets/d/…" value="${esc(c.schedule_sheet_url || "")}"/></label>
+      <div class="meta" style="margin:-6px 0 12px">Dibagikan sebagai "siapa pun dengan link bisa melihat". Isinya jadi saran jenis acara + yang bertugas di pengingat DL/CT.</div>
       <label class="field"><span>Lokasi default DATE offline</span><input type="text" id="s-loc" maxlength="200" value="${esc(c.default_location || "")}"/></label>
       <label class="field"><span>Link default DATE online</span><input type="url" id="s-url" maxlength="500" value="${esc(c.discord_url || "")}"/></label>
       <label class="field"><span>Link absen myJPCC default</span><input type="url" id="s-absen" maxlength="500" placeholder="https://…" value="${esc(c.myjpcc_url || "")}"/></label>
       <button class="btn primary block" id="s-save">Simpan</button>`, (el) => {
       $("#s-save", el).onclick = () => act(async () => {
         await api("settings.update", {
-          weekly_day: Number($("#s-day", el).value), weekly_time: $("#s-time", el).value,
+          weekly_day: Number($("#s-day", el).value), weekly_time: $("#s-time", el).value, online_time: $("#s-otime", el).value, schedule_sheet_url: $("#s-sheet", el).value,
           default_location: $("#s-loc", el).value, discord_url: $("#s-url", el).value, myjpcc_url: $("#s-absen", el).value,
         });
         hapticN("success"); closeSheet(); toast("Pengaturan disimpan"); await reloadAll("home");
@@ -550,6 +553,8 @@
   // =====================================================================
   // JADWAL TUGAS
   // =====================================================================
+  /** Permintaan pengganti yang masih menunggu untuk tugasku (anggota biasa hanya melihat miliknya). */
+  const swapMine = (d) => (d.swaps || []).find((w) => w.from_member === (me() && me().id));
   function dutyMineCard(d, ev) {
     const partners = (d.assignees || []).filter((a) => !a.me).map((a) => a.name);
     return `<div class="card">
@@ -558,10 +563,12 @@
       <div class="meta">${esc(ev.title)} · ${fmt(ev.starts_at)}</div>
       ${partners.length ? `<div class="meta">Bareng ${esc(partners.join(", "))}</div>` : ""}
       ${d.notes ? `<div class="meta pre" style="margin-top:6px">${esc(d.notes)}</div>` : ""}
+      ${swapMine(d) ? `<div class="pills" style="margin-top:6px"><span class="pill warn">🔄 Menunggu ${esc(swapMine(d).to_name)} menggantikan kamu</span></div>` : ""}
       <div class="actions">
         ${d.status !== "confirmed" ? `<button class="btn primary sm" data-act="duty-yes" data-id="${d.id}" data-fx="stamp">👍 Siap</button>` : ""}
         ${d.status !== "declined" ? `<button class="btn sm" data-act="duty-no" data-id="${d.id}" data-fx="shake">Tidak bisa</button>` : ""}
         <button class="btn sm" data-act="chat" data-id="${d.id}">💬 Chat tugas${d.message_count ? ` (${d.message_count})` : ""}</button>
+        ${swapMine(d) ? `<button class="btn sm" data-act="swap-cancel" data-id="${swapMine(d).id}">Batalkan permintaan</button>` : `<button class="btn sm" data-act="swap" data-id="${d.id}">🔄 Cari pengganti</button>`}
         ${isSharing(d.role) ? `<button class="btn sm" data-act="event-notes" data-id="${ev.id}">📝 Isi bahan di Notes acara</button>` : ""}
       </div>
       ${isSharing(d.role) ? `<div class="meta" style="margin-top:8px">Taruh bahan pertanyaan &amp; link di Notes acara supaya semua peserta bisa baca.</div>` : ""}</div>`;
@@ -571,10 +578,13 @@
       <div class="row between"><div class="grow"><div class="title">${esc(d.role)}</div>
         ${d.notes ? `<div class="meta pre">${esc(d.notes)}</div>` : ""}</div>
         <button class="btn sm" data-act="chat" data-id="${d.id}">💬${d.message_count ? " " + d.message_count : ""}</button></div>
+      ${(d.swaps || []).map((w) => `<div class="pills" style="margin-top:6px"><span class="pill warn">🔄 Menunggu ${esc(w.to_name)} menggantikan ${esc(w.from_name)}</span>
+        <button class="btn link" data-act="swap-cancel" data-id="${w.id}">Batalkan</button></div>`).join("")}
       <div class="pills" style="margin-top:6px">${d.assignees.map((a) =>
         `<span class="pill ${a.status === "confirmed" ? "ok" : a.status === "declined" ? "danger" : "warn"}" title="${esc(a.reason || "")}">${esc(a.name)}${a.status === "declined" ? " ✕" : a.status === "confirmed" ? " ✓" : " ?"}</span>`).join("")}</div>
       <div class="row" style="gap:10px;margin-top:4px"><button class="btn link" data-act="edit-duty" data-id="${d.id}">Ubah</button>
         <button class="btn link danger-text" data-act="delete-duty" data-id="${d.id}">Hapus</button>
+        <button class="btn link" data-act="swap" data-id="${d.id}">Cari pengganti</button>
         ${d.assignees.some((a) => a.me) ? `<button class="btn link" data-act="${d.assignees.find((a) => a.me).status === "confirmed" ? "duty-no" : "duty-yes"}" data-id="${d.id}">${d.assignees.find((a) => a.me).status === "confirmed" ? "Saya tidak bisa" : "Saya siap"}</button>` : ""}</div>
     </div>`;
   }
@@ -605,6 +615,50 @@
     if (lead() && past.length) h += `<div class="meta" style="text-align:center;margin-top:8px">${past.length} acara 14 hari terakhir disembunyikan.</div>`;
     return h;
   };
+
+  /** Cari pengganti: tampilkan SEMUA anggota aktif yang belum bertugas; hanya yang dipilih yang dikirimi permintaan. */
+  async function swapSheet(dutyId) {
+    const o = await api("duties.swap_options", { duty_id: dutyId });
+    const duty = state.duties.duties.find((d) => d.id === dutyId);
+    const ev = state.duties.events.find((e) => e.id === duty.event_id);
+    const mine = o.assignees.find((a) => a.me);
+    const defFrom = mine ? mine.id : o.assignees.length === 1 ? o.assignees[0].id : "";
+    const pickFrom = lead() && o.assignees.length > 1;
+    openSheet("Cari pengganti", `
+      <div class="meta" style="margin-bottom:10px"><b>${esc(duty.role)}</b> · ${esc(ev.title)} · ${fmt(ev.starts_at)}</div>
+      ${pickFrom ? `<label class="field"><span>Siapa yang digantikan?</span><select id="sw-from">${defFrom ? "" : '<option value="">Pilih…</option>'}${o.assignees.map((a) =>
+        `<option value="${a.id}" ${a.id === defFrom ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>` : ""}
+      <div class="field"><span>Pilih pengganti (yang sudah kamu mintai tolong)</span></div>
+      <div id="sw-list">${o.candidates.map((c) => `<label class="member-pick"><input type="radio" name="sw-to" value="${c.id}"/><span>${esc(c.name)}</span></label>`).join("")
+        || `<div class="meta">Tidak ada anggota lain yang bisa dipilih.</div>`}</div>
+      <div class="meta" style="margin:10px 0">Hanya orang yang kamu pilih yang dikirimi permintaan lewat bot. Tugasnya baru pindah setelah dia menekan "Saya ambil".</div>
+      <button class="btn primary block" id="sw-go" disabled>Kirim permintaan</button>`, (el) => {
+      const go = $("#sw-go", el);
+      el.addEventListener("change", () => { go.disabled = !$('input[name="sw-to"]:checked', el); });
+      go.onclick = () => act(async () => {
+        const to = $('input[name="sw-to"]:checked', el);
+        const from = pickFrom ? $("#sw-from", el).value : defFrom;
+        if (!to) throw new Error("Pilih satu orang pengganti.");
+        if (!from) throw new Error("Pilih siapa yang digantikan.");
+        const r = await api("duties.swap_request", { duty_id: dutyId, to_member_id: to.value, from_member_id: from });
+        hapticN("success"); closeSheet(); toast(`Permintaan terkirim ke ${r.to}`); await reloadAll("duties", "home");
+      });
+    });
+  }
+
+  function faqSheet() {
+    const Q = [
+      ["Tombol Absen myJPCC cuma membuka myjpcc.org, bukan aplikasinya", "Nyalakan <b>In-App Browser</b> di pengaturan Telegram, lalu ketuk tombol Absen lagi: link akan langsung membuka aplikasi myJPCC. Kalau tetap tidak, ketuk <b>📋 Salin link</b>, tempel di WhatsApp atau browser, lalu buka dari sana."],
+      ["Bagaimana cara absen?", "Di tab Acara, tekan <b>✅ Hadir</b> dulu. Setelah itu muncul tombol <b>📝 Absen myJPCC</b> yang membuka halaman absen acara itu di aplikasi myJPCC."],
+      ["Saya mau ubah kehadiran", "Tekan lagi <b>✅ Hadir</b> atau <b>Tidak bisa</b> di kartu acara. Bisa diubah kapan saja sebelum acara."],
+      ["Saya tidak bisa bertugas", "Buka tab Jadwal → <b>🔄 Cari pengganti</b> → pilih orang yang sudah kamu mintai tolong. Dia dapat pesan di bot dan tugasnya pindah setelah dia menekan <b>Saya ambil</b>. Kalau cuma mau memberi tahu DL/CT, tekan <b>Tidak bisa</b>."],
+      ["Bot tidak mengirim pesan ke saya", "Buka bot DATE-ssistant di Telegram dan tekan <b>Start</b>, lalu di menu ⋯ pastikan <b>Pengingat</b> menyala dan notifikasi bot sudah aktif. Cek juga chat bot tidak di-mute."],
+      ["Kapan saya dapat pengingat?", "Jam 08.00, 12.00 dan 18.00 WIB, tetapi hanya kalau ada yang perlu kamu tindak lanjuti (konfirmasi hadir, tugas, outstanding). Pengingat uang hanya tanggal 25 dan 1."],
+      ["Nama saya tidak dikenali di jadwal", "Nama di Google Sheet dicocokkan dengan nama Telegram-mu. Kalau salah atau tidak cocok, kabari DL/CT supaya alias namanya ditambahkan."],
+      ["Resolusi tahunan itu apa?", "Fitur tambahan di menu ⋯. Resolusi yang sudah kamu tetapkan otomatis disalin ke Notes pribadimu dan tidak terhapus."],
+    ];
+    openSheet("FAQ & bantuan", `<div class="faq">${Q.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${a}</p></details>`).join("")}</div>`);
+  }
 
   async function dutySheet(duty, eventId) {
     if (!state.members) await load.members();
@@ -1413,6 +1467,11 @@
         });
       }
       case "chat": return act(() => chatSheet(id));
+      case "swap": return act(() => swapSheet(id));
+      case "swap-cancel":
+        if (!(await confirmBox("Batalkan permintaan pengganti ini?"))) return;
+        return act(async () => { const r = await api("duties.swap_cancel", { id }); toast(r.changed ? "Permintaan dibatalkan" : "Permintaan sudah diproses"); await reloadAll("duties", "home"); });
+      case "faq": return faqSheet();
       case "event-notes": return act(() => eventNotesSheet(id));
       case "enote-edit": return act(() => eventNotesSheet(el.dataset.event, id));
       case "enote-del":
@@ -1459,9 +1518,6 @@
         return act(async () => { await api("plan.skip", { target: el.dataset.date }); toast("Ditandai libur"); await reloadAll("home"); });
       case "event-more": return eventMoreSheet(state.events.events.find((x) => x.id === id));
       case "edit-event": return eventSheet(state.events.events.find((x) => x.id === id));
-      case "repeat-event":
-        if (!(await confirmBox("Buat acara yang sama 7 hari setelahnya dan kirim undangan?"))) return;
-        return act(async () => { const r = await api("events.repeat", { id }); toast(`Dibuat · undangan ke ${r.sent} orang`); await reloadAll("events", "home"); });
       case "cancel-event": {
         if (!(await confirmBox("Batalkan acara ini? Yang hadir dan yang bertugas akan dikabari."))) return;
         const reason = await promptBox("Alasan pembatalan (opsional, ikut dikirim ke yang hadir & bertugas):", { title: "Batalkan acara", ok: "Batalkan acara" });

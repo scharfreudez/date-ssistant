@@ -1,7 +1,7 @@
 // Webhook Telegram bot: /start, /status, tombol RSVP, tombol konfirmasi transfer.
 // GET ?setup=<CRON_SECRET> => daftarkan webhook, menu button, dan daftar perintah.
 import {
-  approveMember, buildReminder, decidePayment, db, isActive, isLead, loadRuntime, memberName, planningStatus, quickCreateWeekly, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
+  approveMember, buildReminder, dayLabel, respondSwap, decidePayment, db, eventsOnDay, isActive, isLead, loadRuntime, memberName, quickCreateWeekly, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
   setRsvp, snapshot, upsertMember,
 } from "./core.ts";
 import { esc, fmtDateTime, hasBotToken, openAppButton, RUNTIME, tg } from "./telegram.ts";
@@ -85,19 +85,25 @@ async function handleCallback(cq: any) {
       const target = val;
       const clear = () => cq.message && tg("editMessageReplyMarkup", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
       if (id === "x") {
-        const p = await planningStatus(conf, target);
-        if (p.events.length) throw new HttpError(400, `Sudah ada acara: ${p.events[0].title}`);
+        const existing = await eventsOnDay(target);
+        if (existing.length) throw new HttpError(400, `Sudah ada acara: ${existing[0].title}`);
         await db.from("settings").upsert({ key: "skip_date", value: target }, { onConflict: "key" });
         invalidateConfig();
         await answer("Ditandai libur");
         await clear();
-        await sendTo(me, `🚫 ${esc(p.targetLabel)} ditandai <b>libur</b>. Pengingat perencanaan berhenti sampai minggu depan.`);
+        await sendTo(me, `🚫 ${esc(dayLabel(target))} ditandai <b>libur</b>. Pengingat perencanaan berhenti sampai minggu depan.`);
       } else {
-        const { ev, sent } = await quickCreateWeekly(conf, me, target, id === "o" ? "date_online" : "date");
+        // c = sesuai Google Sheet; d/o/h = DL/CT memilih jenisnya sendiri (offline/online/hangout)
+        const mode = id === "c" ? "sheet" : id === "o" ? "date_online" : id === "h" ? "hangout" : "date";
+        const r = await quickCreateWeekly(conf, me, target, mode);
         await answer("Acara dibuat ✅");
         await clear();
-        await sendTo(me, `✅ <b>${esc(ev.title)}</b> dibuat untuk ${fmtDateTime(ev.starts_at)}. Undangan terkirim ke ${sent} anggota.\nUbah detailnya di app kalau perlu.`,
-          { inline_keyboard: [openAppButton("Buka app")].filter((r) => r.length) });
+        const lines = [`✅ <b>${esc(r.ev.title)}</b> dibuat untuk ${fmtDateTime(r.ev.starts_at)}. Undangan terkirim ke ${r.sent} anggota.`];
+        for (const d of r.duties) lines.push(`🧩 ${esc(d.role)}: ${d.names.map(esc).join(", ")} (${d.notified} dikabari)`);
+        if (r.unknown.length) lines.push(`⚠️ Nama tidak dikenali: ${r.unknown.map(esc).join(", ")}. Tugas untuk nama itu belum dibuat. Minta Claude menambahkan alias namanya.`);
+        if (r.sheetError) lines.push(`⚠️ Google Sheet tidak bisa dibaca (${esc(r.sheetError)}), jadi tugas tidak dibuat otomatis. Tambahkan di tab Jadwal.`);
+        lines.push("Ubah detailnya di app kalau perlu.");
+        await sendTo(me, lines.join("\n"), { inline_keyboard: [openAppButton("Buka app")].filter((x) => x.length) });
       }
     } else if (type === "r") {
       const status = val === "h" ? "hadir" : "tidak";
@@ -113,6 +119,18 @@ async function handleCallback(cq: any) {
         ? `👍 Kamu terkonfirmasi tugas <b>${esc(duty.role)}</b> di ${esc(event.title)}.\nPakai chat tugas di app untuk koordinasi (mis. siapa bawa apa).`
         : `Oke, DL/CT sudah dikabari untuk cari pengganti tugas <b>${esc(duty.role)}</b>.`,
         { inline_keyboard: [openAppButton("Buka chat tugas")].filter((r) => r.length) });
+    } else if (type === "s") { // pengganti tugas: si pengganti menjawab "Saya ambil" / "Tidak bisa"
+      const accept = val === "y";
+      const res = await respondSwap(id, me, accept);
+      if (cq.message) await tg("editMessageReplyMarkup", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
+      if (!res.changed) await answer("Sudah diproses sebelumnya");
+      else {
+        await answer(accept ? "Tugas pindah ke kamu 👍" : "Tercatat tidak bisa");
+        await sendTo(me, accept
+          ? `👍 Kamu sekarang bertugas <b>${esc(res.duty!.role)}</b> di ${esc(res.event!.title)}, menggantikan ${esc(res.fromName!)}.\nPakai chat tugas di app untuk koordinasi.`
+          : `Oke, dicatat. Tugas <b>${esc(res.duty!.role)}</b> tetap pada ${esc(res.fromName!)}.`,
+          accept ? { inline_keyboard: [openAppButton("Buka chat tugas")].filter((x) => x.length) } : undefined);
+      }
     } else if (type === "q") { // approve pembayaran (bisa beberapa hutang sekaligus), khusus penalang
       const accept = val === "ok";
       const res = await decidePayment(id, me, accept);

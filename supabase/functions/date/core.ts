@@ -1,5 +1,6 @@
 // Logika bersama: DB, anggota & peran, pending items, reminder, RSVP, jadwal tugas, konfirmasi bayar
 import { type Config, config, db } from "./db.ts";
+import { loadSchedule, type NameMember, resolveNames, type ScheduleLoad, type SheetRow } from "./schedule.ts";
 import {
   esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, RUNTIME, tg, type TgUser,
 } from "./telegram.ts";
@@ -358,7 +359,7 @@ export function rsvpFollowUp(ev: EventRow, status: "hadir" | "tidak") {
   return {
     text: `Sip, tercatat <b>hadir</b> di ${esc(ev.title)} (${fmtDateTime(ev.starts_at)}).` +
       (whereLine(ev) ? `\n${whereLine(ev)}` : "") +
-      (link ? `\n\nLanjut isi absen di aplikasi myJPCC ya 👇\nKalau malah terbuka halaman depan, salin link ini (ketuk untuk menyalin) lalu buka lewat browser/app: <code>${esc(link)}</code>` : ""),
+      (link ? `\n\nLanjut isi absen di aplikasi myJPCC ya 👇\nKalau malah terbuka halaman depan: nyalakan In-App Browser di pengaturan Telegram, atau salin link ini (ketuk untuk menyalin) lalu buka lewat browser/app: <code>${esc(link)}</code>` : ""),
     reply_markup: rows.length ? { inline_keyboard: rows } : undefined,
   };
 }
@@ -368,54 +369,142 @@ const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 export const dayName = (d: number) => HARI[((d % 7) + 7) % 7];
 const addDays = (ymd: string, n: number) => new Date(Date.parse(ymd + "T00:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
 const weekday = (ymd: string) => new Date(ymd + "T00:00:00Z").getUTCDay();
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400e3);
+export const dayLabel = (ymd: string) => `${dayName(weekday(ymd))}, ${fmtDate(ymd)}`;
 
-/**
- * Tanggal acara mingguan berikutnya (hari ini termasuk) dan apakah DL/CT perlu diingatkan.
- * Pengingat mulai hari Minggu sebelum tanggal itu, setiap pagi, sampai ada acara di tanggal itu
- * atau minggu itu ditandai libur.
- */
-export async function planningStatus(conf: Config, today = todayWIB()) {
-  const wd = conf.weeklyDay;
-  const daysUntil = (wd - weekday(today) + 7) % 7;
-  const target = addDays(today, daysUntil);
-  const windowDays = wd === 0 ? 7 : wd; // jarak Minggu → hari acara
-  const inWindow = daysUntil <= windowDays;
+type WeeklyKind = "date" | "date_online" | "hangout";
+const SHEET_KIND: Record<string, WeeklyKind> = { offline: "date", online: "date_online", hangout: "hangout" };
+const WEEKLY_TITLE: Record<WeeklyKind, string> = { date: "DATE Mingguan", date_online: "DATE Online", hangout: "Hangout" };
+const hhmm = (t: string) => t.replace(":", ".");
+
+export async function eventsOnDay(target: string) {
   const from = new Date(`${target}T00:00:00+07:00`).toISOString();
   const to = new Date(`${target}T23:59:59+07:00`).toISOString();
-  const evs = must(await db.from("events").select("id,title,kind").eq("status", "scheduled").gte("starts_at", from).lte("starts_at", to)) as
+  return must(await db.from("events").select("id,title,kind").eq("status", "scheduled").gte("starts_at", from).lte("starts_at", to)) as
     { id: string; title: string; kind: string }[];
-  const skipped = conf.skipDate === target;
-  return { target, targetLabel: `${dayName(wd)}, ${fmtDate(target)}`, inWindow, events: evs, skipped, needed: inWindow && !evs.length && !skipped };
 }
 
-export function planningMessage(conf: Config, p: { target: string; targetLabel: string }) {
+/**
+ * Tanggal acara berikutnya dan apakah DL/CT perlu diingatkan. Default: hari mingguan (Kamis). Kalau ada tanggal di sheet
+ * dalam jendela pengingat (mulai Minggu sebelum Kamis), tanggal sheet itu yang dipakai. Pengingat berhenti setelah ada acara
+ * di tanggal itu, minggu itu ditandai libur, atau sheet menulis Libur (tanpa pengingat apa pun).
+ */
+export async function planningStatus(conf: Config, today = todayWIB(), sheet: ScheduleLoad = { state: "off" }) {
+  const wd = conf.weeklyDay;
+  const windowDays = wd === 0 ? 7 : wd; // jarak Minggu → hari acara
+  let target = addDays(today, (wd - weekday(today) + 7) % 7);
+  if (sheet.state === "ok") {
+    const next = sheet.rows.filter((r) => r.date >= today && dayDiff(today, r.date) <= windowDays).sort((x, y) => x.date.localeCompare(y.date))[0];
+    if (next) target = next.date;
+  }
+  const inWindow = dayDiff(today, target) <= windowDays;
+  const evs = await eventsOnDay(target);
+  const skipped = conf.skipDate === target;
+  const row = sheet.state === "ok" ? sheet.rows.find((r) => r.date === target) ?? null : null;
+  const libur = row?.kind === "libur";
+  return { target, targetLabel: dayLabel(target), inWindow, events: evs, skipped, libur, row, sheet, needed: inWindow && !evs.length && !skipped && !libur };
+}
+
+export type Suggestion = {
+  kind: WeeklyKind; time: string;
+  duties: { role: string; people: { raw: string; member: Member | null }[] }[];
+  unknown: string[]; notes: string[];
+};
+/** Saran acara + tugas dari satu baris sheet; nama dicocokkan lewat alias. Kalau jenis tidak terbaca → null. */
+export async function suggestionFor(conf: Config, row: SheetRow, override?: WeeklyKind): Promise<Suggestion | null> {
+  const kind = override ?? (row.kind ? SHEET_KIND[row.kind] : undefined);
+  if (!kind) return null;
+  const names = kind === "hangout" ? [] : [...row.firman, ...row.makan];
+  const members = names.length ? must(await db.from("members").select("id,first_name,last_name,username,status")) as NameMember[] : [];
+  const aliases = names.length ? must(await db.from("member_aliases").select("alias,member_id")) as { alias: string; member_id: string }[] : [];
+  const res = resolveNames(names, members, aliases);
+  const asMember = (n: string) => (res.get(n) as Member | null) ?? null;
+  const duties = kind === "hangout" ? [] : [
+    { role: "Firman / Sharing", people: row.firman.map((raw) => ({ raw, member: asMember(raw) })) },
+    { role: "Konsumsi", people: row.makan.map((raw) => ({ raw, member: asMember(raw) })) },
+  ].filter((d) => d.people.length);
+  const notes: string[] = [];
+  if (kind !== "hangout") {
+    if (row.firman.length !== 1) notes.push(`Firman/Sharing ${row.firman.length} orang (biasanya 1)`);
+    if (kind === "date" && row.makan.length !== 2) notes.push(`Konsumsi ${row.makan.length} orang (biasanya 2)`);
+  }
   return {
-    text: `🗓 <b>Acara ${esc(p.targetLabel)} belum ditentukan.</b>\nPilih jenis acaranya. Pengingat ini muncul tiap jam 08.00 sampai ada yang membuat acara atau menandai libur.`,
+    kind, time: kind === "date_online" ? conf.onlineTime : conf.weeklyTime, duties, notes,
+    unknown: [...new Set(duties.flatMap((d) => d.people.filter((x) => !x.member).map((x) => x.raw)))],
+  };
+}
+
+const KIND_ICON: Record<WeeklyKind, string> = { date: "🏠", date_online: "💻", hangout: "🍽" };
+const KIND_TEXT: Record<WeeklyKind, string> = { date: "DATE offline", date_online: "DATE online", hangout: "Hangout" };
+const KIND_CB: Record<WeeklyKind, string> = { date: "d", date_online: "o", hangout: "h" };
+
+export function planningMessage(conf: Config, p: Awaited<ReturnType<typeof planningStatus>>, sug: Suggestion | null = null) {
+  const lines = [`🗓 <b>Acara ${esc(p.targetLabel)} belum dikonfirmasi.</b>`];
+  if (p.sheet.state === "error") lines.push(`⚠️ Jadwal Google Sheet tidak bisa dibaca: ${esc(p.sheet.error)}. Pilih manual di bawah.`);
+  else if (sug) {
+    lines.push("Menurut jadwal di Google Sheet:",
+      `${KIND_ICON[sug.kind]} <b>${KIND_TEXT[sug.kind]}</b> · ${hhmm(sug.time)}${sug.kind === "date" && conf.defaultLocation ? ` · ${esc(conf.defaultLocation)}` : ""}`);
+    for (const d of sug.duties) lines.push(`• ${esc(d.role)}: ${d.people.map((x) => x.member ? esc(memberName(x.member)) : `⚠️ ${esc(x.raw)}`).join(", ")}`);
+    if (sug.unknown.length) lines.push(`\n⚠️ <b>Nama tidak dikenali:</b> ${sug.unknown.map(esc).join(", ")}. Tugas untuk nama itu belum dibuat. Minta Claude menambahkan alias namanya.`);
+    for (const n of sug.notes) lines.push(`ℹ️ ${esc(n)}`);
+  } else if (p.sheet.state === "ok") {
+    lines.push(p.row ? `Jenis acara di sheet belum terbaca (${esc(p.row.kindRaw || "kosong")}). Pilih manual di bawah.` : "Tanggal ini belum ada di Google Sheet. Pilih manual di bawah.");
+  } else lines.push("Pilih jenis acaranya.");
+  lines.push("\nPengingat ini muncul jam 08.00 & 18.00 sampai ada DL/CT yang konfirmasi atau menandai libur.");
+  const all: WeeklyKind[] = ["date", "date_online", "hangout"];
+  const label = (k: WeeklyKind) => k === "date" ? `🏠 DATE offline · ${short(conf.defaultLocation || "lokasi", 18)} ${hhmm(conf.weeklyTime)}`
+    : k === "date_online" ? `💻 DATE online · Discord ${hhmm(conf.onlineTime)}` : `🍽 Hangout · ${hhmm(conf.weeklyTime)}`;
+  const rows = sug
+    ? [[{ text: "✅ Sesuai jadwal", callback_data: `w:c:${p.target}` }],
+      ...all.filter((k) => k !== sug.kind).map((k) => [{ text: `Ganti jadi ${KIND_TEXT[k]}`, callback_data: `w:${KIND_CB[k]}:${p.target}` }])]
+    : all.map((k) => [{ text: label(k), callback_data: `w:${KIND_CB[k]}:${p.target}` }]);
+  return {
+    text: lines.join("\n"),
     reply_markup: {
-      inline_keyboard: [
-        [{ text: `🏠 DATE offline · ${short(conf.defaultLocation || "lokasi", 18)} ${conf.weeklyTime}`, callback_data: `w:d:${p.target}` }],
-        [{ text: `💻 DATE online · Discord ${conf.weeklyTime}`, callback_data: `w:o:${p.target}` }],
-        ...[openAppButton("✏️ Hangout / acara lain / atur sendiri")].filter((r) => r.length),
-        [{ text: "🚫 Libur minggu ini", callback_data: `w:x:${p.target}` }],
-      ],
+      inline_keyboard: [...rows, ...[openAppButton("✏️ Atur sendiri di app")].filter((r) => r.length), [{ text: "🚫 Libur minggu ini", callback_data: `w:x:${p.target}` }]],
     },
   };
 }
 
-/** Buat acara mingguan cepat dari tombol bot. Menolak bila tanggal itu sudah punya acara. */
-export async function quickCreateWeekly(conf: Config, actor: Member, target: string, kind: "date" | "date_online") {
+/**
+ * Buat acara mingguan dari tombol bot. mode "sheet" = jenis dari Google Sheet; selain itu jenis dipilih DL/CT.
+ * Tugas (Firman/Sharing, Konsumsi) dibuat dari sheet bila terbaca; nama tak dikenal dilewati dan dilaporkan.
+ */
+export async function quickCreateWeekly(conf: Config, actor: Member, target: string, mode: "sheet" | WeeklyKind) {
   if (!isLead(actor) || !isActive(actor)) throw new HttpError(403, "Khusus Date Leader dan Core Team.");
-  const p = await planningStatus(conf, target);
-  if (p.events.length) throw new HttpError(400, `Sudah ada acara di tanggal itu: ${p.events[0].title}`);
-  const starts = new Date(`${target}T${conf.weeklyTime}:00+07:00`);
+  const existing = await eventsOnDay(target);
+  if (existing.length) throw new HttpError(400, `Sudah ada acara di tanggal itu: ${existing[0].title}`);
+  const sheet = await loadSchedule(conf, todayWIB());
+  const row = sheet.state === "ok" ? sheet.rows.find((r) => r.date === target) ?? null : null;
+  let kind: WeeklyKind;
+  if (mode === "sheet") {
+    if (!row?.kind || row.kind === "libur") throw new HttpError(400, "Jenis acara di sheet untuk tanggal ini tidak terbaca. Pilih jenis acara manual.");
+    kind = SHEET_KIND[row.kind];
+  } else kind = mode;
+  const starts = new Date(`${target}T${kind === "date_online" ? conf.onlineTime : conf.weeklyTime}:00+07:00`);
   if (starts.getTime() < Date.now()) throw new HttpError(400, "Waktunya sudah lewat.");
   const ev = must(await db.from("events").insert({
-    kind, title: kind === "date_online" ? "DATE Online" : "DATE Mingguan", starts_at: starts.toISOString(),
+    kind, title: WEEKLY_TITLE[kind], starts_at: starts.toISOString(),
     location: kind === "date" ? conf.defaultLocation || null : null,
-    online_url: kind === "date_online" ? conf.discordUrl || null : null, created_by: actor.id,
+    online_url: kind === "date_online" ? conf.discordUrl || null : null,
+    description: kind === "hangout" ? "Lokasi menyusul." : null, created_by: actor.id,
   }).select("*").single()) as EventRow;
   const sent = await broadcastEvent(ev);
-  return { ev, sent };
+  const created: { role: string; names: string[]; notified: number }[] = [];
+  let unknown: string[] = [];
+  const sug = row ? await suggestionFor(conf, row, kind) : null;
+  if (sug) {
+    unknown = sug.unknown;
+    for (const d of sug.duties) {
+      const people = d.people.filter((x) => x.member);
+      if (!people.length) continue;
+      const duty = must(await db.from("duties").insert({ event_id: ev.id, role: d.role, created_by: actor.id }).select("*").single()) as Duty;
+      must(await db.from("duty_assignees").insert(people.map((x) => ({ duty_id: duty.id, member_id: x.member!.id }))));
+      const notified = await notifyDutyAssigned(duty, ev, people.map((x) => x.member!.id));
+      created.push({ role: d.role, names: people.map((x) => memberName(x.member)), notified });
+    }
+  }
+  return { ev, sent, duties: created, unknown, sheetError: sheet.state === "error" ? sheet.error : null };
 }
 
 export async function broadcastEvent(ev: EventRow, intro = "baru dijadwalkan") {
@@ -486,6 +575,112 @@ export async function respondDuty(dutyId: string, me: Member, status: "confirmed
     }
   }
   return { duty, event };
+}
+
+// ---------- pengganti tugas ----------
+export type DutySwap = { id: string; duty_id: string; from_member: string; to_member: string; requested_by: string; status: "pending" | "accepted" | "declined" | "cancelled"; created_at: string };
+const eventOver = (e: EventRow) => new Date(e.starts_at).getTime() + 6 * 3600e3 < Date.now();
+
+/** Siapa saja yang boleh dipilih sebagai pengganti: anggota aktif yang belum bertugas di tugas ini. */
+export async function swapOptions(me: Member, dutyId: string) {
+  const { assignees } = await dutyAccess(dutyId, me);
+  const members = must(await db.from("members").select("*").eq("status", "active").order("first_name")) as Member[];
+  const taken = new Set(assignees.map((a) => a.member_id));
+  return {
+    assignees: members.filter((m) => taken.has(m.id)).map((m) => ({ id: m.id, name: memberName(m), me: m.id === me.id })),
+    candidates: members.filter((m) => !taken.has(m.id)).map((m) => ({ id: m.id, name: memberName(m) })),
+  };
+}
+
+/**
+ * Minta satu orang menggantikan tugas. Pemilik tugas memintanya untuk dirinya sendiri; DL/CT bisa untuk siapa pun yang bertugas.
+ * Tugas baru pindah setelah si pengganti menekan "Saya ambil"; hanya si pengganti yang dikirimi pesan.
+ */
+export async function requestSwap(me: Member, dutyId: string, toId: string, fromId?: string | null) {
+  const { duty, event, assignees } = await dutyAccess(dutyId, me);
+  const lead = isLead(me);
+  let from = fromId || (assignees.some((a) => a.member_id === me.id) ? me.id : assignees.length === 1 ? assignees[0].member_id : "");
+  if (!from) throw new HttpError(400, "Pilih dulu siapa yang digantikan.");
+  if (!assignees.some((a) => a.member_id === from)) throw new HttpError(400, "Orang itu tidak bertugas di jadwal ini.");
+  if (from !== me.id && !lead) throw new HttpError(403, "Kamu hanya bisa mencari pengganti untuk tugasmu sendiri.");
+  if (event.status === "cancelled") throw new HttpError(400, "Acara ini dibatalkan.");
+  if (eventOver(event)) throw new HttpError(400, "Acara sudah lewat.");
+  if (toId === from) throw new HttpError(400, "Pilih orang lain sebagai pengganti.");
+  if (assignees.some((a) => a.member_id === toId)) throw new HttpError(400, "Orang itu sudah bertugas di jadwal ini.");
+  const people = must(await db.from("members").select("*").in("id", [from, toId, me.id])) as Member[];
+  const to = people.find((m) => m.id === toId);
+  const fromM = people.find((m) => m.id === from)!;
+  if (!to || !isActive(to)) throw new HttpError(400, "Pengganti harus anggota aktif.");
+  await db.from("duty_swaps").update({ status: "cancelled", responded_at: new Date().toISOString() }).eq("duty_id", dutyId).eq("from_member", from).eq("status", "pending");
+  const sw = must(await db.from("duty_swaps").insert({ duty_id: dutyId, from_member: from, to_member: toId, requested_by: me.id }).select("*").single()) as DutySwap;
+  const partners = (must(await db.from("members").select("*").in("id", assignees.map((a) => a.member_id))) as Member[]).filter((m) => m.id !== from).map(memberName);
+  const r = await sendTo(to, [
+    `🔄 <b>Permintaan menggantikan tugas</b>`,
+    `${esc(memberName(me))} meminta kamu menggantikan <b>${esc(memberName(fromM))}</b>.`,
+    `\n📌 Tugas: <b>${esc(duty.role)}</b>`,
+    `📅 Acara: ${esc(event.title)} — ${fmtDateTime(event.starts_at)}`,
+    whereLine(event),
+    `🔁 Menggantikan: ${esc(memberName(fromM))}`,
+    partners.length ? `👥 Bareng: ${esc(partners.join(", "))}` : "",
+    duty.notes ? `\n${esc(duty.notes)}` : "",
+    `\nBisa menggantikan? Tugasnya baru pindah ke kamu setelah kamu menekan "Saya ambil".`,
+  ].filter(Boolean).join("\n"), { inline_keyboard: [[
+    { text: "✅ Saya ambil", callback_data: `s:${sw.id}:y` }, { text: "🙏 Tidak bisa", callback_data: `s:${sw.id}:n` },
+  ], openAppButton("Buka app")].filter((x) => x.length) });
+  if (!r.ok) {
+    await db.from("duty_swaps").update({ status: "cancelled", responded_at: new Date().toISOString() }).eq("id", sw.id);
+    throw new HttpError(400, `${memberName(to)} belum mengaktifkan bot, jadi permintaan tidak terkirim. Minta dia membuka bot DATE-ssistant dulu.`);
+  }
+  return { swap: sw, to: memberName(to), from: memberName(fromM) };
+}
+
+/** Jawaban si pengganti. Tombol yang ditekan dua kali tidak memindahkan tugas dua kali. */
+export async function respondSwap(swapId: string, me: Member, accept: boolean) {
+  const sw = must(await db.from("duty_swaps").select("*").eq("id", swapId).maybeSingle()) as DutySwap | null;
+  if (!sw) throw new HttpError(404, "Permintaan tidak ditemukan.");
+  if (sw.to_member !== me.id) throw new HttpError(403, "Permintaan ini bukan untukmu.");
+  if (sw.status !== "pending") return { swap: sw, changed: false as const };
+  const { duty, event, assignees } = await loadDuty(sw.duty_id);
+  const close = (status: "cancelled" | "accepted" | "declined") =>
+    db.from("duty_swaps").update({ status, responded_at: new Date().toISOString() }).eq("id", sw.id).eq("status", "pending").select("id");
+  if (eventOver(event) || event.status === "cancelled") { await close("cancelled"); throw new HttpError(400, "Acara sudah lewat atau dibatalkan, permintaan ini tidak berlaku lagi."); }
+  if (!assignees.some((a) => a.member_id === sw.from_member) || assignees.some((a) => a.member_id === me.id)) {
+    await close("cancelled");
+    throw new HttpError(400, "Permintaan ini sudah tidak berlaku (tugasnya sudah berubah).");
+  }
+  const upd = await close(accept ? "accepted" : "declined");
+  if (!(upd.data as unknown[] | null)?.length) return { swap: sw, changed: false as const };
+  const people = must(await db.from("members").select("*").in("id", [sw.from_member, sw.requested_by])) as Member[];
+  const fromM = people.find((m) => m.id === sw.from_member)!;
+  const reqM = people.find((m) => m.id === sw.requested_by)!;
+  const what = `<b>${esc(duty.role)}</b> di ${esc(event.title)} (${fmtDateTime(event.starts_at)})`;
+  if (accept) {
+    must(await db.from("duty_assignees").delete().eq("duty_id", duty.id).eq("member_id", sw.from_member));
+    must(await db.from("duty_assignees").insert({ duty_id: duty.id, member_id: me.id, status: "confirmed", responded_at: new Date().toISOString() }));
+    const told = new Set<string>([me.id]);
+    const tell = async (m: Member, text: string) => { if (told.has(m.id)) return; told.add(m.id); await sendTo(m, text); };
+    await tell(fromM, `✅ ${esc(memberName(me))} menggantikan tugasmu: ${what}. Terima kasih sudah mencarikan pengganti!`);
+    await tell(reqM, `✅ ${esc(memberName(me))} menerima menggantikan ${esc(memberName(fromM))}: ${what}.`);
+    for (const l of await activeLeads()) await tell(l, `ℹ️ ${esc(memberName(me))} menggantikan ${esc(memberName(fromM))}: ${what}.`);
+  } else {
+    await sendTo(reqM, `ℹ️ ${esc(memberName(me))} tidak bisa menggantikan ${esc(memberName(fromM))}: ${what}.\nPilih orang lain lewat tab Jadwal → Cari pengganti.`,
+      { inline_keyboard: [openAppButton("Buka app")].filter((x) => x.length) });
+  }
+  return { swap: { ...sw, status: accept ? "accepted" : "declined" } as DutySwap, changed: true as const, duty, event, fromName: memberName(fromM), toName: memberName(me) };
+}
+
+/** Batalkan permintaan yang masih menunggu (peminta atau DL/CT). */
+export async function cancelSwap(me: Member, swapId: string) {
+  const sw = must(await db.from("duty_swaps").select("*").eq("id", swapId).maybeSingle()) as DutySwap | null;
+  if (!sw) throw new HttpError(404, "Permintaan tidak ditemukan.");
+  if (sw.requested_by !== me.id && sw.from_member !== me.id && !isLead(me)) throw new HttpError(403, "Bukan permintaanmu.");
+  if (sw.status !== "pending") return { changed: false };
+  const upd = await db.from("duty_swaps").update({ status: "cancelled", responded_at: new Date().toISOString() }).eq("id", sw.id).eq("status", "pending").select("id");
+  if (!(upd.data as unknown[] | null)?.length) return { changed: false };
+  const { duty, event } = await loadDuty(sw.duty_id);
+  const to = must(await db.from("members").select("*").eq("id", sw.to_member).single()) as Member;
+  await sendTo(to, `ℹ️ Permintaan menggantikan <b>${esc(duty.role)}</b> di ${esc(event.title)} dibatalkan. Tidak perlu ditanggapi.`);
+  return { changed: true };
 }
 
 // ---------- pembayaran ----------

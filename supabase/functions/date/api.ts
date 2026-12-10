@@ -2,12 +2,14 @@
 // Aturan visibilitas: DL & CT melihat semuanya; DM & Probation hanya melihat data miliknya sendiri.
 import { BUCKET, config, invalidateConfig, storage } from "./db.ts";
 import {
-  activeLeads, activeMembers, approveMember, bankLine, broadcastEvent, buildReminder, decidePayment, db, loadRuntime, dutyAccess, HttpError, isActive, isLead,
+  activeLeads, activeMembers, approveMember, bankLine, broadcastEvent, buildReminder, cancelSwap, decidePayment, db, loadRuntime, dutyAccess, HttpError, isActive, isLead,
   memberName, must, notifyDutyAssigned, planningStatus, rsvpButtons,
-  pendingFor, respondDuty, ROLE_LABEL, sendTo, setRsvp, snapshot, THEMES, upsertMember,
+  pendingFor, requestSwap, respondDuty, ROLE_LABEL, sendTo, setRsvp, snapshot, swapOptions, THEMES, todayWIB, upsertMember,
+  type DutySwap,
   type Bill, type BillItem, type Duty, type DutyAssignee, type EventRow, type Member, type Payment, type Role,
 } from "./core.ts";
 import { BillError, computeBill, type Line } from "./billing.ts";
+import { invalidateSchedule, loadSchedule } from "./schedule.ts";
 import { esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, RUNTIME, tgPhoto, validateInitData } from "./telegram.ts";
 
 const cors = {
@@ -68,11 +70,12 @@ const handlers: Record<string, Handler> = {
       ? (must(await db.from("members").select("id").eq("status", "pending")) as unknown[]).length
       : 0;
     const conf = await config();
-    const plan = isLead(me) ? await planningStatus(conf) : null;
+    const plan = isLead(me) ? await planningStatus(conf, todayWIB(), await loadSchedule(conf, todayWIB())) : null;
     return {
       config: {
-        myjpcc_url: RUNTIME.myjpccUrl, weekly_day: conf.weeklyDay, weekly_time: conf.weeklyTime,
+        myjpcc_url: RUNTIME.myjpccUrl, weekly_day: conf.weeklyDay, weekly_time: conf.weeklyTime, online_time: conf.onlineTime,
         default_location: conf.defaultLocation, discord_url: conf.discordUrl,
+        schedule_sheet_url: isLead(me) ? conf.scheduleSheetUrl : "",
       },
       lead: isLead(me) ? {
         pending_members: pendingMembers,
@@ -206,6 +209,16 @@ const handlers: Record<string, Handler> = {
     if ("weekly_time" in b) {
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(str(b.weekly_time, 5))) throw new HttpError(400, "Jam tidak valid (format 19:30).");
       rows.weekly_time = str(b.weekly_time, 5);
+    }
+    if ("online_time" in b) {
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(str(b.online_time, 5))) throw new HttpError(400, "Jam tidak valid (format 19:30).");
+      rows.online_time = str(b.online_time, 5);
+    }
+    if ("schedule_sheet_url" in b) {
+      const v = str(b.schedule_sheet_url, 500);
+      if (v && !/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(v)) throw new HttpError(400, "Link harus link Google Sheet (docs.google.com/spreadsheets/d/…).");
+      rows.schedule_sheet_url = v;
+      invalidateSchedule();
     }
     if ("default_location" in b) rows.default_location = str(b.default_location, 200);
     for (const k of ["discord_url", "myjpcc_url"]) {
@@ -348,18 +361,6 @@ const handlers: Record<string, Handler> = {
     return { sent, total: targets.length };
   },
 
-  async "events.repeat"(me, b) {
-    requireLead(me);
-    const src = must(await db.from("events").select("*").eq("id", str(b.id, 64)).single()) as EventRow;
-    const next = new Date(new Date(src.starts_at).getTime() + 7 * 86400e3).toISOString();
-    const ev = must(await db.from("events").insert({
-      kind: src.kind, title: src.title, starts_at: next, location: src.location, online_url: src.online_url,
-      description: src.description, absen_url: src.absen_url, created_by: me.id,
-    }).select("*").single()) as EventRow;
-    const sent = await broadcastEvent(ev);
-    return { event: ev, sent };
-  },
-
   // Notes acara: semua anggota boleh baca & menulis (dengan nama). Edit hanya penulis; hapus penulis atau DL/CT.
   async "event_notes.list"(me, b) {
     const ev = must(await db.from("events").select("id,title,starts_at,location,status").eq("id", str(b.event_id, 64)).maybeSingle());
@@ -426,12 +427,17 @@ const handlers: Record<string, Handler> = {
       ? must(await db.from("duty_messages").select("duty_id,created_at").in("duty_id", duties.map((d) => d.id))) as { duty_id: string }[]
       : [];
     const byId = new Map((await everyone()).map((m) => [m.id, m]));
+    const swaps = duties.length
+      ? must(await db.from("duty_swaps").select("*").in("duty_id", duties.map((d) => d.id)).eq("status", "pending")) as DutySwap[] : [];
     const usedEvents = isLead(me) ? events : events.filter((e) => duties.some((d) => d.event_id === e.id));
     return {
       events: usedEvents.map((e) => ({ id: e.id, title: e.title, kind: e.kind, starts_at: e.starts_at, status: e.status, location: e.location })),
       duties: duties.map((d) => ({
         ...d,
         message_count: msgs.filter((m) => m.duty_id === d.id).length,
+        swaps: swaps.filter((w) => w.duty_id === d.id).map((w) => ({
+          id: w.id, from_member: w.from_member, from_name: memberName(byId.get(w.from_member)), to_name: memberName(byId.get(w.to_member)),
+        })),
         assignees: assignees.filter((a) => a.duty_id === d.id).map((a) => ({
           member_id: a.member_id, name: memberName(byId.get(a.member_id)), status: a.status, reason: a.reason, me: a.member_id === me.id,
         })),
@@ -476,6 +482,18 @@ const handlers: Record<string, Handler> = {
   async "duties.respond"(me, b) {
     await respondDuty(str(b.duty_id, 64), me, b.status === "declined" ? "declined" : "confirmed", optStr(b.reason, 300));
     return { ok: true };
+  },
+
+  /** Daftar untuk "Cari pengganti": siapa yang digantikan (untuk DL/CT) + semua anggota aktif yang belum bertugas di jadwal ini. */
+  async "duties.swap_options"(me, b) {
+    return await swapOptions(me, str(b.duty_id, 64));
+  },
+  async "duties.swap_request"(me, b) {
+    const r = await requestSwap(me, str(b.duty_id, 64), str(b.to_member_id, 64), optStr(b.from_member_id, 64));
+    return { ok: true, to: r.to, from: r.from };
+  },
+  async "duties.swap_cancel"(me, b) {
+    return await cancelSwap(me, str(b.id, 64));
   },
 
   async "duties.messages"(me, b) {

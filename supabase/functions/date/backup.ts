@@ -7,7 +7,7 @@ import { loadRuntime } from "./core.ts";
 /** Urutan aman untuk restore (induk dulu). Harus memuat semua tabel di skema date. */
 export const BACKUP_TABLES = [
   "settings", "members", "events", "rsvps", "event_notes", "duties", "duty_assignees", "duty_messages",
-  "bills", "bill_lines", "bill_line_shares", "payments", "bill_items", "notes", "resolutions", "resolution_status", "notification_log",
+  "bills", "bill_lines", "bill_line_shares", "payments", "bill_items", "notes", "resolutions", "resolution_status", "notification_log", "member_aliases", "duty_swaps",
 ];
 export const BACKUP_FORMAT = 1;
 

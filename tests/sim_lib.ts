@@ -5,7 +5,13 @@ globalThis.fetch = (async (input: any, init?: any) => {
   if (url.startsWith("https://api.telegram.org/")) {
     let body: any = {}; try { body = typeof init?.body === "string" ? JSON.parse(init.body) : {}; } catch { /**/ }
     tg.push({ method: url.split("/").pop()!, body });
+    if ((globalThis as any).__tgFail?.has(body?.chat_id)) return new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }));
     return new Response(JSON.stringify({ ok: true, result: { username: "date_test_bot" } }));
+  }
+  if (url.startsWith("https://docs.google.com/spreadsheets/")) { // Google Sheet palsu: atur lewat globalThis.__sheet
+    const sh = (globalThis as any).__sheet ?? { status: 200, body: "", type: "text/csv" };
+    if (sh.throw) throw new DOMException("timeout", "TimeoutError");
+    return new Response(sh.body, { status: sh.status, headers: { "content-type": sh.type ?? "text/csv" } });
   }
   if (url.startsWith("http://storage.mock")) {
     // tanda tangan banyak file sekaligus (createSignedUrls) → array

@@ -1,8 +1,8 @@
 // Simulasi alur resolusi: tulis → submit → pool → ambil → tetapkan, plus percobaan menembus celah.
 import { bot, call, sent, tg, U } from "./sim_lib.ts";
 U.fajar = { id: 1006, first_name: "Fajar" };
-await import("/home/claude/date-ssistant/supabase/functions/date/index.ts");
-const dbm = await import("/home/claude/date-ssistant/supabase/functions/date/db.ts");
+await import("../supabase/functions/date/index.ts");
+const dbm = await import("../supabase/functions/date/db.ts");
 await new Promise((r) => setTimeout(r, 300));
 let fails = 0; const log: string[] = [];
 const ok = (sec: string, name: string, cond: boolean, extra?: unknown) => { log.push(`${cond ? "✅" : "❌"} [${sec}] ${name}${cond ? "" : "  → " + JSON.stringify(extra)?.slice(0, 300)}`); if (!cond) fails++; };

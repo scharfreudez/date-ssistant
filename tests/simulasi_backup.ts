@@ -1,7 +1,7 @@
 // Ambil backup dari /date/backup (data hasil simulasi_peran) lalu simpan ke /tmp/backup-test.json.
 import "./sim_lib.ts"; // memasang mock fetch Telegram & storage
-await import("/home/claude/date-ssistant/supabase/functions/date/index.ts");
-const dbm = await import("/home/claude/date-ssistant/supabase/functions/date/db.ts");
+await import("../supabase/functions/date/index.ts");
+const dbm = await import("../supabase/functions/date/db.ts");
 await new Promise((r) => setTimeout(r, 300));
 let fails = 0;
 const ok = (n: string, c: boolean, x?: unknown) => { console.log(`${c ? "✅" : "❌"} ${n}${c ? "" : "  → " + JSON.stringify(x)?.slice(0, 300)}`); if (!c) fails++; };

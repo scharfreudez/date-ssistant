@@ -1,9 +1,18 @@
 // Simulasi: saran jadwal dari Google Sheet, alias nama, konfirmasi 1 ketukan, Libur/Hangout, sheet gagal, pengganti tugas.
+// Jam dibekukan ke Senin 14 Des 2026 08.00 WIB agar hasil tidak bergantung hari uji dijalankan (jendela perencanaan mulai Minggu).
+const RD = Date; const OFF = RD.parse("2026-12-14T08:00:00+07:00") - RD.now();
+class FakeDate extends RD {
+  // deno-lint-ignore no-explicit-any
+  constructor(...a: any[]) { if (a.length === 0) super(RD.now() + OFF); else super(...(a as [])); }
+  static now() { return RD.now() + OFF; }
+}
+// deno-lint-ignore no-explicit-any
+(globalThis as any).Date = FakeDate;
 import { bot, call, realFetch, sent, tg, U } from "./sim_lib.ts";
-await import("/home/claude/date-ssistant/supabase/functions/date/index.ts");
-const core = await import("/home/claude/date-ssistant/supabase/functions/date/core.ts");
-const sch = await import("/home/claude/date-ssistant/supabase/functions/date/schedule.ts");
-const dbm = await import("/home/claude/date-ssistant/supabase/functions/date/db.ts");
+await import("../supabase/functions/date/index.ts");
+const core = await import("../supabase/functions/date/core.ts");
+const sch = await import("../supabase/functions/date/schedule.ts");
+const dbm = await import("../supabase/functions/date/db.ts");
 await new Promise((r) => setTimeout(r, 300));
 let fails = 0; const log: string[] = [];
 const ok = (sec: string, name: string, cond: boolean, extra?: unknown) => { log.push(`${cond ? "✅" : "❌"} [${sec}] ${name}${cond ? "" : "  → " + JSON.stringify(extra)?.slice(0, 400)}`); if (!cond) fails++; };

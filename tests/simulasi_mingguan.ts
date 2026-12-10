@@ -1,7 +1,7 @@
 import { bot, call, realFetch, sent, tg, U } from "./sim_lib.ts";
-await import("/home/claude/date-ssistant/supabase/functions/date/index.ts");
-const core = await import("/home/claude/date-ssistant/supabase/functions/date/core.ts");
-const dbm = await import("/home/claude/date-ssistant/supabase/functions/date/db.ts");
+await import("../supabase/functions/date/index.ts");
+const core = await import("../supabase/functions/date/core.ts");
+const dbm = await import("../supabase/functions/date/db.ts");
 await new Promise((r) => setTimeout(r, 300));
 let fails = 0; const log: string[] = [];
 const ok = (sec: string, name: string, cond: boolean, extra?: unknown) => { log.push(`${cond ? "✅" : "❌"} [${sec}] ${name}${cond ? "" : "  → " + JSON.stringify(extra)?.slice(0, 300)}`); if (!cond) fails++; };

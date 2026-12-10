@@ -32,12 +32,8 @@ Login kantor vs persekutuan terpisah otomatis: `initData` Telegram ditandatangan
 
 Function DATE mengakses database langsung via `SUPABASE_DB_URL` (sama seperti tracker). Konfigurasi non-rahasia ada di tabel `date.settings` (`webapp_url`, `myjpcc_url`, `dl_telegram_ids`).
 
-## Status pemasangan (9 Des 2026)
-- ✅ Migration `date_init`, `date_vault_cron`, `date_cron_route` terpasang
-- ✅ Function `date` ter-deploy dan diuji (cron, auth, penolakan login palsu)
-- ⏳ `DATE_BOT_TOKEN` (diisi pemilik bot)
-- ⏳ Repo GitHub + Pages untuk `docs/`
-- ⏳ Hubungkan webhook bot (lihat `supabase/setup_cron.sql`, bagian bawah)
+## Status & maintenance
+Status terpasang, antrean deploy, jadwal maintenance, dan prosedur rilis ada di **`MAINTENANCE.md`** (satu-satunya tempat status teknis). Keputusan produk ada di project doc Claude "DATE" (`claude/date-ssistant-deploy.md`).
 
 ## Mengubah konfigurasi
 ```sql
@@ -47,7 +43,7 @@ update date.settings set value = '123456,789012' where key = 'dl_telegram_ids'; 
 Bila `dl_telegram_ids` kosong, **orang pertama yang login** menjadi Date Leader.
 
 ## Deploy ulang function
-`supabase functions deploy date --project-ref hxnfvmhtrwrfdevcrqus --no-verify-jwt` (atau push ke `main` bila GitHub Actions disetel dengan secret `SUPABASE_ACCESS_TOKEN` + `SUPABASE_PROJECT_REF`).
+Lihat `MAINTENANCE.md` → "Cara deploy" (pembungkus `index.ts` yang mengimpor commit terkunci dari GitHub). Cadangan dari laptop: `npx supabase functions deploy date --project-ref hxnfvmhtrwrfdevcrqus --no-verify-jwt --use-api`.
 
 ## Tampilan
 Mengikuti aturan UI tracker: 5 tema (Professional default, Clean, Dark, Cute, Classic) dipilih per anggota dari menu ⋯; garis 2 px + bayangan keras; tab bar sticky di atas (di HP tab non-aktif tampil sebagai ikon); satu aksi per waktu; animasi klik (stempel ✓ OK, konfeti, getar) yang mati bila *reduce motion* aktif. Audit kontras WCAG: 0 masalah di semua tema × HP/laptop × peran.
@@ -59,7 +55,7 @@ Mengikuti aturan UI tracker: 5 tema (Professional default, Clean, Dark, Cute, Cl
 - Nominal dalam Rupiah bulat. "Bagi rata" membulatkan ke atas per orang.
 
 ## Pengujian
-`tests/simulasi_peran.ts` mensimulasikan 38 skenario (DL, CT, DM, Probation, orang asing): pendaftaran & persetujuan, peran, RSVP + pengingat, jadwal tugas + chat, notes acara, uang kas + bukti transfer, resolusi, notes pribadi, pengingat 18.00, nonaktifkan anggota. Jalankan terhadap Postgres lokal dengan Telegram & Storage di-mock (lihat komentar di `tests/sim_lib.ts`).
+`bash tests/run_all.sh` menjalankan semua simulasi di Postgres lokal (Telegram, Storage, Google Sheet di-mock) dan mencetak satu baris per simulasi + RINGKASAN. Sebagian: `bash tests/run_all.sh jadwal bill`. DB uji: `tests/reset_db_lokal.sh` (+ `tests/stub_supabase.sql`). Audit tampilan (Playwright, semua tema × HP/laptop × peran): `python3 tests/audit_ui.py [--shots]`, target 0 masalah. `tests/simulasi_apps_script.js` butuh server lokal berjalan terpisah.
 
 ## Keanggotaan
 - Siapa pun yang menekan **Start** di bot masuk status **menunggu persetujuan** dan tidak bisa melihat data apa pun. DL/CT dapat pesan dengan tombol **Terima / Tolak** (juga di menu ⋯ → Kelola tim).

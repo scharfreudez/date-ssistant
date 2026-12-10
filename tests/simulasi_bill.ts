@@ -1,8 +1,8 @@
 // Simulasi bill struk + pembayaran gabungan + approve penalang + pengingat 25 & 1.
 import { bot, call, initData, realFetch, sent, tg, U } from "./sim_lib.ts";
 U.gita = { id: 1007, first_name: "Gita" };
-await import("/home/claude/date-ssistant/supabase/functions/date/index.ts");
-const dbm = await import("/home/claude/date-ssistant/supabase/functions/date/db.ts");
+await import("../supabase/functions/date/index.ts");
+const dbm = await import("../supabase/functions/date/db.ts");
 await new Promise((r) => setTimeout(r, 300));
 let fails = 0; const log: string[] = [];
 const ok = (sec: string, name: string, cond: boolean, extra?: unknown) => { log.push(`${cond ? "✅" : "❌"} [${sec}] ${name}${cond ? "" : "  → " + JSON.stringify(extra)?.slice(0, 400)}`); if (!cond) fails++; };
@@ -189,7 +189,7 @@ n = await notify({ slot: "pagi", money_day: true });
 ok("Pengingat", "Tanggal 25/1 jam 08.00 → Gita diingatkan hutang kas", n.money === true && sent(U.gita.id).some((c) => /Outstanding/.test(c.body.text ?? "")), n);
 ok("Pengingat", "Tanggal 25/1 jam 08.00 → Citra diingatkan bukti menunggu approve", sent(U.citra.id).some((c) => /approve-mu/.test(c.body.text ?? "")));
 ok("Pengingat", "Dewi (semua lunas/menunggu) tidak diingatkan hutang", !sent(U.dewi.id).some((c) => /Outstanding/.test(c.body.text ?? "")));
-const isMoney = (await import("/home/claude/date-ssistant/supabase/functions/date/core.ts")).isMoneyDay;
+const isMoney = (await import("../supabase/functions/date/core.ts")).isMoneyDay;
 ok("Pengingat", "Kalender: 25 Des & 1 Jan = hari uang; 24, 26, 31 bukan", isMoney("2026-12-25") && isMoney("2027-01-01") && !isMoney("2026-12-24") && !isMoney("2026-12-26") && !isMoney("2026-12-31"));
 
 // ---------- 8. Backup memuat tabel baru ----------

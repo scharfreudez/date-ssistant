@@ -1,9 +1,21 @@
 # Maintenance DATE-ssistant
 
 ## Jadwal (WIB)
-- **Setiap hari 00.00 dan 12.30**: jendela perbaikan. Hanya dipakai bila ada perbaikan yang menunggu di bagian "Antrean deploy". (12.30, bukan 12.00, karena 12.00 bentrok dengan pengingat siang.)
-- **Senin 00.00** (Minggu tengah malam): pemeriksaan menyeluruh + saran ke Fer.
+- **Selasa–Minggu 00.00**: jendela perbaikan (tugas terjadwal "DATE-ssistant: jendela perbaikan 00.00"): pasang antrean bila ada + cek cepat 12 jam.
+- **12.30**: jendela siang hanya bila ada perbaikan mendesak; Claude menjadwalkan run sekali jalan khusus untuk itu (tidak ada tugas harian).
+- **Senin 00.00** (Minggu tengah malam, tugas "DATE-ssistant: pemeriksaan mingguan"): antrean + pemeriksaan menyeluruh + saran ke Fer.
 - Hindari: 07.45–08.15, 11.45–12.15, 17.45–18.15 (pengingat) dan Kamis 18.30–21.30 (DATE).
+
+## Status terpasang
+| Komponen | Versi | Sejak |
+|---|---|---|
+| Edge Function `date` | v11, pembungkus @ 8e4a611 | 11 Des 2026 00.15 |
+| Frontend (`docs/`) | app v17 | 10 Des 2026 |
+| Migrasi terakhir | `20261210150000_date_schedule_swap` | 10 Des 2026 |
+| Cron | `date-notify-*` timeout 150 dtk + `date-warmup` 07.59/11.59/17.59 | 11 Des 2026 |
+
+## Uji sebelum rilis
+`bash tests/run_all.sh` → harus "SEMUA LULUS". Perubahan tampilan: `python3 tests/audit_ui.py` → 0 masalah.
 
 ## Antrean deploy
 Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jendela berikutnya. Baris berstatus **Siap deploy** dipasang otomatis oleh tugas terjadwal; status lain diabaikan.

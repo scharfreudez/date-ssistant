@@ -12,9 +12,9 @@ const clock = (wib: string) => { OFF.v = RD.parse(wib + "+07:00") - RD.now(); };
 clock("2026-12-13T07:00:00");
 
 const { bot, realFetch, tg, U, initData } = await import("./sim_lib.ts");
-await import("/home/claude/date-ssistant/supabase/functions/date/index.ts");
-const sch = await import("/home/claude/date-ssistant/supabase/functions/date/schedule.ts");
-const dbm = await import("/home/claude/date-ssistant/supabase/functions/date/db.ts");
+await import("../supabase/functions/date/index.ts");
+const sch = await import("../supabase/functions/date/schedule.ts");
+const dbm = await import("../supabase/functions/date/db.ts");
 await new Promise((r) => setTimeout(r, 300));
 const sql = dbm.sql;
 // deno-lint-ignore no-explicit-any

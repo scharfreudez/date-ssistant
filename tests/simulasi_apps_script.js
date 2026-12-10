@@ -34,7 +34,7 @@ const ctx = {
 };
 ctx.Date = class extends Date { constructor(...a) { a.length ? super(...a) : super(NOW); } };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('/home/claude/date-ssistant/tools/backup-apps-script.gs', 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'tools', 'backup-apps-script.gs'), 'utf8'), ctx);
 const sub = (n) => ROOT.folders[0]?.folders.find((f) => f.name === n);
 
 // 1. pasang

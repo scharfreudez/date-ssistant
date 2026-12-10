@@ -616,7 +616,7 @@ export async function requestSwap(me: Member, dutyId: string, toId: string, from
   const partners = (must(await db.from("members").select("*").in("id", assignees.map((a) => a.member_id))) as Member[]).filter((m) => m.id !== from).map(memberName);
   const r = await sendTo(to, [
     `🔄 <b>Permintaan menggantikan tugas</b>`,
-    `${esc(memberName(me))} meminta kamu menggantikan <b>${esc(memberName(fromM))}</b>.`,
+    me.id === from ? `${esc(memberName(me))} minta tolong kamu menggantikan tugasnya.` : `${esc(memberName(me))} (DL/CT) meminta kamu menggantikan <b>${esc(memberName(fromM))}</b>.`,
     `\n📌 Tugas: <b>${esc(duty.role)}</b>`,
     `📅 Acara: ${esc(event.title)} — ${fmtDateTime(event.starts_at)}`,
     whereLine(event),

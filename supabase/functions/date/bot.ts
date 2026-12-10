@@ -1,7 +1,7 @@
 // Webhook Telegram bot: /start, /status, tombol RSVP, tombol konfirmasi transfer.
 // GET ?setup=<CRON_SECRET> => daftarkan webhook, menu button, dan daftar perintah.
 import {
-  approveMember, buildReminder, dayLabel, respondSwap, decidePayment, db, eventsOnDay, isActive, isLead, loadRuntime, memberName, quickCreateWeekly, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
+  activeLeads, approveMember, buildReminder, dayLabel, respondSwap, decidePayment, db, eventsOnDay, isActive, isLead, loadRuntime, memberName, quickCreateWeekly, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
   setRsvp, snapshot, upsertMember,
 } from "./core.ts";
 import { esc, fmtDateTime, hasBotToken, openAppButton, RUNTIME, tg } from "./telegram.ts";
@@ -84,6 +84,10 @@ async function handleCallback(cq: any) {
       const conf = await loadRuntime();
       const target = val;
       const clear = () => cq.message && tg("editMessageReplyMarkup", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
+      // DL/CT lain diberi tahu siapa yang sudah mengonfirmasi, supaya tidak menekan tombol yang sama.
+      const tellOthers = async (text: string) => {
+        for (const l of await activeLeads()) if (l.id !== me.id) await sendTo(l, text).catch(() => {});
+      };
       if (id === "x") {
         const existing = await eventsOnDay(target);
         if (existing.length) throw new HttpError(400, `Sudah ada acara: ${existing[0].title}`);
@@ -92,6 +96,7 @@ async function handleCallback(cq: any) {
         await answer("Ditandai libur");
         await clear();
         await sendTo(me, `🚫 ${esc(dayLabel(target))} ditandai <b>libur</b>. Pengingat perencanaan berhenti sampai minggu depan.`);
+        await tellOthers(`ℹ️ ${esc(memberName(me))} menandai ${esc(dayLabel(target))} <b>libur</b>. Pengingat perencanaan berhenti, tidak perlu konfirmasi lagi.`);
       } else {
         // c = sesuai Google Sheet; d/o/h = DL/CT memilih jenisnya sendiri (offline/online/hangout)
         const mode = id === "c" ? "sheet" : id === "o" ? "date_online" : id === "h" ? "hangout" : "date";
@@ -104,6 +109,7 @@ async function handleCallback(cq: any) {
         if (r.sheetError) lines.push(`⚠️ Google Sheet tidak bisa dibaca (${esc(r.sheetError)}), jadi tugas tidak dibuat otomatis. Tambahkan di tab Jadwal.`);
         lines.push("Ubah detailnya di app kalau perlu.");
         await sendTo(me, lines.join("\n"), { inline_keyboard: [openAppButton("Buka app")].filter((x) => x.length) });
+        await tellOthers(`ℹ️ ${esc(memberName(me))} sudah mengonfirmasi <b>${esc(r.ev.title)}</b> (${fmtDateTime(r.ev.starts_at)}). Pengingat perencanaan berhenti, tidak perlu konfirmasi lagi.${r.unknown.length ? `\n⚠️ Nama tidak dikenali: ${r.unknown.map(esc).join(", ")}.` : ""}`);
       }
     } else if (type === "r") {
       const status = val === "h" ? "hadir" : "tidak";

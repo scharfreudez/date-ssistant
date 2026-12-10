@@ -920,6 +920,7 @@ const handlers: Record<string, Handler> = {
     if (stage === "draft") throw new HttpError(400, "Submit dulu, lalu lihat pool sebelum menetapkan.");
     if (stage === "final") return { ok: true };
     must(await db.from("resolution_status").update({ stage: "final", finalized_at: new Date().toISOString() }).eq("member_id", me.id).eq("year", year));
+    await saveResolutionNote(me, year); // salinan permanen ke Notes pribadi
     return { ok: true };
   },
   /** Buka lagi resolusi yang sudah ditetapkan (kembali ke tahap pool). Status ini terlihat semua. */
@@ -969,6 +970,26 @@ async function ownRes(me: Member, id: string) {
   const row = must(await db.from("resolutions").select("*").eq("id", id).eq("member_id", me.id).maybeSingle()) as ResRow | null;
   if (!row) throw new HttpError(404, "Resolusi tidak ditemukan.");
   return row;
+}
+const CAT_LABEL: Record<string, string> = {
+  karier: "Karier & Profesional", keuangan: "Keuangan & Investasi", kesehatan: "Kesehatan",
+  pengembangan: "Pengembangan Diri & Hobi", relasi: "Relasi & Keluarga", gaya_hidup: "Gaya Hidup & Pengalaman",
+};
+/** Saat resolusi ditetapkan, salin ke Notes pribadi (judul "Resolusi <tahun>"). Tetap ada walau resolusi dibuka lagi;
+ *  ditetapkan ulang = isi catatan yang sama diperbarui, bukan catatan ganda. */
+async function saveResolutionNote(me: Member, year: number) {
+  const rows = must(await db.from("resolutions").select("category,content").eq("member_id", me.id).eq("year", year).order("created_at")) as { category: string; content: string }[];
+  if (!rows.length) return;
+  const sections = Object.keys(CAT_LABEL).map((k) => {
+    const items = rows.filter((r) => r.category === k);
+    return items.length ? `${CAT_LABEL[k]}\n${items.map((r) => `• ${r.content}`).join("\n")}` : "";
+  }).filter(Boolean);
+  const body = `Ditetapkan ${fmtDate(new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10))} ${year === new Date().getFullYear() ? "" : `(untuk ${year})`}\n\n${sections.join("\n\n")}`;
+  const title = `Resolusi ${year}`;
+  const old = must(await db.from("notes").select("id").eq("member_id", me.id).eq("title", title).limit(1)) as { id: string }[];
+  const now = new Date().toISOString();
+  if (old.length) must(await db.from("notes").update({ body, updated_at: now }).eq("id", old[0].id));
+  else must(await db.from("notes").insert({ member_id: me.id, title, body, pinned: true }));
 }
 /** Papan status: semua anggota aktif + tahapnya. Tidak ada isi atau jumlah resolusi. */
 async function resBoard(year: number) {

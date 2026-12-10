@@ -113,6 +113,15 @@ r = await call("citra", "resolutions.reopen", { year: Y });
 l = await list("andi");
 ok("Tetapkan", "'Ubah lagi' → papan Citra kembali 'Sudah submit'", r.body.ok && l.board.find((m: any) => m.name === "Citra").stage === "submitted");
 await call("citra", "resolutions.finalize", { year: Y });
+{ // Notes permanen dari resolusi final
+  let n = (await call("citra", "notes.list")).body.filter((x: any) => x.title === `Resolusi ${Y}`);
+  ok("Notes", "Final → masuk Notes pribadi Citra 'Resolusi <tahun>' (satu catatan, tidak dobel setelah tetapkan ulang)", n.length === 1 && n[0].body.includes("• ") && n[0].body.includes("Dana darurat") && n[0].body.includes("\n\n"), n);
+  await call("citra", "resolutions.reopen", { year: Y });
+  n = (await call("citra", "notes.list")).body.filter((x: any) => x.title === `Resolusi ${Y}`);
+  ok("Notes", "Resolusi dibuka lagi → catatan tetap ada (permanen)", n.length === 1);
+  await call("citra", "resolutions.finalize", { year: Y });
+  ok("Notes", "Tidak terlihat orang lain", !(await call("andi", "notes.list")).body.some((x: any) => x.title === `Resolusi ${Y}`));
+}
 
 // ---------- 5. Privasi & peran ----------
 r = await call("andi", "resolutions.save", { id: copy.id, content: "dibajak" });

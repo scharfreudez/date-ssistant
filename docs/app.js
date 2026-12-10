@@ -1,7 +1,7 @@
 /* DATE-ssistant — Telegram Mini App (vanilla JS, tanpa build step) */
 (() => {
   "use strict";
-  const CFG = Object.assign({ version: 13 }, window.DATE_CONFIG || {});
+  const CFG = Object.assign({ version: 14 }, window.DATE_CONFIG || {});
   const TG = window.Telegram && window.Telegram.WebApp;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -99,10 +99,9 @@
     { key: "events", label: "Acara" },
     { key: "duties", label: "Jadwal" },
     { key: "money", label: "Outstanding" },
-    { key: "resolutions", label: "Resolusi" },
     { key: "notes", label: "Notes" },
   ];
-  const VIEWS = TABS.map((t) => t.key).concat("team"); // "team" dibuka dari menu ⋯ (DL/CT)
+  const VIEWS = TABS.map((t) => t.key).concat("team", "resolutions"); // "team" (DL/CT) dan "resolutions" (fitur tambahan) dibuka dari menu ⋯
 
   // =====================================================================
   // UTIL
@@ -245,6 +244,7 @@
       <hr><button class="mi" data-act="edit-bank">Data diri &amp; rekening <span class="meta">${m.bank ? "Ubah" : "Belum diisi"}</span></button>
       <label class="mi check"><span>Pengingat 08.00, 12.00 &amp; 18.00</span><input type="checkbox" data-act="toggle-notif" ${m.notify_enabled ? "checked" : ""}/></label>
       ${!m.bot_started ? `<button class="mi" data-act="enable-notif">Aktifkan notifikasi bot <span class="pill warn">Belum aktif</span></button>` : ""}
+      <hr><button class="mi" data-goto="resolutions">✨ Resolusi tahunan <span class="meta">Fitur tambahan</span></button>
       <hr><button class="mi" data-act="copy" data-text="${m.telegram_id}">Telegram ID <span class="meta">${m.telegram_id}</span></button>
       <div class="mi" style="cursor:default">Peran <span class="meta">${esc(ROLE[m.role])}</span></div>
       ${m.is_lead ? `<hr><button class="mi" data-goto="team">Kelola tim &amp; peran <span class="meta">DL/CT</span></button>
@@ -1175,13 +1175,13 @@
     const steps = ["Tulis", "Submit", "Lihat pool", "Tetapkan"];
     const done = d.counts.submitted + d.counts.final, total = d.board.length;
     if (stage === "draft" && state.resSeg === "pool") state.resSeg = "mine";
-    let h = `<div class="row between" style="margin:6px 2px 12px"><div class="title hfont" style="font-size:18px">Resolusi ${d.year}</div>
+    let h = `<div class="row between" style="margin:6px 2px 12px"><div class="title hfont" style="font-size:18px">Resolusi ${d.year} <span class="pill">Fitur tambahan</span></div>
       <select id="res-year" style="width:auto;padding:6px 10px" aria-label="Tahun">${years.map((y) => `<option ${y === d.year ? "selected" : ""}>${y}</option>`).join("")}</select></div>
       <div class="card"><div class="stepper">${steps.map((s, i) => `<div class="st ${i < step || stage === "final" ? "done" : i === step ? "now" : ""}"><span>${i < step || stage === "final" ? "✓" : i + 1}</span>${s}</div>`).join("")}</div>
       <div class="meta" style="margin-top:10px">${
         stage === "draft" ? `Tulis resolusimu sendiri dulu (minimal ${d.min_submit}). Isinya pribadi. Setelah submit, kamu bisa melihat pool resolusi teman-teman tanpa nama untuk inspirasi.`
         : stage === "submitted" ? `Lihat pool, ambil yang menginspirasi, rapikan, lalu tetapkan. Sampai ditetapkan, resolusimu masih bisa diubah.`
-        : `Resolusimu sudah ditetapkan. Centang yang tercapai sepanjang tahun.`}</div>
+        : `Resolusimu sudah ditetapkan dan disalin ke Notes pribadimu ("Resolusi ${d.year}"). Centang yang tercapai sepanjang tahun.`}</div>
       <div class="meta" style="margin-top:6px"><b>${done} dari ${total}</b> anggota sudah submit.</div></div>
       <div class="seg"><button data-rseg="mine" class="${state.resSeg === "mine" ? "active" : ""}">Punyaku (${mine.length})</button>
       <button data-rseg="pool" class="${state.resSeg === "pool" ? "active" : ""}">${stage === "draft" ? "🔒 " : ""}Pool</button>
@@ -1482,7 +1482,7 @@
         return act(async () => { await api("resolutions.submit", { year: state.resYear }); hapticN("success"); toast("Tersubmit. Pool terbuka 🎉"); state.resSeg = "pool"; await reloadAll("resolutions"); });
       case "res-final":
         if (!(await confirmBox(`Tetapkan ${state.resolutions.mine.length} resolusi ini untuk ${state.resYear}? Setelah ditetapkan, daftar dikunci (bisa dibuka lagi lewat 'Ubah lagi').`))) return;
-        return act(async () => { await api("resolutions.finalize", { year: state.resYear }); hapticN("success"); toast("Resolusi ditetapkan 🙌"); state.resSeg = "mine"; await reloadAll("resolutions"); });
+        return act(async () => { await api("resolutions.finalize", { year: state.resYear }); hapticN("success"); toast("Resolusi ditetapkan & disalin ke Notes 🙌"); state.resSeg = "mine"; await reloadAll("resolutions"); });
       case "res-reopen":
         if (!(await confirmBox("Buka lagi resolusimu untuk diubah? Statusmu di papan kembali menjadi 'Sudah submit' sampai kamu tetapkan lagi."))) return;
         return act(async () => { await api("resolutions.reopen", { year: state.resYear }); await reloadAll("resolutions"); });

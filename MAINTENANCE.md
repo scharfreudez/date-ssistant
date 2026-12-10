@@ -6,11 +6,11 @@
 - Hindari: 07.45–08.15, 11.45–12.15, 17.45–18.15 (pengingat) dan Kamis 18.30–21.30 (DATE).
 
 ## Antrean deploy
-Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jendela berikutnya.
+Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jendela berikutnya. Baris berstatus **Siap deploy** dipasang otomatis oleh tugas terjadwal; status lain diabaikan.
 
 | Commit | Isi | Status |
 |---|---|---|
-| 8e4a611b78df6fbc277366213ec9bd4a02776aa4 | Kunci per tanggal (anti acara ganda), online tanpa Konsumsi, anggota belum aktif dibedakan, batas waktu Telegram 15 dtk, log durasi pengingat | Menunggu persetujuan Fer |
+| 8e4a611b78df6fbc277366213ec9bd4a02776aa4 | Kunci per tanggal (anti acara ganda), online tanpa Konsumsi, anggota belum aktif dibedakan, batas waktu Telegram 15 dtk, log durasi pengingat | Terpasang 11 Des 2026 00.15 (function v11) |
 
 ## Cara deploy
 1. Pastikan commit sudah ada di `main` dan semua simulasi lulus (`tests/`).

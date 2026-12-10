@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 export DATE_BOT_TOKEN=123:TEST SUPABASE_DB_URL=postgres://postgres:pw@localhost:5432/dtest SUPABASE_URL=http://storage.mock SUPABASE_SERVICE_ROLE_KEY=x
 DENO=${DENO:-$(command -v deno || echo /home/claude/.npm-global/bin/deno)}
 OUT=${OUT_DIR:-/tmp/date-tests}; mkdir -p "$OUT"
-LIST=${*:-"jadwal kasus_pinggir mingguan resolusi bill peran+backup hitung demo"}
+LIST=${*:-"jadwal kasus_pinggir minggu_penuh mingguan resolusi bill peran+backup hitung demo"}
 gagal=0
 run() { # nama, file...
   local n=$1; shift; local f; local bad=0 good=0

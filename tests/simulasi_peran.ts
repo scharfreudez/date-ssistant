@@ -125,6 +125,16 @@ const who = Object.entries(U).filter(([, u]) => sent(u.id).length).map(([k]) => 
 ok("Pengingat", "18.00: hanya yang punya tindak lanjut (bukan Citra yang sudah beres, bukan orang asing)", !who.includes("citra") && !who.includes("asing"), { who, n });
 log.push("   pengingat terkirim ke: " + who.join(", "));
 
+// ===== 8b. Pengingat manual DL/CT =====
+r = await call("dewi", "reminders.send", {});
+ok("Pengingat manual", "DM tidak boleh memicu pengingat manual (403)", r.status === 403);
+tg.length = 0;
+r = await call("fer", "reminders.send", {});
+ok("Pengingat manual", "DL memicu: terkirim ke yang punya tindak lanjut, bukan Citra/orang asing", r.status === 200 && r.body.sent > 0 && !sent(U.citra.id).length && !sent(U.asing.id).length, r.body);
+const again = await call("fer", "reminders.send", {});
+ok("Pengingat manual", "Tekan lagi langsung → ditolak 429 (jeda 5 menit)", again.status === 429, again.body);
+await realFetch("http://localhost:8000/date/notify", { method: "POST", headers: { "content-type": "application/json", "x-cron-secret": "testcron" }, body: '{"slot":"sore","dry_run":true}' });
+
 // ===== 9. Nonaktifkan bendahara =====
 r = await call("fer", "members.set_status", { id: id("Andi"), status: "inactive" });
 r = await call("dewi", "home");

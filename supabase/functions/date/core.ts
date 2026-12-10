@@ -283,15 +283,16 @@ export const dutyButtons = (d: Pick<Duty, "id" | "role">) => [
 
 /** Susun pesan reminder; null jika tidak ada yang perlu ditindaklanjuti (=> tidak kirim apa pun). */
 /** money=false: bagian hutang/bukti transfer tidak ikut (pengingat uang hanya tanggal 25 & 1, jam 08.00). */
-export function buildReminder(m: Member, p: Pending, slot: "pagi" | "siang" | "sore", money = true) {
+export function buildReminder(m: Member, p: Pending, slot: "pagi" | "siang" | "sore" | "manual", money = true) {
   if (!money) p = { ...p, outstanding: [], outstandingUnpaidTotal: 0, toVerify: [] };
   const unpaid = p.outstanding.filter((i) => i.status === "unpaid");
-  const showToday = slot === "pagi" ? p.todayHadir : [];
-  const dutyToday = slot === "pagi" ? p.dutiesToday : [];
+  const morning = slot === "pagi" || slot === "manual"; // pagi & kirim manual memuat acara hari ini
+  const showToday = morning ? p.todayHadir : [];
+  const dutyToday = morning ? p.dutiesToday : [];
   if (!unpaid.length && !p.unconfirmed.length && !p.toVerify.length && !p.dutiesPending.length &&
     !showToday.length && !dutyToday.length) return null;
 
-  const L: string[] = [`${slot === "pagi" ? "Selamat pagi" : slot === "siang" ? "Selamat siang" : "Selamat sore"}, ${esc(m.first_name || "teman")} 👋`];
+  const L: string[] = [`${slot === "pagi" ? "Selamat pagi" : slot === "siang" ? "Selamat siang" : slot === "sore" ? "Selamat sore" : "Halo"}, ${esc(m.first_name || "teman")} 👋`];
   if (showToday.length || dutyToday.length) {
     L.push("", "🙌 <b>Hari ini kita ketemu</b>");
     for (const e of showToday) L.push(`• ${esc(e.title)} — ${fmtDateTime(e.starts_at)}${whereLine(e) ? ` · ${whereLine(e)}` : ""}`);
@@ -357,7 +358,7 @@ export function rsvpFollowUp(ev: EventRow, status: "hadir" | "tidak") {
   return {
     text: `Sip, tercatat <b>hadir</b> di ${esc(ev.title)} (${fmtDateTime(ev.starts_at)}).` +
       (whereLine(ev) ? `\n${whereLine(ev)}` : "") +
-      (link ? "\n\nLanjut isi absen di aplikasi myJPCC ya 👇" : ""),
+      (link ? `\n\nLanjut isi absen di aplikasi myJPCC ya 👇\nKalau malah terbuka halaman depan, salin link ini (ketuk untuk menyalin) lalu buka lewat browser/app: <code>${esc(link)}</code>` : ""),
     reply_markup: rows.length ? { inline_keyboard: rows } : undefined,
   };
 }

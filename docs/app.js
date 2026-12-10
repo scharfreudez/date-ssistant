@@ -1,7 +1,7 @@
 /* DATE-ssistant — Telegram Mini App (vanilla JS, tanpa build step) */
 (() => {
   "use strict";
-  const CFG = Object.assign({ version: 12 }, window.DATE_CONFIG || {});
+  const CFG = Object.assign({ version: 13 }, window.DATE_CONFIG || {});
   const TG = window.Telegram && window.Telegram.WebApp;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -374,7 +374,7 @@
       h += `<div class="group-title">Hari ini</div>`;
       h += p.todayHadir.map((e) => `<div class="card"><div class="title">${esc(e.title)}</div>
         <div class="meta">${fmt(e.starts_at)}${where(e)}</div>
-        <div class="actions">${joinBtn(e)}${absenUrl(e) ? `<button class="btn primary sm" data-act="absen" data-url="${esc(absenUrl(e))}">📝 Absen di myJPCC</button>` : ""}
+        <div class="actions">${joinBtn(e)}${absenUrl(e) ? `<button class="btn primary sm" data-act="absen" data-url="${esc(absenUrl(e))}">📝 Absen di myJPCC</button><button class="btn sm" data-act="copy" data-text="${esc(absenUrl(e))}">📋 Salin link</button>` : ""}
           <button class="btn sm" data-act="event-notes" data-id="${e.id}">Notes acara</button></div></div>`).join("");
       h += p.dutiesToday.map((d) => `<div class="card"><div class="pills"><span class="pill accent">Tugasmu</span></div>
         <div class="title">${esc(d.role)}</div><div class="meta">${esc(d.event.title)}${d.partners.length ? " · bareng " + esc(d.partners.join(", ")) : ""}</div>
@@ -426,7 +426,7 @@
       <div class="title ${cancelled ? "strike" : ""}">${esc(e.title)}</div>
       <div class="meta">${fmt(e.starts_at)}${where(e)}</div>
       ${e.description ? `<div class="meta pre" style="margin-top:6px">${esc(e.description)}</div>` : ""}
-      ${lead() ? `<button class="btn link" style="padding-left:0;margin-top:4px" data-act="toggle-att" data-id="${e.id}">${c.hadir} hadir · ${c.tidak} tidak · ${c.belum} belum ${open ? "▴" : "▾"}</button>
+      ${lead() ? `<button class="btn link" style="padding-left:0;margin-top:4px" data-act="toggle-att" data-id="${e.id}">${c.hadir} hadir · ${c.tidak} tidak · ${c.belum} belum${c.belum && !open ? ` (${e.belum.slice(0, 3).map(esc).join(", ")}${c.belum > 3 ? ` +${c.belum - 3}` : ""})` : ""} ${open ? "▴" : "▾"}</button>
         ${open ? `<div class="names"><b>Hadir:</b> ${e.hadir.map(esc).join(", ") || "-"}<br>
           <b>Tidak:</b> ${e.tidak.map((t) => esc(t.name) + (t.reason ? ` (${esc(t.reason)})` : "")).join(", ") || "-"}<br>
           <b>Belum:</b> ${e.belum.map(esc).join(", ") || "-"}</div>` : ""}`
@@ -435,7 +435,7 @@
       ${!cancelled && !past ? `<div class="actions">
         <button class="btn sm ${e.my_status === "hadir" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="hadir" data-fx="stamp">✅ Hadir</button>
         <button class="btn sm ${e.my_status === "tidak" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-ask="1" data-fx="shake">Tidak bisa</button>
-        ${e.my_status === "hadir" && link ? `<button class="btn primary sm" data-act="absen" data-url="${esc(link)}">📝 Absen myJPCC</button>` : ""}
+        ${e.my_status === "hadir" && link ? `<button class="btn primary sm" data-act="absen" data-url="${esc(link)}">📝 Absen myJPCC</button><button class="btn sm" data-act="copy" data-text="${esc(link)}">📋 Salin link</button>` : ""}
         ${joinBtn(e)}
         ${notesBtn}
       </div>` : ""}
@@ -1284,7 +1284,8 @@
         <div class="grow"><div class="title ellipsis">${esc(m.name)}${m.id === me().id ? " (kamu)" : ""}</div>
           <div class="meta">${m.username ? "@" + esc(m.username) + " · " : ""}${m.bot_started ? "notifikasi aktif" : '<span class="late">belum /start bot</span>'}</div></div>
         <span class="meta">›</span></div>`;
-    let h = `<div class="meta" style="margin:2px 2px 8px">DL & CT melihat semua aktivitas. DM & Probation hanya melihat data miliknya.
+    let h = `<button class="btn block" data-act="send-reminders" style="margin-bottom:14px">🔔 Kirim pengingat sekarang</button>
+      <div class="meta" style="margin:2px 2px 8px">DL & CT melihat semua aktivitas. DM & Probation hanya melihat data miliknya.
       ${me().role === "ct" ? " Core Team bisa mengatur DM dan Probation." : ""} Ketuk nama untuk detail.</div>`;
     if (pending.length) {
       h += `<div class="group-title">Menunggu persetujuan <span class="pill warn">${pending.length}</span></div><div class="card flat">${pending.map((m) => `<div class="li">
@@ -1495,6 +1496,17 @@
           await api("members.approve", { id, accept });
           hapticN(accept ? "success" : "warning"); toast(accept ? "Diterima sebagai Probation" : "Ditolak");
           await reloadAll("team", "home");
+        });
+      case "send-reminders":
+        return openSheet("Kirim pengingat sekarang", `
+          <div class="meta" style="margin-bottom:12px">Dikirim ke semua anggota aktif yang punya hal untuk ditindaklanjuti: acara belum dikonfirmasi, tugas belum dijawab, dan acara hari ini. Anggota yang sudah beres tidak dikirimi apa pun. Jeda minimal 5 menit antar pengiriman.</div>
+          <label class="mi check"><span>Sertakan hutang &amp; bukti transfer</span><input type="checkbox" id="rm-money"/></label>
+          <button class="btn primary block" id="rm-go" style="margin-top:14px">Kirim sekarang</button>`, (sh) => {
+          $("#rm-go", sh).onclick = () => act(async () => {
+            const r = await api("reminders.send", { money: $("#rm-money", sh).checked });
+            hapticN("success"); closeSheet();
+            toast(`Terkirim ke ${r.sent} orang · ${r.nothing_pending} sudah beres${r.failed ? ` · ${r.failed} gagal` : ""}${r.muted ? ` · ${r.muted} mute` : ""}`);
+          });
         });
       case "nudge-event":
         if (!(await confirmBox(`Kirim pengingat sekarang ke ${el.dataset.n} orang yang belum konfirmasi?`))) return;

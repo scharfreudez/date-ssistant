@@ -2,7 +2,7 @@
 // Aturan visibilitas: DL & CT melihat semuanya; DM & Probation hanya melihat data miliknya sendiri.
 import { BUCKET, config, invalidateConfig, storage } from "./db.ts";
 import {
-  activeLeads, activeMembers, approveMember, bankLine, broadcastEvent, decidePayment, db, loadRuntime, dutyAccess, HttpError, isActive, isLead,
+  activeLeads, activeMembers, approveMember, bankLine, broadcastEvent, buildReminder, decidePayment, db, loadRuntime, dutyAccess, HttpError, isActive, isLead,
   memberName, must, notifyDutyAssigned, planningStatus, rsvpButtons,
   pendingFor, respondDuty, ROLE_LABEL, sendTo, setRsvp, snapshot, THEMES, upsertMember,
   type Bill, type BillItem, type Duty, type DutyAssignee, type EventRow, type Member, type Payment, type Role,
@@ -231,6 +231,26 @@ const handlers: Record<string, Handler> = {
     must(await db.from("settings").upsert({ key: "skip_date", value: target }, { onConflict: "key" }));
     invalidateConfig();
     return { ok: true };
+  },
+
+  /** DL/CT: kirim pengingat sekarang ke semua anggota yang punya hal untuk ditindaklanjuti (di luar jadwal rutin). */
+  async "reminders.send"(me, b) {
+    requireLead(me);
+    const COOLDOWN_MIN = 5; // cegah tekan berulang yang membanjiri anggota
+    const last = must(await db.from("settings").select("value").eq("key", "last_manual_reminder").maybeSingle()) as { value: string } | null;
+    const wait = last ? COOLDOWN_MIN * 60e3 - (Date.now() - Number(last.value)) : 0;
+    if (wait > 0) throw new HttpError(429, `Pengingat baru saja dikirim. Tunggu ${Math.ceil(wait / 60e3)} menit lagi.`);
+    must(await db.from("settings").upsert({ key: "last_manual_reminder", value: String(Date.now()) }, { onConflict: "key" }));
+    const money = b.money === true;
+    const s = await snapshot();
+    const out = { sent: 0, nothing_pending: 0, failed: 0, muted: 0 };
+    for (const m of s.members) {
+      if (!m.notify_enabled) { out.muted++; continue; }
+      const msg = buildReminder(m, pendingFor(s, m.id), "manual", money);
+      if (!msg) { out.nothing_pending++; continue; }
+      if ((await sendTo(m, msg.text, msg.reply_markup)).ok) out.sent++; else out.failed++;
+    }
+    return { ...out, total: s.members.length, money };
   },
 
   async "bot.ping"(me) {

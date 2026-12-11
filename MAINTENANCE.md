@@ -13,6 +13,7 @@
 | Frontend (`docs/`) | app v17 | 10 Des 2026 |
 | Migrasi terakhir | `20261210150000_date_schedule_swap` | 10 Des 2026 |
 | Cron | `date-notify-*` timeout 150 dtk + `date-warmup` 07.59/11.59/17.59 | 11 Des 2026 |
+| **Jeda notifikasi** | Semua pengingat terjadwal (`date-notify-*`, `date-warmup`) NONAKTIF atas permintaan Fer; aktif lagi otomatis oleh job `date-notify-resume` (3 Jan 2027 00.00 WIB). Tidak ada run pengingat selama jeda = normal, bukan masalah. Notifikasi langsung (tagihan baru, bukti, approve) tetap jalan. | 11 Des 2026 – 2 Jan 2027 |
 
 ## Uji sebelum rilis
 `bash tests/run_all.sh` → harus "SEMUA LULUS". Perubahan tampilan: `python3 tests/audit_ui.py` → 0 masalah.

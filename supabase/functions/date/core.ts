@@ -21,7 +21,7 @@ export class HttpError extends Error {
 
 export type Role = "dl" | "ct" | "dm" | "probation";
 export const ROLE_LABEL: Record<Role, string> = { dl: "Date Leader", ct: "Core Team", dm: "Date Member", probation: "Probation" };
-export const THEMES = ["professional", "clean", "dark", "cute", "classic"];
+export const THEMES = ["professional", "clean", "dark", "cute", "classic", "motion"];
 
 export type Member = {
   id: string; telegram_id: number; username: string | null; first_name: string; last_name: string | null;

@@ -24,6 +24,7 @@ Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jende
 | Commit | Isi | Status |
 |---|---|---|
 | 8e4a611b78df6fbc277366213ec9bd4a02776aa4 | Kunci per tanggal (anti acara ganda), online tanpa Konsumsi, anggota belum aktif dibedakan, batas waktu Telegram 15 dtk, log durasi pengingat | Terpasang 11 Des 2026 00.15 (function v11) |
+| b0af918613c8d2c14acc93b5f15e61ab6c08fb40 | Tema tambahan "Motion / Halus" (frontend v18 sudah live via Pages; function hanya perlu `core.ts` THEMES + "motion"). Tema lama tidak diubah. | Siap deploy |
 
 ## Cara deploy
 1. Pastikan commit sudah ada di `main` dan semua simulasi lulus (`tests/`).

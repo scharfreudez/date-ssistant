@@ -9,8 +9,8 @@
 ## Status terpasang
 | Komponen | Versi | Sejak |
 |---|---|---|
-| Edge Function `date` | v11, pembungkus @ 8e4a611 | 11 Des 2026 00.15 |
-| Frontend (`docs/`) | app v17 | 10 Des 2026 |
+| Edge Function `date` | v12, pembungkus @ b0af918 | 14 Des 2026 19.10 |
+| Frontend (`docs/`) | app v18 (tema tambahan Motion) | 14 Des 2026 |
 | Migrasi terakhir | `20261210150000_date_schedule_swap` | 10 Des 2026 |
 | Cron | `date-notify-*` timeout 150 dtk + `date-warmup` 07.59/11.59/17.59 | 11 Des 2026 |
 | **Jeda notifikasi** | Semua pengingat terjadwal (`date-notify-*`, `date-warmup`) NONAKTIF atas permintaan Fer; aktif lagi otomatis oleh job `date-notify-resume` (3 Jan 2027 00.00 WIB). Tidak ada run pengingat selama jeda = normal, bukan masalah. Notifikasi langsung (tagihan baru, bukti, approve) tetap jalan. | 11 Des 2026 – 2 Jan 2027 |
@@ -24,7 +24,7 @@ Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jende
 | Commit | Isi | Status |
 |---|---|---|
 | 8e4a611b78df6fbc277366213ec9bd4a02776aa4 | Kunci per tanggal (anti acara ganda), online tanpa Konsumsi, anggota belum aktif dibedakan, batas waktu Telegram 15 dtk, log durasi pengingat | Terpasang 11 Des 2026 00.15 (function v11) |
-| b0af918613c8d2c14acc93b5f15e61ab6c08fb40 | Tema tambahan "Motion / Halus" (frontend v18 sudah live via Pages; function hanya perlu `core.ts` THEMES + "motion"). Tema lama tidak diubah. | Siap deploy |
+| b0af918613c8d2c14acc93b5f15e61ab6c08fb40 | Tema tambahan "Motion / Halus" (frontend v18 sudah live via Pages; function hanya perlu `core.ts` THEMES + "motion"). Tema lama tidak diubah. | Terpasang 14 Des 2026 19.10 (function v12, disetujui Fer di chat) |
 
 ## Cara deploy
 1. Pastikan commit sudah ada di `main` dan semua simulasi lulus (`tests/`).

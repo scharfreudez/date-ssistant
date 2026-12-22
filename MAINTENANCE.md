@@ -26,6 +26,8 @@ Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jende
 | 8e4a611b78df6fbc277366213ec9bd4a02776aa4 | Kunci per tanggal (anti acara ganda), online tanpa Konsumsi, anggota belum aktif dibedakan, batas waktu Telegram 15 dtk, log durasi pengingat | Terpasang 11 Des 2026 00.15 (function v11) |
 | b0af918613c8d2c14acc93b5f15e61ab6c08fb40 | Tema tambahan "Motion / Halus" (frontend v18 sudah live via Pages; function hanya perlu `core.ts` THEMES + "motion"). Tema lama tidak diubah. | Terpasang 14 Des 2026 19.10 (function v12, disetujui Fer di chat) |
 
+**Belum disetujui untuk dipasang:** uang kas (branch `kas-klaim`), butuh migrasi `20261222120000_date_kas_klaim` lebih dulu, lalu function, lalu frontend v19.
+
 ## Cara deploy
 1. Pastikan commit sudah ada di `main` dan semua simulasi lulus (`tests/`).
 2. Deploy function `date` (verify_jwt **false**) berisi satu `index.ts` pembungkus yang mengimpor `api.ts`, `bot.ts`, `notify.ts`, `health.ts`, `backup.ts` dari `https://raw.githubusercontent.com/scharfreudez/date-ssistant/<sha>/supabase/functions/date/`.

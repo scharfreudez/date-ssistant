@@ -1,5 +1,6 @@
 // Webhook Telegram bot: /start, /status, tombol RSVP, tombol konfirmasi transfer.
 // GET ?setup=<CRON_SECRET> => daftarkan webhook, menu button, dan daftar perintah.
+import { confirmClaim } from "./kas.ts";
 import {
   activeLeads, approveMember, buildReminder, dayLabel, respondSwap, decidePayment, db, eventsOnDay, isActive, isLead, loadRuntime, memberName, quickCreateWeekly, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
   setRsvp, snapshot, upsertMember,
@@ -148,6 +149,11 @@ async function handleCallback(cq: any) {
           text: !res.changed ? `Sudah diproses sebelumnya (${res.payment.status}).` : accept ? "✅ Approved. Hutangnya selesai." : "Oke, hutangnya dibuka lagi dan pengirim diminta cek & upload ulang.",
         });
       }
+    } else if (type === "k") { // pengaju klaim menjawab: uangnya sudah masuk atau belum
+      const accept = val === "ok";
+      const res = await confirmClaim(id, me, accept);
+      await answer(!res.changed ? "Sudah diproses sebelumnya" : accept ? "Tercatat sudah masuk ✅" : "Tercatat belum masuk");
+      if (cq.message) await tg("editMessageReplyMarkup", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
     } else {
       await answer("Tombol tidak dikenal");
     }

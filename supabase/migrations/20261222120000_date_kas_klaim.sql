@@ -1,0 +1,68 @@
+-- Uang kas: klaim pengeluaran, tagihan dari template (ditahan dulu untuk cek akhir), dan pengingatnya.
+-- Hanya menambah tabel/pengaturan; tidak mengubah data yang ada.
+
+-- Klaim ke kas. review = ditahan, menunggu pengaju menjalankan sendiri.
+create table date.claims (
+  id            uuid primary key default gen_random_uuid(),
+  claimant_id   uuid not null references date.members(id),
+  category      text not null check (category in ('snack','kue','lain')),
+  title         text not null check (length(title) between 1 and 120),
+  event_id      uuid references date.events(id) on delete set null,
+  amount        bigint not null check (amount > 0 and amount <= 100000000),
+  budget        bigint check (budget >= 0),
+  note          text check (length(note) <= 300),
+  receipt_path  text not null,
+  receipt_hash  text check (length(receipt_hash) <= 64),
+  status        text not null default 'review'
+                check (status in ('review','submitted','needs_fix','paid','not_received','done','cancelled')),
+  reason        text check (length(reason) <= 300),
+  payout_path   text,
+  paid_by       uuid references date.members(id),
+  created_at    timestamptz not null default now(),
+  submitted_at  timestamptz,
+  paid_at       timestamptz,
+  closed_at     timestamptz
+);
+create index claims_claimant_idx on date.claims (claimant_id);
+create index claims_event_idx on date.claims (event_id);
+create index claims_paid_by_idx on date.claims (paid_by);
+create index claims_status_idx on date.claims (status);
+
+-- Tagihan dari Excel/teks. rows = JSON [{name, amount}] apa adanya, supaya bisa diperiksa ulang.
+create table date.bill_drafts (
+  id            uuid primary key default gen_random_uuid(),
+  created_by    uuid not null references date.members(id),
+  kind          text not null check (kind in ('patungan','kas','piutang')),
+  title         text not null check (length(title) between 1 and 120),
+  creditor_id   uuid not null references date.members(id),
+  due_date      date,
+  total         bigint not null check (total >= 0),
+  rows          text not null,
+  shot_path     text,
+  shot_hash     text check (length(shot_hash) <= 64),
+  status        text not null default 'review' check (status in ('review','sent','cancelled')),
+  bill_id       uuid references date.bills(id) on delete set null,
+  created_at    timestamptz not null default now(),
+  decided_at    timestamptz
+);
+create index bill_drafts_created_by_idx on date.bill_drafts (created_by);
+create index bill_drafts_creditor_idx on date.bill_drafts (creditor_id);
+create index bill_drafts_bill_idx on date.bill_drafts (bill_id);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['claims','bill_drafts'] loop
+    execute format('alter table date.%I enable row level security', t);
+    execute format('revoke all on date.%I from anon, authenticated', t);
+  end loop;
+end $$;
+
+alter table date.notification_log drop constraint notification_log_slot_check;
+alter table date.notification_log add constraint notification_log_slot_check
+  check (slot in ('pagi','siang','sore','plan','plan_sore','klaim'));
+
+-- kas_holder_id kosong = Date Leader aktif yang paling lama terdaftar.
+insert into date.settings (key, value) values
+  ('kas_holder_id', ''), ('kas_opening', '0'), ('kas_snack_per_person', '20000'), ('kas_cake_budget', '200000')
+on conflict (key) do nothing;

@@ -56,6 +56,7 @@ const DATA={
  'event_notes.list':{event:{id:'e1',title:'DATE Mingguan',starts_at:iso(50),location:'Kopi Tuku Cipete',status:'scheduled'},notes:[
    {id:'en1',body:'Pertanyaan diskusi:\n1. Warisan iman apa yang kamu terima?\n2. Siapa yang sedang kamu muridkan?\nBacaan: https://alkitab.mobi/tb/2Ti/2/',created_at:iso(-3),edited:false,name:'Ferdinand',duty_roles:['Firman / Sharing'],mine:true,can_delete:true},
    {id:'en2',body:'Aku bawa link video pendek: https://youtu.be/xyz123',created_at:iso(-2),edited:true,name:'Citra Lestari',duty_roles:[],mine:false,can_delete:LEAD}]},
+ 'kas.home':{holder:{id:'me',name:'Ferdinand',me:ROLE==='dl'},my_bank:'BCA 123',saldo:1015000,events:[{id:'e1',title:'DATE Mingguan',starts_at:iso(50)}],drafts:[{id:'dr1',kind:'patungan',title:'Makan malam',total:240000}],claims:[{id:'c1',title:'Snack DATE Mingguan',amount:185000,budget:160000,status:'submitted',mine:false,claimant_name:'Dewi Anggraini',bank:'BCA 1'},{id:'c2',title:'Kue ulang tahun Andi',amount:200000,status:'paid',mine:true,has_payout:true,claimant_name:'Ferdinand'},{id:'c3',title:'Tisu',amount:20000,status:'needs_fix',reason:'Struk tidak jelas',mine:true,claimant_name:'Ferdinand'}]},
  'notes.list':[{id:'n1',title:'Ide topik DATE Januari',body:'Resolusi rohani, disiplin doa pagi',pinned:true,updated_at:iso(-30)}],
 };
 window.fetch=async(u,o)=>{const b=typeof o.body==='string'?JSON.parse(o.body):{action:'upload'};window.__calls[b.action]=(window.__calls[b.action]||0)+1;
@@ -107,7 +108,7 @@ async def main():
                 for t in tabs:
                     await pg.click(f'.tab[data-tab="{t}"]'); await pg.wait_for_timeout(450)
                     if t == "money":
-                        for seg in ["pay","approve","managed"]:
+                        for seg in ["pay","approve","managed","claims"]:
                             await pg.click(f'[data-seg="{seg}"]'); await pg.wait_for_timeout(100)
                             for x in await pg.evaluate(AUDIT): problems.append((theme, role, vp[0], f"{t}/{seg}", x))
                     elif t == "resolutions":
@@ -229,4 +230,4 @@ async def main():
         print("JS errors:", errors[:5])
         print("contrast/layout problems:", len(problems))
         for x in problems[:40]: print(x)
-asyncio.run(main())
+if __name__ == '__main__': asyncio.run(main())

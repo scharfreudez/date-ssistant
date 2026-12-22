@@ -240,7 +240,7 @@ G.__tgFail = new Set();
 await sql`update date.members set bot_started = true where id = ${id("Fer")}`;
 // acara lewat
 await sql`delete from date.duty_swaps`;
-await sql`update date.events set starts_at = now() - interval '2 days' where id = ${evId}`;
+await sql`update date.events set starts_at = ${new Date(Date.now() - 2 * 864e5).toISOString()} where id = ${evId}`;
 r = await call("eka", "duties.swap_request", { duty_id: duty.id, to_member_id: id("Fer") });
 ok("Pengganti", "Acara sudah lewat → tidak bisa cari pengganti", r.status === 400 && /sudah lewat/.test(r.body.error), r);
 r = await call("andi", "events.repeat", { id: evId });

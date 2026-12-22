@@ -350,9 +350,17 @@
   // DATA & NAVIGASI
   // =====================================================================
   const load = {
-    home: async () => { state.home = await api("home"); if (state.home.config && state.home.config.myjpcc_url) CFG.myjpccUrl = state.home.config.myjpcc_url; return state.home; },
+    kas: async () => (state.kas = await api("kas.home")),
+    home: async () => {
+      [state.home] = await Promise.all([api("home"), api("kas.home").then((k) => { state.kas = k; }).catch(() => { state.kas ||= null; })]); if (state.home.config && state.home.config.myjpcc_url) CFG.myjpccUrl = state.home.config.myjpcc_url;
+      return state.home;
+    },
     members: async () => (state.members = await api("members.list")),
-    bills: async () => { state.paySel = null; return (state.bills = await api("bills.list")); },
+    bills: async () => {
+      state.paySel = null;
+      const [b] = await Promise.all([api("bills.list"), load.kas().catch(() => {})]);
+      return (state.bills = b);
+    },
     events: async () => (state.events = await api("events.list")),
     duties: async () => (state.duties = await api("duties.list")),
     notes: async () => (state.notes = await api("notes.list")),
@@ -374,7 +382,7 @@
       home: 0,
       events: p.unconfirmed.length,
       duties: p.dutiesPending.length,
-      money: p.outstanding.filter((i) => i.status === "unpaid").length + p.toVerify.length,
+      money: p.outstanding.filter((i) => i.status === "unpaid").length + p.toVerify.length + kasTodoCount(),
     };
   }
   function renderTabs() {
@@ -435,7 +443,7 @@
   RENDER.home = () => {
     const p = state.home.pending;
     const unpaid = p.outstanding.filter((i) => i.status === "unpaid");
-    const nothing = !unpaid.length && !p.unconfirmed.length && !p.toVerify.length && !p.todayHadir.length && !p.dutiesPending.length && !p.dutiesToday.length;
+    const nothing = !kasTodoCount() && !unpaid.length && !p.unconfirmed.length && !p.toVerify.length && !p.todayHadir.length && !p.dutiesPending.length && !p.dutiesToday.length;
     let h = "";
     const L = state.home.lead;
     if (L && L.plan) {
@@ -481,6 +489,7 @@
         <div class="actions"><button class="btn primary sm" data-act="rsvp" data-id="${e.id}" data-status="hadir" data-fx="stamp">✅ Hadir</button>
           <button class="btn sm" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-fx="shake">Tidak bisa</button></div></div>`).join("");
     }
+    if (state.kas) h += kasTodoHtml();
     if (p.outstanding.length) {
       h += `<div class="group-title">Outstanding yang perlu ditransfer <button class="btn link" data-goto="money">Lihat semua</button></div><div class="card flat">`;
       h += p.outstanding.map((i) => `<div class="li row"><div class="grow"><div class="title ellipsis">${esc(i.title)}</div>
@@ -855,6 +864,217 @@
   }
 
   // =====================================================================
+  // UANG KAS: klaim, tagihan dari template (ditahan untuk cek akhir), laporan
+  // =====================================================================
+  const CLAIM_ST = {
+    review: ["Ditahan, belum dijalankan", "warn"], submitted: ["Menunggu dibayar", "warn"], needs_fix: ["Perlu diperbaiki", "danger"],
+    paid: ["Sudah ditransfer, cek rekening", "accent"], not_received: ["Belum masuk, dicek ulang", "danger"], done: ["Selesai", "ok"],
+  };
+  const claimPill = (s) => `<span class="pill ${CLAIM_ST[s][1]}">${CLAIM_ST[s][0]}</span>`;
+  /** Yang menunggu tindakan saya: bayar klaim, jawab transfer, perbaiki, atau jalankan yang masih ditahan. */
+  function kasTodo() {
+    const k = state.kas;
+    if (!k) return { pay: [], mine: [], drafts: [] };
+    return {
+      pay: k.holder.me ? k.claims.filter((c) => c.status === "submitted" || c.status === "not_received") : [],
+      mine: k.claims.filter((c) => c.mine && ["review", "needs_fix", "paid"].includes(c.status)), drafts: k.drafts,
+    };
+  }
+  const kasTodoCount = () => { const t = kasTodo(); return t.pay.length + t.mine.length + t.drafts.length; };
+  function claimCard(c) {
+    const todoPay = state.kas.holder.me && (c.status === "submitted" || c.status === "not_received");
+    let a = "";
+    if (c.mine && c.status === "review") a = `<button class="btn primary" data-act="claim-review" data-id="${c.id}">Cek dan jalankan</button>`;
+    else if (c.mine && c.status === "needs_fix") a = `<button class="btn primary" data-act="claim-edit" data-id="${c.id}">Perbaiki klaim</button>`;
+    else if (c.mine && c.status === "paid") a = `<button class="btn primary" data-act="claim-ok" data-id="${c.id}" data-fx="stamp">Sudah masuk</button><button class="btn" data-act="claim-no" data-id="${c.id}" data-fx="shake">Belum masuk</button>`;
+    if (todoPay) a = `<button class="btn primary" data-act="claim-pay" data-id="${c.id}">Cek dan bayar</button>`;
+    return `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills">${claimPill(c.status)}</div>
+        <div class="title">${c.mine ? "" : esc(c.claimant_name) + ": "}${esc(c.title)}</div>
+        ${c.status === "needs_fix" && c.reason ? `<div class="meta late">“${esc(c.reason)}”</div>` : ""}</div><div class="amount">${rp(c.amount)}</div></div>
+      <div class="actions">${a}<button class="btn link" data-act="claim-img" data-id="${c.id}">Struk</button>${c.has_payout ? `<button class="btn link" data-act="claim-img" data-id="${c.id}" data-which="payout">Bukti transfer</button>` : ""}
+        ${c.mine && ["review", "needs_fix", "submitted"].includes(c.status) ? `<button class="btn link danger-text" data-act="claim-cancel" data-id="${c.id}">Batalkan</button>` : ""}</div></div>`;
+  }
+  const draftCard = (d) => `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill warn">Ditahan, belum dijalankan</span></div>
+      <div class="title">${esc(d.title)}</div><div class="meta">${KIND[d.kind]}</div></div><div class="amount">${rp(d.total)}</div></div>
+    <div class="actions"><button class="btn primary" data-act="draft-review" data-id="${d.id}">Cek dan jalankan</button></div></div>`;
+  function kasTodoHtml() {
+    const t = kasTodo();
+    return (t.pay.length ? `<div class="group-title">Klaim perlu kamu bayar</div>` + t.pay.map(claimCard).join("") : "")
+      + (t.mine.length || t.drafts.length ? `<div class="group-title">Perlu kamu selesaikan</div>` + t.mine.map(claimCard).join("") + t.drafts.map(draftCard).join("") : "");
+  }
+  function claimsHtml() {
+    const k = state.kas, t = new Set([...kasTodo().pay, ...kasTodo().mine].map((c) => c.id)), rest = k.claims.filter((c) => !t.has(c.id));
+    return `<button class="btn primary block" style="margin:0 0 18px" data-act="claim-new">Klaim ke kas</button>${kasTodoHtml()}
+      ${rest.length ? `<div class="group-title">Riwayat klaim</div>` + rest.slice(0, 30).map(claimCard).join("") : ""}
+      ${k.claims.length || k.drafts.length ? "" : `<div class="card empty">Belum ada klaim. Belanja snack atau kue pakai uangmu dulu, lalu klaim di sini.</div>`}`;
+  }
+
+  const issuesHtml = (r) => r.issues.length
+    ? r.issues.map((i) => `<div class="issue ${i.level}"><b>${i.level === "error" ? "Harus diperbaiki" : "Perlu dicek"}</b>${esc(i.text)}</div>`).join("")
+    : `<div class="issue ok"><b>Tidak ada masalah</b>Tidak ditemukan yang dobel atau salah.</div>`;
+  /** Cek akhir: tidak ada yang terkirim sebelum pengunggah menekan Jalankan. */
+  function reviewSheet(title, body, r, runLabel, { run, edit, cancel }) {
+    const warn = r.can_run && r.issues.length > 0;
+    openSheet(title, `<div class="meta" style="margin-bottom:12px">Masih ditahan. Belum ada yang dikabari.</div>${issuesHtml(r)}${body}
+      ${warn ? `<label class="check"><input type="checkbox" id="rv-ok"/><span>Sudah saya cek, tetap lanjutkan</span></label>` : ""}
+      <button class="btn primary block" id="rv-run" ${r.can_run && !warn ? "" : "disabled"}>${runLabel}</button>
+      <div class="actions"><button class="btn" id="rv-edit">Ubah</button><button class="btn link danger-text" id="rv-cancel">Batalkan</button></div>`, (el) => {
+      const ok = $("#rv-ok", el);
+      if (ok) ok.onchange = () => { $("#rv-run", el).disabled = !ok.checked; };
+      $("#rv-run", el).onclick = () => act(async () => { const m = await run(!!(ok && ok.checked)); hapticN("success"); closeSheet(); toast(m); await reloadAll("bills", "home"); });
+      $("#rv-edit", el).onclick = () => edit();
+      $("#rv-cancel", el).onclick = async () => {
+        if (!(await confirmBox("Batalkan dan buang yang ditahan ini?"))) return;
+        act(async () => { await cancel(); closeSheet(); toast("Dibatalkan"); await reloadAll("bills", "home"); });
+      };
+    });
+  }
+  function claimReviewSheet({ claim: c, review: r }) {
+    const self = state.kas.holder.me;
+    reviewSheet("Cek akhir klaim", `<div class="card" style="box-shadow:none;background:var(--surface2)"><div class="row between"><b>${esc(c.title)}</b><b>${rp(c.amount)}</b></div>
+        ${c.budget ? `<div class="meta">Budget ${rp(c.budget)}</div>` : ""}<div class="meta">Diganti ke ${esc(state.kas.my_bank || "rekening belum diisi")}</div>
+        <button class="btn link" data-act="claim-img" data-id="${c.id}">Lihat struk</button></div>`, r, `Jalankan klaim ${rp(c.amount)}`, {
+      run: async (checked) => { await api("claims.run", { id: c.id, checked }); state.moneySeg = "claims"; return self ? "Klaim masuk ke daftar bayarmu" : `Terkirim ke ${state.kas.holder.name}`; },
+      edit: () => claimSheet(c), cancel: () => api("claims.cancel", { id: c.id }),
+    });
+  }
+  function claimSheet(c) {
+    const ev = state.kas.events, evs = c && c.event_id && !ev.some((e) => e.id === c.event_id) ? [{ id: c.event_id, title: c.title }, ...ev] : ev;
+    let cat = c ? c.category : evs.length ? "snack" : "kue", file = null;
+    const LB = { kue: "Siapa yang ulang tahun?", lain: "Untuk keperluan apa?" };
+    openSheet(c ? "Ubah klaim" : "Klaim ke kas", `
+      <div class="field"><span class="flabel">Untuk apa?</span><div class="chips">${[["snack", "Snack DATE"], ["kue", "Kue ulang tahun"], ["lain", "Lainnya"]].map(([k, l]) =>
+        `<button class="chip" data-cat="${k}" aria-pressed="${k === cat}">${l}</button>`).join("")}</div></div>
+      <label class="field" id="cl-ev"><span>Acara</span><select id="cl-event">${evs.map((e) => `<option value="${e.id}" ${c && c.event_id === e.id ? "selected" : ""}>${esc(e.title)}${e.starts_at ? `, ${fmt(e.starts_at, false)}` : ""}</option>`).join("")}</select></label>
+      <label class="field" id="cl-ti"><span id="cl-tl"></span><input type="text" id="cl-title" maxlength="100" value="${c && c.category !== "snack" ? esc(c.title.replace(/^Kue ulang tahun /, "")) : ""}"/></label>
+      <label class="field"><span>Total di struk (Rp)</span><input type="text" inputmode="numeric" id="cl-amt" value="${c ? Number(c.amount).toLocaleString("id-ID") : ""}" placeholder="0"/></label>
+      ${imagePicker(null, c ? "Foto struk (kosongkan kalau tidak diganti)" : "Foto atau screenshot struk")}
+      <label class="field" style="margin-top:12px"><span>Catatan (opsional)</span><input type="text" id="cl-note" maxlength="300" value="${c ? esc(c.note || "") : ""}"/></label>
+      <button class="btn primary block" id="cl-go">Cek dulu</button>`, (el) => {
+      const draw = () => {
+        $$("[data-cat]", el).forEach((b) => b.setAttribute("aria-pressed", b.dataset.cat === cat));
+        $("#cl-ev", el).hidden = cat !== "snack"; $("#cl-ti", el).hidden = cat === "snack"; $("#cl-tl", el).textContent = LB[cat] || "";
+      };
+      draw(); bindPicker(el, (f) => { file = f; }); bindMoney($("#cl-amt", el));
+      el.querySelector(".chips").onclick = (e) => { const b = e.target.closest("[data-cat]"); if (b) { cat = b.dataset.cat; draw(); } };
+      $("#cl-go", el).onclick = () => act(async () => {
+        if (cat === "snack" && !evs.length) throw new Error("Belum ada acara yang bisa dipilih. Pakai pilihan Lainnya.");
+        if (!file && !c) throw new Error("Lampirkan foto atau screenshot struk.");
+        const fd = new FormData();
+        Object.entries({ action: "claims.save", id: c ? c.id : "", category: cat, event_id: $("#cl-event", el).value, title: $("#cl-title", el).value, amount: num($("#cl-amt", el)), note: $("#cl-note", el).value })
+          .forEach(([k, v]) => fd.append(k, v));
+        if (file) { fd.append("file", file); fd.append("hash", file.srcHash || ""); }
+        claimReviewSheet(await apiForm(fd)); load.kas().then(rerender).catch(() => {});
+      });
+    });
+  }
+  function payClaimSheet(c) {
+    openSheet("Bayar klaim", `<div class="card" style="box-shadow:none;background:var(--surface2)"><div class="meta">${esc(c.claimant_name)}</div><div class="title">${esc(c.title)}</div>
+        ${c.budget && c.amount > c.budget ? `<div class="meta late">${rp(c.amount - c.budget)} di atas budget</div>` : ""}${c.note ? `<div class="meta">“${esc(c.note)}”</div>` : ""}
+        <button class="btn link" data-act="claim-img" data-id="${c.id}">Lihat struk</button>
+        <div class="row between" style="margin-top:8px"><span class="big-number">${rp(c.amount)}</span><button class="btn sm" data-act="copy" data-text="${c.amount}">Salin</button></div>
+        <div class="row between" style="margin-top:10px"><span class="grow">${esc(c.bank || "Rekening belum diisi")}</span>${c.bank ? `<button class="btn sm" data-act="copy" data-text="${esc(c.bank)}">Salin</button>` : ""}</div></div>
+      ${imagePicker(null, "Bukti transfer")}
+      <button class="btn primary block" id="pc-go" disabled>Setujui dan kirim bukti</button>
+      ${c.status === "submitted" ? `<label class="field" style="margin-top:20px"><span>Ada yang salah? Tulis alasannya</span><input type="text" id="pc-why" maxlength="300" placeholder="mis. struk tidak jelas"/></label>
+        <button class="btn" id="pc-back">Kembalikan ke ${c.mine ? "klaimku" : esc(c.claimant_name)}</button>` : ""}`, (el) => {
+      let file = null;
+      bindPicker(el, (f) => { file = f; $("#pc-go", el).disabled = false; });
+      $("#pc-go", el).onclick = () => act(async () => {
+        const fd = new FormData(); fd.append("action", "claims.pay"); fd.append("id", c.id); fd.append("file", file);
+        await apiForm(fd); hapticN("success"); closeSheet(); toast(c.mine ? "Tercatat di laporan kas" : `Bukti terkirim ke ${c.claimant_name}`); await reloadAll("bills", "home");
+      });
+      const back = $("#pc-back", el);
+      if (back) back.onclick = () => act(async () => { await api("claims.return", { id: c.id, reason: $("#pc-why", el).value }); closeSheet(); toast("Dikembalikan untuk diperbaiki"); await reloadAll("bills", "home"); });
+    });
+  }
+  async function claimImage(id, which) {
+    const r = await api("claims.image", { id, which });
+    const old = document.querySelector(".img-over"); if (old) old.remove();
+    const d = document.createElement("div"); d.className = "img-over"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Gambar");
+    d.innerHTML = `<button class="btn">Tutup</button><img src="${esc(r.url)}" alt="${which === "payout" ? "Bukti transfer" : "Struk"}"/>`;
+    d.onclick = () => d.remove(); document.body.appendChild(d); d.firstChild.focus();
+  }
+
+  // ---------- tagihan dari Excel / teks ----------
+  const AI_PROMPT = "Hitung pembagian dari struk atau catatan yang saya kirim. Bagi diskon, service, dan pajak sebanding dengan pesanan tiap orang. Bulatkan ke rupiah penuh, dan pastikan jumlah semua orang sama persis dengan total yang dibayar. Kalau ada yang tidak jelas, tanya dulu. Jawab hanya dengan daftar polos tanpa penjelasan, satu orang per baris, format:\nNama: nominal\nBaris terakhir:\nTotal: nominal";
+  function bindMoney(i) { i.addEventListener("input", () => { const n = i.value.replace(/\D/g, ""); i.value = n ? Number(n).toLocaleString("id-ID") : ""; }); }
+  const num = (i) => Number(i.value.replace(/\D/g, "")) || 0;
+  async function splitSheet(d) {
+    const members = (state.members || await load.members()).filter((x) => !x.status || x.status === "active");
+    let kind = d ? d.kind : "patungan", shot = null;
+    const toText = (rows) => rows.map((r) => `${r.name}: ${Number(r.amount).toLocaleString("id-ID")}`).join("\n");
+    const m = me(), today = new Date(Date.now() + 7 * 3600e3), q = Math.floor(today.getUTCMonth() / 3), Q = ["Jan–Mar", "Apr–Jun", "Jul–Sep", "Okt–Des"];
+    openSheet(d ? "Ubah tagihan" : "Tagihan dari Excel atau AI", `
+      ${lead() ? `<div class="chips" id="sp-kind" style="margin-bottom:14px"><button class="chip" data-k="patungan">Patungan</button><button class="chip" data-k="kas">Uang kas</button></div>` : ""}
+      <label class="field"><span>Judul</span><input type="text" id="sp-title" maxlength="120" value="${d ? esc(d.title) : ""}" placeholder="mis. Makan malam Bakmi GM"/></label>
+      <div id="sp-kas" hidden><div class="two" style="margin-bottom:14px"><input type="text" inputmode="numeric" id="sp-each" placeholder="Iuran per orang" aria-label="Iuran per orang"/><button class="btn" id="sp-fill">Isi semua anggota</button></div></div>
+      <div id="sp-tools"><div class="actions" style="margin:0 0 14px"><button class="btn sm" id="sp-tpl">Unduh template Excel</button><button class="btn sm" id="sp-ai">Salin perintah untuk AI</button></div>
+      <label class="field"><span>Unggah template yang sudah diisi</span><input type="file" id="sp-file" accept=".xlsx,.csv"/></label></div>
+      <label class="field"><span>Atau tempel di sini, satu baris: nama lalu nominal</span><textarea id="sp-text" style="min-height:150px" placeholder="Dewi: 85.000&#10;Andi: 92.500&#10;Total: 177.500">${d ? esc(toText(d.rows)) : ""}</textarea></label>
+      <div class="two"><label class="field"><span>Total seharusnya (Rp)</span><input type="text" inputmode="numeric" id="sp-total" value="${d && d.total ? Number(d.total).toLocaleString("id-ID") : ""}"/></label>
+        <label class="field"><span>Transfer sebelum</span><input type="date" id="sp-due" value="${d ? d.due_date || "" : ""}"/></label></div>
+      ${lead() ? `<label class="field" id="sp-crw"><span>Transfer ke</span><select id="sp-cr">${members.map((x) => `<option value="${x.id}" ${x.id === (d ? d.creditor_id : m.id) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
+      ${imagePicker(null, "Struk atau screenshot hitungan (opsional)")}
+      <button class="btn primary block" id="sp-go" style="margin-top:12px">Cek dulu</button>`, (el) => {
+      const t = $("#sp-text", el), total = $("#sp-total", el);
+      const draw = () => {
+        $$("[data-k]", el).forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === kind));
+        $("#sp-kas", el).hidden = kind !== "kas"; $("#sp-tools", el).hidden = kind === "kas"; const c = $("#sp-crw", el); if (c) c.hidden = kind === "kas";
+      };
+      const put = (r) => { if (!r.rows.length) throw new Error("Nama dan nominal belum terbaca. Pastikan ada kolom Nama dan Nominal."); t.value = toText(r.rows); if (r.total) total.value = r.total.toLocaleString("id-ID"); };
+      draw(); bindMoney(total); bindMoney($("#sp-each", el)); bindPicker(el, (f) => { shot = f; });
+      if ($("#sp-kind", el)) $("#sp-kind", el).onclick = (e) => {
+        const b = e.target.closest("[data-k]"); if (!b) return; kind = b.dataset.k; draw();
+        if (kind === "kas" && !$("#sp-title", el).value) $("#sp-title", el).value = `Iuran kas ${Q[q]} ${today.getUTCFullYear()}`;
+      };
+      $("#sp-fill", el).onclick = () => {
+        const v = num($("#sp-each", el)); if (!v) return toast("Isi iuran per orang dulu.");
+        t.value = toText(members.map((x) => ({ name: x.name, amount: v }))); total.value = (v * members.length).toLocaleString("id-ID");
+      };
+      $("#sp-tpl", el).onclick = () => openLink(new URL("template-tagihan.xlsx", location.href).href);
+      $("#sp-ai", el).onclick = () => copy(AI_PROMPT);
+      $("#sp-file", el).onchange = (e) => { const f = e.target.files[0]; if (f) act(async () => { try { put(await window.DATE_SPLIT.fromFile(f)); toast("Terbaca. Cek lalu lanjutkan."); } finally { e.target.value = ""; } }); };
+      t.addEventListener("paste", () => setTimeout(() => { const r = window.DATE_SPLIT.fromText(t.value); if (r.total && !num(total)) total.value = r.total.toLocaleString("id-ID"); }));
+      $("#sp-go", el).onclick = () => act(async () => {
+        const r = window.DATE_SPLIT.fromText(t.value), fd = new FormData();
+        if (r.total && !num(total)) total.value = r.total.toLocaleString("id-ID");
+        const lines = t.value.split(/\n/).filter((x) => x.trim()).length, read = r.rows.length + (r.total === null ? 0 : 1);
+        if (r.rows.length && lines > read) throw new Error(`${lines - read} baris tidak terbaca. Tiap baris perlu nama dan nominal.`);
+        Object.entries({ action: "drafts.save", id: d ? d.id : "", kind, title: $("#sp-title", el).value, total: num(total), due_date: $("#sp-due", el).value, creditor_id: $("#sp-cr", el) ? $("#sp-cr", el).value : "", rows: JSON.stringify(r.rows) })
+          .forEach(([k, v]) => fd.append(k, v));
+        if (shot) { fd.append("file", shot); fd.append("hash", shot.srcHash || ""); }
+        draftReviewSheet((await apiForm(fd)).draft); load.kas().then(rerender).catch(() => {});
+      });
+    });
+  }
+  function draftReviewSheet(d) {
+    const r = d.review, n = r.rows.filter((x) => !x.own).length;
+    reviewSheet("Cek akhir tagihan", `<div class="card" style="box-shadow:none;background:var(--surface2)"><b>${esc(d.title)}</b><div class="meta">Transfer ke ${esc(d.creditor_name)}${d.due_date ? `, sebelum ${fmtD(d.due_date)}` : ""}</div>
+      ${r.rows.map((x) => `<div class="row between split-row"><span class="grow">${esc(x.member || x.name)}${x.member && x.member.toLowerCase() !== x.name.toLowerCase() ? ` <span class="meta">(tertulis ${esc(x.name)})</span>` : ""}
+        ${x.flag ? `<span class="pill danger">${esc(x.flag)}</span>` : x.own ? `<span class="meta">tidak ditagih</span>` : ""}</span><b>${rp(x.amount)}</b></div>`).join("")}
+      <div class="row between split-row"><b>Jumlah</b><b>${rp(r.sum)}</b></div></div>`, r, `Jalankan, tagih ${n} orang`, {
+      run: async (checked) => { const x = await api("drafts.run", { id: d.id, checked }); state.moneySeg = "managed"; return `${x.count} tagihan dibuat`; },
+      edit: () => act(() => splitSheet(d)), cancel: () => api("drafts.cancel", { id: d.id }),
+    });
+  }
+
+  async function reportSheet(month) {
+    const r = await api("kas.report", { month }), [y, mo] = r.month.split("-").map(Number);
+    const step = (n) => { const x = new Date(Date.UTC(y, mo - 1 + n, 1)); return x.toISOString().slice(0, 7); };
+    const line = (a, b, c = "") => `<div class="row between split-row"><span class="grow">${a}</span><b class="${c}">${b}</b></div>`;
+    openSheet("Laporan kas", `<div class="row between" style="margin-bottom:12px"><button class="btn sm" data-act="kas-report" data-month="${step(-1)}" aria-label="Bulan sebelumnya">‹</button>
+        <b>${new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString("id-ID", { month: "long", year: "numeric", timeZone: "UTC" })}</b>
+        <button class="btn sm" data-act="kas-report" data-month="${step(1)}" aria-label="Bulan berikutnya" ${r.month >= todayYMD().slice(0, 7) ? "disabled" : ""}>›</button></div>
+      <div class="card"><div class="meta">Saldo akhir</div><div class="big-number">${rp(r.closing)}</div>${line("Saldo awal", rp(r.opening))}${line("Uang masuk", "+ " + rp(r.in))}${line("Uang keluar", "− " + rp(r.out))}</div>
+      <div class="group-title">Uang masuk</div><div class="card">${r.income.map((i) => line(`${esc(i.title)}<div class="meta">${i.count} orang</div>`, rp(i.amount))).join("") || `<span class="meta">Belum ada.</span>`}</div>
+      <div class="group-title">Uang keluar</div><div class="card">${r.expenses.map((x) => `${line(`${esc(x.title)}<div class="meta">${fmtD(x.day)}, ${esc(x.who)}${x.over ? ` · <span class="late">${rp(x.over)} di atas budget</span>` : ""}</div>`, rp(x.amount))}
+        <button class="btn link" data-act="claim-img" data-id="${x.id}">Lihat struk</button>`).join("") || `<span class="meta">Belum ada.</span>`}</div>
+      ${r.dues.length ? `<div class="group-title">Iuran, status saat ini</div><div class="card">${r.dues.map((x) => line(`${esc(x.title)}${x.unpaid && x.unpaid.length ? `<div class="meta">Belum: ${esc(x.unpaid.join(", "))}</div>` : ""}`, `${x.paid} dari ${x.total}`)).join("")}</div>` : ""}
+      <div class="meta">Dipegang ${esc(r.holder)}. Struk pengeluaran bisa dibuka semua anggota.</div>`);
+  }
+
+  // =====================================================================
   // UANG: bill struk, bayar beberapa hutang sekaligus, approve penalang
   // =====================================================================
   const breakdown = (items, disc, extra) => `item ${rp(items)}${disc ? ` − diskon ${rp(disc)}` : ""}${extra ? ` ${extra < 0 ? "−" : "+"} service/pajak ${rp(Math.abs(extra))}` : ""}`;
@@ -870,7 +1090,11 @@
     const seg = state.moneySeg === "managed" && !b.managed.length && b.toApprove.length ? "approve" : state.moneySeg;
     let h = `<div class="seg"><button data-seg="pay" class="${seg === "pay" ? "active" : ""}">Bayar (${unpaid.length})</button>
       <button data-seg="approve" class="${seg === "approve" ? "active" : ""}">Approve (${b.toApprove.length})</button>
-      <button data-seg="managed" class="${seg === "managed" ? "active" : ""}">Tagihan (${openManaged})</button></div>`;
+      <button data-seg="managed" class="${seg === "managed" ? "active" : ""}">Tagihan (${openManaged})</button>
+      ${state.kas ? `<button data-seg="claims" class="${seg === "claims" ? "active" : ""}">Klaim (${kasTodoCount()})</button>` : ""}</div>`;
+    if (state.kas) h += `<button class="card clickable row between kas-bar" data-act="kas-report"><span><span class="meta">Saldo kas</span><br><b>${rp(state.kas.saldo)}</b></span><span class="lnk">Laporan kas</span></button>`;
+    if (seg === "claims" && state.kas) return h + claimsHtml();
+    if (seg === "managed" && state.kas) h += state.kas.drafts.map(draftCard).join("");
 
     if (seg === "pay") {
       if (!b.toPay.length) h += `<div class="card empty"><div class="big">🙌</div>Tidak ada outstanding.</div>`;
@@ -932,31 +1156,45 @@
           <div class="li row" style="flex-wrap:wrap;gap:10px">
             <button class="btn link" data-act="bill-detail" data-id="${bill.id}">Rincian</button>
             ${bill.items.some((i) => i.status === "unpaid") ? `<button class="btn link" data-act="nudge-bill" data-id="${bill.id}">🔔 Ingatkan</button>` : ""}
-            ${bill.kind !== "bill" ? `<button class="btn link" data-act="dup-bill" data-id="${bill.id}">Duplikat</button>` : ""}
+            ${bill.kind !== "bill" && bill.kind !== "kas" ? `<button class="btn link" data-act="dup-bill" data-id="${bill.id}">Duplikat</button>` : ""}
             ${bill.items.every((i) => i.status === "unpaid") ? `<button class="btn link danger-text" data-act="delete-bill" data-id="${bill.id}">Hapus</button>` : ""}</div></div>`;
       }).join("");
     }
     return h;
   };
 
+  /** Kecilkan otomatis: turunkan kualitas lalu ukuran sampai ≤ 300 KB. Teks struk tetap terbaca (sisi panjang minimal 1200 px). */
+  const IMG_TARGET = 300 * 1024;
   async function compressImage(file) {
-    try {
-      const img = await createImageBitmap(file);
-      const s = Math.min(1, 1600 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.82));
-      return blob ? new File([blob], "bukti.jpg", { type: "image/jpeg" }) : file;
-    } catch (_) { return file; }
+    const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer()).catch(() => null);
+    const srcHash = digest ? [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("") : "";
+    let img;
+    try { img = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (_) {
+      img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("Format foto ini tidak terbaca. Screenshot fotonya, lalu pilih screenshot itu.")); i.src = URL.createObjectURL(file); });
+    }
+    const w = img.width, h = img.height; let best = null;
+    for (const [side, q] of [[1600, .82], [1600, .7], [1400, .65], [1200, .6]]) {
+      const k = Math.min(1, side / Math.max(w, h)), c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", q));
+      if (blob && (!best || blob.size < best.size)) best = blob;
+      if (best && best.size <= IMG_TARGET) break;
+    }
+    if (!best) throw new Error("Foto gagal diproses. Coba pilih lagi.");
+    const small = best.size < file.size || !/^image\/(jpeg|png|webp)$/.test(file.type) ? new File([best], "bukti.jpg", { type: "image/jpeg" }) : new File([file], file.name, { type: file.type });
+    small.srcHash = srcHash; small.srcSize = file.size;
+    return small;
   }
   function imagePicker(el, label, onPick) {
-    return `<label class="field"><span>${label}</span><input type="file" accept="image/*" data-pick/></label><img class="proof-img" hidden alt="Pratinjau"/>`;
+    return `<label class="field"><span>${label}</span><input type="file" accept="image/*" data-pick/></label><div class="meta" data-size hidden></div><img class="proof-img" hidden alt="Pratinjau"/>`;
   }
   function bindPicker(el, onPick) {
     $("[data-pick]", el).addEventListener("change", async (e) => {
       const f = e.target.files[0]; if (!f) return;
-      const file = await compressImage(f);
+      let file; try { file = await compressImage(f); } catch (err) { e.target.value = ""; return toast(err.message); }
+      const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+      const note = $("[data-size]", el); note.hidden = false; note.textContent = file.size < f.size ? `Otomatis dikecilkan dari ${kb(f.size)} jadi ${kb(file.size)}` : `Ukuran ${kb(file.size)}`;
       const img = $(".proof-img", el); img.src = URL.createObjectURL(file); img.hidden = false;
       onPick(file);
     });
@@ -1230,8 +1468,10 @@
     openSheet("Buat tagihan", `
       <button class="btn block primary" data-act="new-receipt">🧾 Bill dari struk (per item)</button>
       <div class="meta" style="margin:6px 4px 14px">Makan/main bareng: isi item struk, ketuk punya siapa, service &amp; pajak dibagi otomatis.</div>
+      <button class="btn block" data-act="new-split">📄 Dari Excel atau hasil hitungan AI</button>
+      <div class="meta" style="margin:6px 4px 14px">Unduh template, isi, lalu unggah. Sistem mengecek yang dobel atau salah sebelum dikirim.</div>
       <button class="btn block" data-act="new-bill">💸 Nominal per orang</button>
-      <div class="meta" style="margin:6px 4px 0">Patungan kado, piutang, atau ${lead() ? "uang kas" : "tagihan lain"} dengan nominal yang sudah jelas.</div>`);
+      <div class="meta" style="margin:6px 4px 0">Patungan kado atau piutang dengan nominal yang sudah jelas.</div>`);
   }
 
   async function newBillSheet() {
@@ -1243,7 +1483,7 @@
     openSheet(pre ? "Duplikat tagihan" : "Buat tagihan", `
       <label class="field"><span>Jenis</span><select id="b-kind">
         <option value="patungan">Patungan</option><option value="piutang">Piutang (orang lain berhutang ke saya)</option>
-        ${lead() ? `<option value="kas">Uang Kas</option>` : ""}</select></label>
+</select></label>
       <label class="field"><span>Judul</span><input type="text" id="b-title" maxlength="120" placeholder="mis. Patungan kado ulang tahun Andi"/></label>
       <label class="field"><span>Keterangan (opsional)</span><textarea id="b-desc" maxlength="1000" style="min-height:60px"></textarea></label>
       <div class="two"><label class="field"><span>Transfer sebelum</span><input type="date" id="b-due"/></label>
@@ -1290,11 +1530,6 @@
         const v = Number($("#b-each", el).value); const sel = checked();
         if (!v || !sel.length) return toast("Isi nominal dan pilih anggota dulu.");
         sel.forEach((c) => (amt(c.dataset.mid).value = v)); sum();
-      };
-      $("#b-kind", el).onchange = (e) => {
-        if (e.target.value === "kas" && !$("#b-title", el).value) {
-          $("#b-title", el).value = `Uang kas ${new Date().toLocaleDateString("id-ID", { month: "long", year: "numeric" })}`;
-        }
       };
       $("#b-save", el).onclick = () => act(async () => {
         const items = checked().map((c) => ({ debtor_id: c.dataset.mid, amount: Number(amt(c.dataset.mid).value) }));
@@ -1597,6 +1832,21 @@
         if (!(await confirmBox("Hapus tagihan ini? Semua yang ditagih akan hilang dari daftar."))) return;
         return act(async () => { await api("bills.delete", { id }); await reloadAll("bills", "home"); });
       case "new-bill": closeSheet(); return act(newBillSheet);
+      case "new-split": closeSheet(); return act(() => splitSheet());
+      case "draft-review": return act(async () => draftReviewSheet((await api("drafts.get", { id })).draft));
+      case "claim-new": return claimSheet();
+      case "claim-edit": return claimSheet(state.kas.claims.find((c) => c.id === id));
+      case "claim-review": return act(async () => claimReviewSheet(await api("claims.review", { id })));
+      case "claim-pay": return payClaimSheet(state.kas.claims.find((c) => c.id === id));
+      case "claim-img": return act(() => claimImage(id, el.dataset.which));
+      case "kas-report": return act(() => reportSheet(el.dataset.month));
+      case "claim-ok": return act(async () => { await api("claims.confirm", { id, accept: true }); hapticN("success"); toast("Klaim selesai"); await reloadAll("bills", "home"); });
+      case "claim-no":
+        if (!(await confirmBox("Uangnya belum masuk? Pemegang kas akan diminta mengecek ulang."))) return;
+        return act(async () => { await api("claims.confirm", { id, accept: false }); toast("Pemegang kas dikabari"); await reloadAll("bills", "home"); });
+      case "claim-cancel":
+        if (!(await confirmBox("Batalkan klaim ini?"))) return;
+        return act(async () => { await api("claims.cancel", { id }); toast("Klaim dibatalkan"); await reloadAll("bills", "home"); });
       case "toggle-att": state.openEvent = state.openEvent === id ? null : id; return rerender();
       case "toggle-past": state.showPast = !state.showPast; return rerender();
       case "new-event": return eventSheet(null, el.dataset.date);

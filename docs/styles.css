@@ -255,3 +255,19 @@ html[data-theme="motion"] {
 .faq details { border: var(--bw) solid var(--ink); border-radius: 14px; padding: 10px 14px; margin-bottom: 8px; background: var(--surface); }
 .faq summary { font-weight: 700; cursor: pointer; }
 .faq p { margin: 8px 0 0; line-height: 1.5; }
+
+/* uang kas: cek akhir, laporan */
+.issue { border: 1.5px solid currentColor; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px; }
+.issue b { display: block; }
+.issue.error { background: var(--dangerbg); color: var(--dangerfg); }
+.issue.warn { background: var(--warnbg); color: var(--warnfg); }
+.issue.ok { background: var(--okbg); color: var(--okfg); }
+.split-row { border-top: 1.5px solid var(--line); padding: 8px 0; }
+.flabel { display: block; font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+div.field { margin-bottom: 14px; }
+.kas-bar { width: 100%; text-align: left; padding: 10px 14px; }
+.img-over { position: fixed; inset: 0; z-index: 65; background: rgba(10, 15, 13, .85); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px; overflow: auto; }
+.img-over img { max-width: 100%; border-radius: 12px; background: #fff; }
+@media (max-width: 480px) { .seg button { padding: 8px 2px; font-size: 13px; } }
+[data-size] + .proof-img { max-height: 260px; object-fit: contain; background: var(--surface2); }
+[data-size] { margin: -6px 0 8px; }

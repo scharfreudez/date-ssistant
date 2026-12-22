@@ -1,6 +1,7 @@
 // Dipanggil pg_cron jam 08.00, 12.00 & 18.00 WIB. Hanya kirim ke anggota yang punya hal untuk ditindaklanjuti.
 // Hutang & bukti transfer hanya diingatkan tanggal 25 dan 1 jam 08.00 (body.money_day bisa memaksa, untuk uji).
 import { activeLeads, buildReminder, db, isMoneyDay, loadRuntime, pendingFor, planningMessage, planningStatus, sendTo, snapshot, suggestionFor, todayWIB } from "./core.ts";
+import { kasReminders } from "./kas.ts";
 import { loadSchedule } from "./schedule.ts";
 
 export async function handleNotify(req: Request): Promise<Response> {
@@ -55,8 +56,9 @@ export async function handleNotify(req: Request): Promise<Response> {
       }
     }
   }
+  const kas = slot === "pagi" ? await kasReminders(dryRun, day) : null;
   lap.total = Date.now() - t0;
   // Catatan durasi per tahap (ms) untuk memantau run cron yang lambat di log Supabase.
   console.log(JSON.stringify({ notify: slot, dry: dryRun, sent: stats.sent, failed: stats.failed, plan_sent: planning.sent, ms: lap }));
-  return new Response(JSON.stringify({ ...stats, planning, ms: lap }), { headers: { "content-type": "application/json" } });
+  return new Response(JSON.stringify({ ...stats, planning, kas, ms: lap }), { headers: { "content-type": "application/json" } });
 }

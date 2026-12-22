@@ -10,6 +10,7 @@ Asisten komunitas DATE (JPCC) berbentuk **Telegram Mini App** + bot.
 | Jadwal tugas | DL/CT membuat tugas per acara (Konsumsi biasanya 2 orang, Fasilitator, Worship, dll.). Yang ditugaskan dapat pesan bot + tombol **Siap / Tidak bisa**; yang menolak membuat DL/CT dikabari. Tiap tugas punya **chat** (mis. "aku bawa nasi kotak") yang hanya terlihat oleh sesama petugas + DL/CT; pesan baru diteruskan bot ke partner |
 | Notes acara | Di tiap acara, **semua anggota** bisa menulis notes dengan namanya (bahan pertanyaan, ayat, link — link otomatis bisa diklik). Petugas **Firman / Sharing** mendapat tombol langsung "Isi bahan di Notes acara" dan label tugasnya tampil di notes-nya. Edit hanya oleh penulis; hapus oleh penulis atau DL/CT |
 | Outstanding | Patungan, uang kas (admin), piutang antar anggota. Anggota upload foto bukti transfer → penerima dapat fotonya di Telegram + tombol **Sudah diterima / Belum masuk** |
+| Uang kas | Klaim (snack, kue, lainnya) dengan struk → pemegang kas transfer + unggah bukti → pengaju menekan **Sudah masuk**. Tagihan patungan/iuran bisa dari template Excel (`docs/template-tagihan.xlsx`) atau teks hasil AI. Keduanya **ditahan** dulu: `review.ts` mencari yang dobel/salah, lalu pengunggah menekan **Jalankan**. Laporan per bulan terbuka untuk semua anggota. Gambar dikecilkan otomatis di HP (≤ ±300 KB) |
 | Pengingat 08.00 & 18.00 WIB | Hanya terkirim jika ada outstanding belum ditransfer, acara atau jadwal tugas belum dikonfirmasi (14 hari ke depan), bukti transfer yang menunggu konfirmasimu, atau (pagi) acara hari ini yang kamu hadiri. Kalau tidak ada apa-apa, **tidak ada notifikasi** |
 | Personal notes | Privat per anggota, **termasuk dari DL/CT** |
 | Resolusi tahunan | 6 kategori: Karier & Profesional, Keuangan & Investasi, Kesehatan, Pengembangan Diri & Hobi, Relasi & Keluarga, Gaya Hidup & Pengalaman. Semua bisa lihat (DM melihat resolusi orang lain **tanpa nama**; DL/CT melihat nama); tombol **+ Ambil** menyalin resolusi orang lain ke milikmu; bisa dicentang bila tercapai |
@@ -56,6 +57,8 @@ Mengikuti aturan UI tracker: 5 tema (Professional default, Clean, Dark, Cute, Cl
 
 ## Pengujian
 `bash tests/run_all.sh` menjalankan semua simulasi di Postgres lokal (Telegram, Storage, Google Sheet di-mock) dan mencetak satu baris per simulasi + RINGKASAN. Sebagian: `bash tests/run_all.sh jadwal bill`. DB uji: `tests/reset_db_lokal.sh` (+ `tests/stub_supabase.sql`). Audit tampilan (Playwright, semua tema × HP/laptop × peran): `python3 tests/audit_ui.py [--shots]`, target 0 masalah. `tests/simulasi_apps_script.js` butuh server lokal berjalan terpisah.
+
+Uang kas: `bash tests/run_all.sh kas` (server) dan `python3 tests/uji_tampilan_kas.py` (tampilan, lewat halaman demo `python3 demo/build.py`).
 
 ## Keanggotaan
 - Siapa pun yang menekan **Start** di bot masuk status **menunggu persetujuan** dan tidak bisa melihat data apa pun. DL/CT dapat pesan dengan tombol **Terima / Tolak** (juga di menu ⋯ → Kelola tim).

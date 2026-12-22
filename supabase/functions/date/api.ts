@@ -9,6 +9,7 @@ import {
   type Bill, type BillItem, type Duty, type DutyAssignee, type EventRow, type Member, type Payment, type Role,
 } from "./core.ts";
 import { BillError, computeBill, type Line } from "./billing.ts";
+import { kasHandlers } from "./kas.ts";
 import { invalidateSchedule, loadSchedule } from "./schedule.ts";
 import { esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, RUNTIME, tgPhoto, validateInitData } from "./telegram.ts";
 
@@ -575,7 +576,7 @@ const handlers: Record<string, Handler> = {
     const creditorId = await pickCreditor(me, b.creditor_id);
     const items = (Array.isArray(b.items) ? b.items : [])
       .map((i: Body) => ({ debtor_id: str(i.debtor_id, 64), amount: Math.round(Number(i.amount)) }))
-      .filter((i: { debtor_id: string; amount: number }) => i.debtor_id && i.debtor_id !== creditorId && i.amount > 0);
+      .filter((i: { debtor_id: string; amount: number }) => i.debtor_id && (kind === "kas" || i.debtor_id !== creditorId) && i.amount > 0);
     if (!items.length) throw new HttpError(400, "Pilih minimal satu anggota dengan nominal lebih dari 0.");
     await requireActive(items.map((i: { debtor_id: string }) => i.debtor_id));
     const due = str(b.due_date, 10);
@@ -678,6 +679,8 @@ const handlers: Record<string, Handler> = {
     } else {
       people = items.map((i) => ({ member_id: i.debtor_id, name: memberName(byId.get(i.debtor_id)), items_amount: i.amount, discount_amount: 0, extra_amount: 0, charges_amount: 0, total: i.amount, status: i.status, is_creditor: false }));
     }
+    // Status bayar iuran kas orang lain hanya untuk DL/CT, penerima, dan pembuat tagihan.
+    if (bill.kind === "kas" && !isLead(me) && bill.creditor_id !== me.id && bill.created_by !== me.id) people = people.filter((p) => p.member_id === me.id);
     let receipt_url: string | null = null;
     if (bill.receipt_path) receipt_url = (await storage.from(BUCKET).createSignedUrl(String(bill.receipt_path), 600)).data?.signedUrl ?? null;
     const cr = byId.get(bill.creditor_id);
@@ -1062,6 +1065,8 @@ async function notifyDebtors(bill: Bill, debts: { member_id?: string; debtor_id?
     ].filter(Boolean).join("\n"), { inline_keyboard: [openAppButton("Lihat rincian & bayar")].filter((r) => r.length) });
   }
 }
+
+Object.assign(handlers, kasHandlers({ pickCreditor, notifyDebtors }));
 
 export async function handleApi(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });

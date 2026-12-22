@@ -3,7 +3,7 @@
 import { BUCKET, config, invalidateConfig, storage } from "./db.ts";
 import {
   activeLeads, activeMembers, approveMember, bankLine, broadcastEvent, buildReminder, cancelSwap, decidePayment, db, loadRuntime, dutyAccess, HttpError, isActive, isLead,
-  memberName, must, notifyDutyAssigned, planningStatus, rsvpButtons,
+  memberName, must, myUpcoming, notifyDutyAssigned, planningStatus, rsvpButtons,
   pendingFor, requestSwap, respondDuty, sheetPlan, ROLE_LABEL, sendTo, setRsvp, snapshot, swapOptions, THEMES, todayWIB, upsertMember,
   type DutySwap,
   type Bill, type BillItem, type Duty, type DutyAssignee, type EventRow, type Member, type Payment, type Role,
@@ -89,6 +89,7 @@ export const handlers: Record<string, Handler> = {
         plan: plan && plan.needed ? { target: plan.target, label: plan.targetLabel } : null,
       } : null,
       birthdays: await birthdaysSoon(me),
+      my_duties: await myUpcoming(me),
       me: {
         ...fullMember(me), bank_info: me.bank_info, theme: me.theme, is_lead: isLead(me), bank: bankLine(me),
         full_name: me.full_name, phone: me.phone, bank_name: me.bank_name, bank_account: me.bank_account, bank_holder: me.bank_holder, ewallet: me.ewallet,

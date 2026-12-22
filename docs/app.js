@@ -408,16 +408,20 @@
     const sel = $(`#tabs [data-tab="${state.tab}"]`);
     if (sel) sel.scrollIntoView({ block: "nearest", inline: "center" });
   }
-  /** Tombol + di kanan bawah. Tetap pendek: tiga cara membuat tagihan ada di langkah kedua (billSheet). */
-  const addList = (it) => `<div class="menu-list add-list">${it.filter(Boolean).map(([a, ico, t, d]) =>
-    `<button class="mi" data-act="${a}"><span class="ico" aria-hidden="true">${ico}</span><span class="grow">${t}</span><span class="meta">${d}</span></button>`).join("")}</div>`;
+  /** Tombol + di kanan bawah: Acara (DL/CT) paling atas, lalu Keuangan yang membuka tiga pilihan. Anggota biasa langsung ke tiga pilihan itu. */
+  const addList = (it) => `<div class="menu-list add-list">${it.filter(Boolean).map(([a, ico, t, d]) => `<button class="mi" data-act="${a}"><span class="ico" aria-hidden="true">${ico}</span><span class="grow">${t}</span><span class="meta">${d}</span></button>`).join("")}</div>`;
   function addSheet() {
+    if (!lead()) return moneySheet();
     openSheet(T("Tambah", "Add"), addList([
+      ["new-event", "📅", T("Acara", "Event"), "DATE, hangout"],
+      ["add-money", "💰", T("Keuangan", "Money"), T("Klaim, tagihan, bayar", "Claim, bill, pay")],
+    ]));
+  }
+  function moneySheet() {
+    openSheet(T("Keuangan", "Money"), addList([
       state.kas && ["claim-new", "🧾", T("Klaim", "Claim"), T("Ganti uangmu", "Get paid back")],
       ["add-bill", "💸", T("Tagihan", "Bill"), T("Tagih teman", "Charge friends")],
       ["add-pay", "✅", T("Bayar", "Pay"), T("Kirim bukti", "Send proof")],
-      lead() && ["new-event", "📅", T("Acara", "Event"), T("DATE, hangout", "DATE, hangout")],
-      lead() && ["new-duty", "🙋", T("Tugas", "Duty"), T("Firman, konsumsi", "Word, snacks")],
     ]));
   }
   function billSheet() {
@@ -466,6 +470,9 @@
   const dutyPill = (s) => s === "confirmed" ? `<span class="pill ok">${T("Siap", "Ready")}</span>` : s === "declined" ? `<span class="pill danger">${T("Tidak bisa", "Can't make it")}</span>` : `<span class="pill warn">${T("Belum konfirmasi", "Not confirmed")}</span>`;
   const planLabel = (p) => EN ? new Date(p.target + "T12:00:00+07:00").toLocaleDateString(LOC, { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "short" }) : p.label;
   const absenUrl = (e) => e.absen_url || CFG.myjpccUrl || "";
+
+  /** Satu baris tugasku di beranda. status null = masih rencana di Google Sheet. */
+  const myDutyRow = (d) => `<div class="li row between"><div class="grow"><b>${esc(d.roles.map(dutyName).join(" + "))}</b><div class="meta">${fmt(d.date + "T12:00:00+07:00", false)} · ${KIND[d.kind] || esc(d.kind)}</div></div>${d.status ? dutyPill(d.status) : `<span class="pill">${T("Rencana", "Planned")}</span>`}</div>`;
 
   RENDER.home = () => {
     const p = state.home.pending;
@@ -533,6 +540,9 @@
         <button class="btn sm" data-goto="money" data-seg-to="approve">${T("Cek", "Check")}</button></div>`).join("");
       h += `</div>`;
     }
+    const md = state.home.my_duties || [];
+    h += `<div class="group-title">${T("Tugasku", "My duties")} ${md.length > 3 ? `<button class="btn link" data-act="my-duties">${T(`Lihat semua (${md.length})`, `See all (${md.length})`)}</button>` : ""}</div>
+      <div class="card flat">${md.slice(0, 3).map(myDutyRow).join("") || `<div class="li meta">${T("Belum ada jadwal tugas untukmu.", "You have no duties yet.")}</div>`}</div>`;
     const bd = state.home.birthdays || [];
     h += `<div class="group-title">${T("Ulang tahun 30 hari ke depan", "Birthdays in the next 30 days")} <button class="btn link" data-act="birthdays">${T("Lihat semua", "See all")}</button></div>
       <div class="card flat">${bd.map(bdayRow).join("") || `<div class="li meta">${T("Tidak ada yang berulang tahun.", "No birthdays.")}</div>`}</div>`;
@@ -847,7 +857,7 @@
       <button class="btn primary block" id="d-save">${duty ? T("Simpan", "Save") : T("Buat jadwal", "Create duty")}</button>`, (el) => {
       const count = () => {
         const n = $$("#d-members input:checked", el).length;
-        const hint = /konsumsi/i.test(dutyKey($("#d-role", el).value)) ? T(" · konsumsi biasanya 2 orang", " · snacks usually need 2 people") : "";
+        const hint = /konsumsi/i.test(dutyKey($("#d-role", el).value)) ? T(" · konsumsi biasanya 1 orang", " · snacks usually need 1 person") : "";
         $("#d-count", el).textContent = `${T(`${n} dipilih`, `${n} selected`)}${hint}`;
       };
       count();
@@ -1854,6 +1864,8 @@
         if (!(await confirmBox(T("Batalkan tagihan ini?", "Cancel this bill?")))) return;
         return act(async () => { await api("drafts.cancel", { id }); toast(T("Dibatalkan", "Cancelled")); await reloadAll("bills", "home"); });
       case "add": return addSheet();
+      case "add-money": return moneySheet();
+      case "my-duties": return openSheet(T("Tugasku", "My duties"), `<div class="card flat">${state.home.my_duties.map(myDutyRow).join("")}</div>`);
       case "add-bill": return billSheet();
       case "add-pay": closeSheet(); state.moneySeg = "pay"; return show("money");
       case "claim-new": return claimSheet();

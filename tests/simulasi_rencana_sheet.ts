@@ -32,8 +32,16 @@ ok("DL: semua tanggal & jenis sama dengan sheet", p.map((x: any) => x.date).join
 ok("DL: nama tampil walau belum daftar; online tanpa konsumsi; hangout tanpa petugas", p[0].firman[0] === "Andi" && p[0].makan[0] === "Belum Daftar" && !p[1].makan.length && !p[2].firman.length, p);
 r = await call("andi", "duties.list"); ok("Anggota: hanya tugas sendiri, tanpa nama orang lain", r.body.plan[0].mine.join() === "Firman / Sharing" && r.body.plan[1].mine.length === 0 && !/Belum Daftar|Dewi/.test(JSON.stringify(r.body.plan)), r.body.plan);
 ok("Yang belum disetujui tidak bisa melihat", (await call("eka", "events.list")).status === 403);
+let md = (await call("andi", "home")).body.my_duties;
+ok("Beranda: tugasku dari sheet, hanya milik sendiri, terdekat dulu", md.length === 1 && md[0].date === D[0] && md[0].kind === "date" && md[0].roles.join() === "Firman / Sharing" && md[0].status === null, md);
 await call("fer", "events.create", { kind: "date", title: "DATE Mingguan", starts_at: `${D[0]}T19:00:00+07:00`, broadcast: false });
 r = await call("fer", "duties.list"); ok("Acara yang sudah dibuat keluar dari rencana", r.body.plan.length === 4 && r.body.plan[0].date === D[1] && r.body.events.length === 1, r.body.plan);
+const evId = r.body.events[0].id, andi = ms.find((m) => m.name === "Andi").id;
+ok("Acara dibuat tanpa tugas → rencana tanggal itu tidak dobel", (await call("andi", "home")).body.my_duties.length === 0);
+await call("fer", "duties.save", { event_id: evId, role: "Konsumsi", member_ids: [andi], notify: false });
+md = (await call("andi", "home")).body.my_duties; ok("Beranda: tugas dari acara tampil dengan status", md.length === 1 && md[0].status === "pending" && md[0].roles[0] === "Konsumsi" && md[0].date === D[0], md);
+await call("andi", "duties.respond", { duty_id: (await call("andi", "duties.list")).body.duties[0].id, status: "declined" }); ok("Yang ditolak tidak tampil", (await call("andi", "home")).body.my_duties.length === 0);
+await sql`delete from date.duties`;
 ok("Menampilkan rencana tidak membuat acara/tugas", (await sql`select (select count(*)::int from date.events) e, (select count(*)::int from date.duties) d`)[0].e === 1);
 (globalThis as any).__sheet = { status: 200, type: "text/html", body: "<html>login</html>" }; sch.invalidateSchedule();
 ok("Sheet tidak terbaca: DL diberi tahu, anggota tidak, tab tetap jalan", (await call("fer", "events.list")).body.plan_error === true && (await call("andi", "events.list")).body.plan_error === false);

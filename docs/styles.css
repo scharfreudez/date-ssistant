@@ -277,3 +277,9 @@ div.field { margin-bottom: 14px; }
 .fab svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
 .fab:active { transform: translate(2px, 2px); box-shadow: none; }
 .fab:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+/* menu Tambah: satu baris per pilihan */
+.add-list .mi { padding: 11px 6px; gap: 12px; }
+.add-list .mi + .mi { border-top: 1.5px solid var(--line); border-radius: 0; }
+.add-list .ico { font-size: 19px; line-height: 1; width: 26px; text-align: center; flex: none; }
+.add-list .meta { white-space: nowrap; font-weight: 500; }

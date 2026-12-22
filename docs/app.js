@@ -6,6 +6,26 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const view = $("#view");
+  // =====================================================================
+  // BAHASA: T("Indonesia", "English"). Dipilih sekali saat app dibuka; ganti bahasa = muat ulang.
+  // Pesan dari server diterjemahkan di lang.js. Isi yang ditulis anggota tidak pernah diterjemahkan.
+  // =====================================================================
+  const store = { get: (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* noop */ } } };
+  const LANG = store.get("date_lang") === "en" ? "en" : "id", EN = LANG === "en";
+  const T = (id, en) => (EN ? en : id);
+  const LOC = EN ? "en-GB" : "id-ID"; // hanya tanggal & jam; angka Rupiah tetap format Indonesia
+  const SV = (s) => (EN && window.DATE_LANG ? window.DATE_LANG.server(s) : s);
+  /** Nama tugas baku ditampilkan dalam bahasa pilihan, tetapi disimpan dalam bahasa Indonesia. */
+  const DUTY_EN = { "Konsumsi": "Snacks", "Firman / Sharing": "Word / Sharing", "Fasilitator / Coach": "Facilitator / Coach", "Doa pembuka": "Opening prayer" };
+  const dutyName = (r) => (EN && DUTY_EN[r]) || r;
+  const dutyKey = (r) => (EN && Object.keys(DUTY_EN).find((k) => DUTY_EN[k].toLowerCase() === r.trim().toLowerCase())) || r;
+  function setLang(v) {
+    if (v === LANG) return;
+    store.set("date_lang", v);
+    const go = () => (window.DEMO_LANG ? window.DEMO_LANG() : location.reload());
+    let gone = false; const once = () => { if (!gone) { gone = true; go(); } };
+    try { TG.CloudStorage.setItem("lang", v, once); setTimeout(once, 1200); } catch (_) { once(); }
+  }
   const reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // =====================================================================
@@ -59,35 +79,35 @@
   // KONSTANTA & STATE
   // =====================================================================
   const CATS = [
-    { key: "karier", ico: "💼", label: "Karier & Profesional" },
-    { key: "keuangan", ico: "💰", label: "Keuangan & Investasi" },
-    { key: "kesehatan", ico: "🩺", label: "Kesehatan" },
-    { key: "pengembangan", ico: "🌱", label: "Pengembangan Diri & Hobi" },
-    { key: "relasi", ico: "🤝", label: "Relasi & Keluarga" },
-    { key: "gaya_hidup", ico: "✨", label: "Gaya Hidup & Pengalaman" },
+    { key: "karier", ico: "💼", label: T("Karier & Profesional", "Career & Work") },
+    { key: "keuangan", ico: "💰", label: T("Keuangan & Investasi", "Money & Investing") },
+    { key: "kesehatan", ico: "🩺", label: T("Kesehatan", "Health") },
+    { key: "pengembangan", ico: "🌱", label: T("Pengembangan Diri & Hobi", "Personal Growth & Hobbies") },
+    { key: "relasi", ico: "🤝", label: T("Relasi & Keluarga", "Relationships & Family") },
+    { key: "gaya_hidup", ico: "✨", label: T("Gaya Hidup & Pengalaman", "Lifestyle & Experiences") },
   ];
-  const KIND = { bill: "Bill struk", patungan: "Patungan", kas: "Uang Kas", piutang: "Piutang", date: "DATE offline", date_online: "DATE online", hangout: "Hangout", other: "Acara lain" };
+  const KIND = { bill: T("Bill struk", "Receipt bill"), patungan: T("Patungan", "Split cost"), kas: T("Uang Kas", "Group fund"), piutang: T("Piutang", "Owed to me"), date: "DATE offline", date_online: "DATE online", hangout: "Hangout", other: T("Acara lain", "Other event") };
   const EVENT_KINDS = [
     { k: "date", label: "DATE offline", title: "DATE Mingguan" },
     { k: "date_online", label: "DATE online", title: "DATE Online" },
     { k: "hangout", label: "Hangout", title: "Hangout" },
-    { k: "other", label: "Acara lain", title: "" },
+    { k: "other", label: T("Acara lain", "Other event"), title: "" },
   ];
-  const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+  const HARI = [T("Minggu", "Sunday"), T("Senin", "Monday"), T("Selasa", "Tuesday"), T("Rabu", "Wednesday"), T("Kamis", "Thursday"), T("Jumat", "Friday"), T("Sabtu", "Saturday")];
   const conf = () => (state.home && state.home.config) || {};
   /** Lokasi atau tanda online untuk baris meta acara. */
   const where = (e) => e.kind === "date_online" ? " · 💻 Online" : e.location ? " · " + esc(e.location) : "";
   const joinBtn = (e) => e.kind === "date_online" && e.online_url
-    ? `<button class="btn sm" data-act="absen" data-url="${esc(e.online_url)}">🔗 Gabung online</button>` : "";
+    ? `<button class="btn sm" data-act="absen" data-url="${esc(e.online_url)}">🔗 ${T("Gabung online", "Join online")}</button>` : "";
   const ROLE = { dl: "Date Leader (DL)", ct: "Core Team (CT)", dm: "Date Member (DM)", probation: "Probation" };
   const DUTY_PRESETS = ["Konsumsi", "Firman / Sharing", "Fasilitator / Coach", "Worship", "Doa pembuka", "Ice breaking", "MC"];
   const thisYear = new Date().getFullYear();
 
   const state = {
     theme: "professional", tab: "home", home: null, members: null, bills: null, events: null, duties: null,
-    notes: null, resolutions: null, moneySeg: "pay", resSeg: "mine", resPool: null,
+    resolutions: null, moneySeg: "pay", resSeg: "mine", resPool: null,
     resYear: new Date().getMonth() >= 10 ? thisYear + 1 : thisYear,
-    noteQuery: "", showPast: false, openEvent: null, chatTimer: null,
+    showPast: false, openEvent: null, chatTimer: null,
   };
   const me = () => state.home && state.home.me;
   const lead = () => !!(me() && me().is_lead);
@@ -98,14 +118,12 @@
     duties: '<path d="M9 5h11M9 12h11M9 19h11"/><path d="M3.5 5l1.5 1.5L7.5 4M3.5 12l1.5 1.5L7.5 11M3.5 19l1.5 1.5L7.5 18"/>',
     money: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>',
     resolutions: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>',
-    notes: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>',
   };
   const TABS = [
-    { key: "home", label: "Beranda" },
-    { key: "events", label: "Acara" },
-    { key: "duties", label: "Jadwal" },
+    { key: "home", label: T("Beranda", "Home") },
+    { key: "events", label: T("Acara", "Events") },
+    { key: "duties", label: T("Jadwal", "Duties") },
     { key: "money", label: "Outstanding" },
-    { key: "notes", label: "Notes" },
   ];
   const VIEWS = TABS.map((t) => t.key).concat("team", "resolutions"); // "team" (DL/CT) dan "resolutions" (fitur tambahan) dibuka dari menu ⋯
 
@@ -113,20 +131,15 @@
   // UTIL
   // =====================================================================
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  /** Escape + jadikan URL http(s) bisa diklik (dibuka lewat Telegram). */
-  const linkify = (raw) => String(raw ?? "").split(/(https?:\/\/[^\s<>"']+)/g).map((part, i) => i % 2
-    ? `<a href="#" class="lnk" data-act="absen" data-url="${esc(part.replace(/[.,;:!?)]+$/, ""))}">${esc(part)}</a>`
-    : esc(part)).join("");
-  const isSharing = (role) => /firman|sharing|khotbah|renungan/i.test(role || "");
   const rp = (n) => "Rp" + Math.round(Number(n) || 0).toLocaleString("id-ID");
   function fmt(iso, withTime = true) {
     const d = new Date(iso);
-    const day = d.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", weekday: "short", day: "numeric", month: "short" });
+    const day = d.toLocaleDateString(LOC, { timeZone: "Asia/Jakarta", weekday: "short", day: "numeric", month: "short" });
     if (!withTime) return day;
-    const t = d.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false });
+    const t = d.toLocaleTimeString(LOC, { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false });
     return `${day}, ${t} WIB`;
   }
-  const fmtD = (ymd) => ymd ? new Date(ymd + "T12:00:00+07:00").toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "";
+  const fmtD = (ymd) => ymd ? new Date(ymd + "T12:00:00+07:00").toLocaleDateString(LOC, { day: "numeric", month: "short", year: "numeric" }) : "";
   const todayYMD = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
   const overdue = (ymd) => ymd && ymd < todayYMD();
   const wibParts = (iso) => { const d = new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString(); return { date: d.slice(0, 10), time: d.slice(11, 16) }; };
@@ -146,10 +159,10 @@
     return new Promise((resolve) => {
       let done = false;
       const finish = (v) => { if (done) return; done = true; resolve(v); };
-      openSheet(opts.title || "Konfirmasi", `<label class="field"><span>${esc(msg)}</span>
-        <textarea id="pb-in" maxlength="300" style="min-height:70px" placeholder="${esc(opts.placeholder || "Boleh dikosongkan")}"></textarea></label>
-        <button class="btn primary block" id="pb-ok">${esc(opts.ok || "Lanjut")}</button>
-        <button class="btn block" id="pb-cancel" style="margin-top:10px">Batal</button>`, (el) => {
+      openSheet(opts.title || T("Konfirmasi", "Confirm"), `<label class="field"><span>${esc(msg)}</span>
+        <textarea id="pb-in" maxlength="300" style="min-height:70px" placeholder="${esc(opts.placeholder || T("Boleh dikosongkan", "Optional"))}"></textarea></label>
+        <button class="btn primary block" id="pb-ok">${esc(opts.ok || T("Lanjut", "Continue"))}</button>
+        <button class="btn block" id="pb-cancel" style="margin-top:10px">${T("Batal", "Cancel")}</button>`, (el) => {
         $("#pb-ok", el).onclick = () => { const v = $("#pb-in", el).value.trim(); closeSheet(); finish(v); };
         $("#pb-cancel", el).onclick = () => { closeSheet(); finish(null); };
       });
@@ -157,7 +170,7 @@
     });
   }
   function openLink(url) { try { TG.openLink(url); } catch (_) { window.open(url, "_blank"); } }
-  async function copy(text) { try { await navigator.clipboard.writeText(text); toast("Disalin"); } catch (_) { toast(text); } }
+  async function copy(text) { try { await navigator.clipboard.writeText(text); toast(T("Disalin", "Copied")); } catch (_) { toast(text); } }
 
   // =====================================================================
   // ANIMASI KLIK
@@ -288,9 +301,9 @@
       method: "POST",
       headers: isForm ? { "x-telegram-init-data": TG.initData } : { "content-type": "application/json", "x-telegram-init-data": TG.initData },
       body: isForm ? body : JSON.stringify(body),
-    }).catch(() => { throw new Error("Tidak ada koneksi. Cek internet lalu coba lagi."); });
-    const j = await r.json().catch(() => ({ error: "Server sedang bermasalah. Coba lagi sebentar." }));
-    if (!r.ok) throw new Error(j.error || "Gagal memproses. Coba lagi.");
+    }).catch(() => { throw new Error(T("Tidak ada koneksi. Cek internet lalu coba lagi.", "No connection. Check your internet and try again.")); });
+    const j = await r.json().catch(() => ({ error: T("Server sedang bermasalah. Coba lagi sebentar.", "The server is having trouble. Try again shortly.") }));
+    if (!r.ok) throw new Error(SV(j.error) || T("Gagal memproses. Coba lagi.", "That didn't go through. Try again."));
     return j;
   }
   const api = (action, data = {}) => request({ action, ...data });
@@ -325,18 +338,20 @@
 
   function renderMenu() {
     const m = me();
-    return `<div class="mh">Tema</div><div class="chips">${Object.entries(THEMES).map(([k, t]) =>
+    return `<div class="mh">${T("Tema", "Theme")}</div><div class="chips">${Object.entries(THEMES).map(([k, t]) =>
       `<button class="chip" data-act="theme" data-key="${k}" aria-pressed="${state.theme === k}">${esc(t.name)}</button>`).join("")}</div>
-      <hr><button class="mi" data-act="edit-bank">Data diri &amp; rekening <span class="meta">${m.bank ? "Ubah" : "Belum diisi"}</span></button>
-      <label class="mi check"><span>Pengingat rutin &amp; ulang tahun</span><input type="checkbox" data-act="toggle-notif" ${m.notify_enabled ? "checked" : ""}/></label>
-      ${!m.bot_started ? `<button class="mi" data-act="enable-notif">Aktifkan notifikasi bot <span class="pill warn">Belum aktif</span></button>` : ""}
-      <hr><button class="mi" data-act="faq">❓ FAQ &amp; bantuan</button>
-      <button class="mi" data-act="birthdays">🎂 Ulang tahun <span class="meta">Semua anggota</span></button>
-      <button class="mi" data-goto="resolutions">✨ Resolusi tahunan <span class="meta">Fitur tambahan</span></button>
+      <div class="mh">Bahasa / Language</div><div class="chips">${[["id", "Indonesia"], ["en", "English"]].map(([k, l]) =>
+      `<button class="chip" data-act="lang" data-key="${k}" lang="${k}" aria-pressed="${LANG === k}">${l}</button>`).join("")}</div>
+      <hr><button class="mi" data-act="edit-bank">${T("Data diri &amp; rekening", "Profile &amp; bank account")} <span class="meta">${m.bank ? T("Ubah", "Edit") : T("Belum diisi", "Not filled in")}</span></button>
+      <label class="mi check"><span>${T("Pengingat rutin &amp; ulang tahun", "Routine &amp; birthday reminders")}</span><input type="checkbox" data-act="toggle-notif" ${m.notify_enabled ? "checked" : ""}/></label>
+      ${!m.bot_started ? `<button class="mi" data-act="enable-notif">${T("Aktifkan notifikasi bot", "Turn on bot notifications")} <span class="pill warn">${T("Belum aktif", "Off")}</span></button>` : ""}
+      <hr><button class="mi" data-act="faq">${T("❓ FAQ &amp; bantuan", "❓ FAQ &amp; help")}</button>
+      <button class="mi" data-act="birthdays">${T("🎂 Ulang tahun", "🎂 Birthdays")} <span class="meta">${T("Semua anggota", "Everyone")}</span></button>
+      <button class="mi" data-goto="resolutions">${T("✨ Resolusi tahunan", "✨ Yearly resolutions")} <span class="meta">${T("Fitur tambahan", "Extra feature")}</span></button>
       <hr><button class="mi" data-act="copy" data-text="${m.telegram_id}">Telegram ID <span class="meta">${m.telegram_id}</span></button>
-      <div class="mi" style="cursor:default">Peran <span class="meta">${esc(ROLE[m.role])}</span></div>
-      ${m.is_lead ? `<hr><button class="mi" data-goto="team">Kelola tim &amp; peran <span class="meta">DL/CT</span></button>
-        <button class="mi" data-act="settings">Pengaturan acara <span class="meta">${esc(HARI[conf().weekly_day] || "Kamis")} ${esc(conf().weekly_time || "")}</span></button>` : ""}`;
+      <div class="mi" style="cursor:default">${T(`Peran <span`, `Role <span`)} class="meta">${esc(ROLE[m.role])}</span></div>
+      ${m.is_lead ? `<hr><button class="mi" data-goto="team">${T("Kelola tim &amp; peran", "Manage team &amp; roles")} <span class="meta">DL/CT</span></button>
+        <button class="mi" data-act="settings">${T(`Pengaturan acara <span`, `Event settings <span`)} class="meta">${esc(HARI[conf().weekly_day] || T("Kamis", "Thursday"))} ${esc(conf().weekly_time || "")}</span></button>` : ""}`;
   }
   function toggleMenu() {
     const el = $("#menu");
@@ -364,7 +379,6 @@
     },
     events: async () => (state.events = await api("events.list")),
     duties: async () => (state.duties = await api("duties.list")),
-    notes: async () => (state.notes = await api("notes.list")),
     resolutions: async () => {
       const d = await api("resolutions.list", { year: state.resYear });
       state.resPool = d.stage === "draft" ? null : await api("resolutions.pool", { year: state.resYear });
@@ -372,8 +386,8 @@
     },
     team: async () => (state.members = await api("members.list")),
   };
-  const DATA_KEY = { home: "home", events: "events", duties: "duties", money: "bills", resolutions: "resolutions", notes: "notes", team: "members" };
-  const LOADER = { home: "home", events: "events", duties: "duties", money: "bills", resolutions: "resolutions", notes: "notes", team: "team" };
+  const DATA_KEY = { home: "home", events: "events", duties: "duties", money: "bills", resolutions: "resolutions", team: "members" };
+  const LOADER = { home: "home", events: "events", duties: "duties", money: "bills", resolutions: "resolutions", team: "team" };
   const RENDER = {};
 
   function badgeCounts() {
@@ -389,30 +403,35 @@
   function renderTabs() {
     const b = badgeCounts();
     $("#tabs").innerHTML = `<div class="seg-wrap">${TABS.map((t) =>
-      `<button class="tab" role="tab" data-tab="${t.key}" aria-selected="${state.tab === t.key}" title="${t.label}" aria-label="${t.label}${b[t.key] ? `, ${b[t.key]} perlu tindakan` : ""}">` +
+      `<button class="tab" role="tab" data-tab="${t.key}" aria-selected="${state.tab === t.key}" title="${t.label}" aria-label="${t.label}${b[t.key] ? T(`, ${b[t.key]} perlu tindakan`, `, ${b[t.key]} need action`) : ""}">` +
       `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[t.key]}</svg><span class="lbl">${t.label}</span>${b[t.key] ? `<span class="badge">${b[t.key]}</span>` : ""}</button>`).join("")}</div>`;
     const sel = $(`#tabs [data-tab="${state.tab}"]`);
     if (sel) sel.scrollIntoView({ block: "nearest", inline: "center" });
   }
-  /** Tombol + di kanan bawah: semua yang bisa ditambah, dari halaman mana pun. */
+  /** Tombol + di kanan bawah. Tetap pendek: tiga cara membuat tagihan ada di langkah kedua (billSheet). */
+  const addList = (it) => `<div class="menu-list add-list">${it.filter(Boolean).map(([a, ico, t, d]) =>
+    `<button class="mi" data-act="${a}"><span class="ico" aria-hidden="true">${ico}</span><span class="grow">${t}</span><span class="meta">${d}</span></button>`).join("")}</div>`;
   function addSheet() {
-    const it = [
-      state.kas && ["claim-new", "Klaim ke kas", "Snack, kue, atau belanja lain yang sudah kamu bayar"],
-      ["new-split", "Tagihan dari teks", "Tempel nama, nominal, dan pesanannya"],
-      ["new-receipt", "Tagihan dari struk", "Isi item satu per satu, lalu pilih punya siapa"],
-      ["new-bill", "Tagihan nominal per orang", "Patungan kado atau piutang"],
-      ["add-pay", "Bayar tagihan", "Pilih tagihan, lalu kirim bukti transfer"],
-      ["open-note", "Catatan pribadi", "Hanya kamu yang bisa melihat"],
-      lead() && ["new-event", "Acara", "DATE offline, online, atau hangout"],
-      lead() && ["new-duty", "Jadwal tugas", "Firman dan konsumsi"],
-    ].filter(Boolean);
-    openSheet("Tambah", `<div class="menu-list">${it.map(([a, t, d]) => `<button class="mi" data-act="${a}"><span>${t}<br><span class="meta">${d}</span></span><span aria-hidden="true">›</span></button>`).join("<hr>")}</div>`);
+    openSheet(T("Tambah", "Add"), addList([
+      state.kas && ["claim-new", "🧾", T("Klaim", "Claim"), T("Ganti uangmu", "Get paid back")],
+      ["add-bill", "💸", T("Tagihan", "Bill"), T("Tagih teman", "Charge friends")],
+      ["add-pay", "✅", T("Bayar", "Pay"), T("Kirim bukti", "Send proof")],
+      lead() && ["new-event", "📅", T("Acara", "Event"), T("DATE, hangout", "DATE, hangout")],
+      lead() && ["new-duty", "🙋", T("Tugas", "Duty"), T("Firman, konsumsi", "Word, snacks")],
+    ]));
+  }
+  function billSheet() {
+    openSheet(T("Buat tagihan", "New bill"), addList([
+      ["new-split", "📋", T("Dari teks", "From text"), T("Nama dan nominal", "Names and amounts")],
+      ["new-receipt", "🧾", T("Dari struk", "From receipt"), T("Isi per item", "Item by item")],
+      ["new-bill", "👥", T("Per orang", "Per person"), T("Kado, piutang", "Gifts, debts")],
+    ]));
   }
   function renderHeader() {
     const m = me();
     $("#who-name").textContent = m ? m.name : "";
     $("#who-role").textContent = m ? ROLE[m.role] : "";
-$("#fab").hidden = !m || !!(state.home && state.home.gate);
+    $("#fab").hidden = !m || !!(state.home && state.home.gate);
   }
 
   async function show(tab, { reload = true } = {}) {
@@ -421,7 +440,7 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     renderTabs(); renderHeader();
     const key = DATA_KEY[tab];
     if (reload || !state[key]) {
-      if (!state[key]) view.innerHTML = `<div class="loading">Memuat…</div>`;
+      if (!state[key]) view.innerHTML = `<div class="loading">${T("Memuat…", "Loading…")}</div>`;
       try { await load[LOADER[tab]](); } catch (e) { view.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     }
     if (state.tab !== tab) return;
@@ -443,8 +462,9 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
   // =====================================================================
   // BERANDA
   // =====================================================================
-  const statusPill = (s) => s === "paid" ? `<span class="pill ok">Lunas</span>` : s === "submitted" ? `<span class="pill warn">Menunggu approve</span>` : `<span class="pill danger">Belum ditransfer</span>`;
-  const dutyPill = (s) => s === "confirmed" ? `<span class="pill ok">Siap</span>` : s === "declined" ? `<span class="pill danger">Tidak bisa</span>` : `<span class="pill warn">Belum konfirmasi</span>`;
+  const statusPill = (s) => s === "paid" ? `<span class="pill ok">${T("Lunas", "Paid")}</span>` : s === "submitted" ? `<span class="pill warn">${T("Menunggu approve", "Awaiting approval")}</span>` : `<span class="pill danger">${T("Belum ditransfer", "Not paid yet")}</span>`;
+  const dutyPill = (s) => s === "confirmed" ? `<span class="pill ok">${T("Siap", "Ready")}</span>` : s === "declined" ? `<span class="pill danger">${T("Tidak bisa", "Can't make it")}</span>` : `<span class="pill warn">${T("Belum konfirmasi", "Not confirmed")}</span>`;
+  const planLabel = (p) => EN ? new Date(p.target + "T12:00:00+07:00").toLocaleDateString(LOC, { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "short" }) : p.label;
   const absenUrl = (e) => e.absen_url || CFG.myjpccUrl || "";
 
   RENDER.home = () => {
@@ -454,62 +474,59 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     let h = "";
     const L = state.home.lead;
     if (L && L.plan) {
-      h += `<div class="card" style="background:var(--warnbg);color:var(--warnfg)"><b>🗓 Acara ${esc(L.plan.label)} belum ditentukan.</b>
-        DL/CT diingatkan tiap 08.00 sampai acara dibuat atau ditandai libur.
-        <div class="actions"><button class="btn primary sm" data-act="new-event" data-date="${L.plan.target}">Buat acara</button>
-          <button class="btn sm" data-act="plan-skip" data-date="${L.plan.target}">Libur minggu ini</button></div></div>`;
+      h += `<div class="card" style="background:var(--warnbg);color:var(--warnfg)"><b>🗓 ${T(`Acara ${esc(planLabel(L.plan))} belum ditentukan.`, `No event set for ${esc(planLabel(L.plan))} yet.`)}</b> ${T("DL/CT diingatkan tiap 08.00 sampai acara dibuat atau ditandai libur.", "DL/CT are reminded at 08.00 daily until an event is created or the week is marked off.")}
+        <div class="actions"><button class="btn primary sm" data-act="new-event" data-date="${L.plan.target}">${T("Buat acara", "Create event")}</button>
+          <button class="btn sm" data-act="plan-skip" data-date="${L.plan.target}">${T("Libur minggu ini", "No event this week")}</button></div></div>`;
     }
     if (L && L.pending_members) {
-      h += `<div class="card clickable" data-goto="team" style="background:var(--accbg);color:var(--accfg)"><b>${L.pending_members} orang menunggu persetujuan.</b> Ketuk untuk terima atau tolak.</div>`;
+      h += `<div class="card clickable" data-goto="team" style="background:var(--accbg);color:var(--accfg)"><b>${T(`${L.pending_members} orang menunggu persetujuan.`, `${L.pending_members} waiting for approval.`)}</b> ${T("Ketuk untuk terima atau tolak.", "Tap to accept or decline.")}</div>`;
     }
     if (!me().bot_started) {
-      h += `<div class="card" style="background:var(--warnbg);color:var(--warnfg)"><b>Notifikasi belum aktif.</b> Izinkan bot mengirim pesan supaya pengingat 08.00, 12.00 &amp; 18.00 masuk.
-        <div class="actions"><button class="btn primary sm" data-act="enable-notif">Aktifkan</button></div></div>`;
+      h += `<div class="card" style="background:var(--warnbg);color:var(--warnfg)"><b>${T("Notifikasi belum aktif.", "Notifications are off.")}</b> ${T("Izinkan bot mengirim pesan supaya pengingat 08.00, 12.00 &amp; 18.00 masuk.", "Allow the bot to message you so the 08.00, 12.00 &amp; 18.00 reminders arrive.")}
+        <div class="actions"><button class="btn primary sm" data-act="enable-notif">${T("Aktifkan", "Turn on")}</button></div></div>`;
     }
     h += `<div class="metrics">
-      <button class="metric ${p.unconfirmed.length ? "hot" : ""}" data-goto="events"><div class="k">Belum konfirmasi hadir</div><div class="v">${p.unconfirmed.length}</div></button>
-      <button class="metric ${p.dutiesPending.length ? "hot" : ""}" data-goto="duties"><div class="k">Tugas belum dikonfirmasi</div><div class="v">${p.dutiesPending.length}</div></button>
+      <button class="metric ${p.unconfirmed.length ? "hot" : ""}" data-goto="events"><div class="k">${T("Belum konfirmasi hadir", "Attendance to confirm")}</div><div class="v">${p.unconfirmed.length}</div></button>
+      <button class="metric ${p.dutiesPending.length ? "hot" : ""}" data-goto="duties"><div class="k">${T("Tugas belum dikonfirmasi", "Duties to confirm")}</div><div class="v">${p.dutiesPending.length}</div></button>
       <button class="metric ${unpaid.length ? "hot" : ""}" data-goto="money"><div class="k">Outstanding</div><div class="v">${rp(p.outstandingUnpaidTotal)}</div></button>
-      <button class="metric ${p.toVerify.length ? "hot" : ""}" data-goto="money" data-seg-to="approve"><div class="k">Bukti menunggu approve-ku</div><div class="v">${p.toVerify.length}</div></button>
+      <button class="metric ${p.toVerify.length ? "hot" : ""}" data-goto="money" data-seg-to="approve"><div class="k">${T("Bukti menunggu approve-ku", "Proofs for me to approve")}</div><div class="v">${p.toVerify.length}</div></button>
     </div>`;
-    if (nothing) h += `<div class="card empty"><div class="big">🎉</div>Semua beres. Tidak ada yang perlu ditindaklanjuti.</div>`;
+    if (nothing) h += `<div class="card empty"><div class="big">🎉</div>${T("Semua beres. Tidak ada yang perlu ditindaklanjuti.", "All done. Nothing needs your attention.")}</div>`;
 
     if (p.todayHadir.length || p.dutiesToday.length) {
-      h += `<div class="group-title">Hari ini</div>`;
+      h += `<div class="group-title">${T("Hari ini", "Today")}</div>`;
       h += p.todayHadir.map((e) => `<div class="card"><div class="title">${esc(e.title)}</div>
         <div class="meta">${fmt(e.starts_at)}${where(e)}</div>
-        <div class="actions">${joinBtn(e)}${absenUrl(e) ? `<button class="btn primary sm" data-act="absen" data-url="${esc(absenUrl(e))}">📝 Absen di myJPCC</button><button class="btn sm" data-act="copy" data-text="${esc(absenUrl(e))}">📋 Salin link</button>` : ""}
-          <button class="btn sm" data-act="event-notes" data-id="${e.id}">Notes acara</button></div></div>`).join("");
-      h += p.dutiesToday.map((d) => `<div class="card"><div class="pills"><span class="pill accent">Tugasmu</span></div>
-        <div class="title">${esc(d.role)}</div><div class="meta">${esc(d.event.title)}${d.partners.length ? " · bareng " + esc(d.partners.join(", ")) : ""}</div>
-        <div class="actions"><button class="btn sm" data-act="chat" data-id="${d.id}">💬 Chat tugas</button>
-          ${isSharing(d.role) ? `<button class="btn sm" data-act="event-notes" data-id="${d.event.id}">📝 Notes acara</button>` : ""}</div></div>`).join("");
+        <div class="actions">${joinBtn(e)}${absenUrl(e) ? `<button class="btn primary sm" data-act="absen" data-url="${esc(absenUrl(e))}">${T("📝 Absen di myJPCC", "📝 Check in on myJPCC")}</button><button class="btn sm" data-act="copy" data-text="${esc(absenUrl(e))}">${T("📋 Salin link", "📋 Copy link")}</button>` : ""}</div></div>`).join("");
+      h += p.dutiesToday.map((d) => `<div class="card"><div class="pills"><span class="pill accent">${T("Tugasmu", "Your duty")}</span></div>
+        <div class="title">${esc(dutyName(d.role))}</div><div class="meta">${esc(d.event.title)}${d.partners.length ? " " + T("· bareng", "· with") + " " + esc(d.partners.join(", ")) : ""}</div>
+        <div class="actions"><button class="btn sm" data-act="chat" data-id="${d.id}">${T("💬 Chat tugas", "💬 Duty chat")}</button></div></div>`).join("");
     }
     if (p.dutiesPending.length) {
-      h += `<div class="group-title">Jadwal tugas perlu konfirmasi</div>`;
+      h += `<div class="group-title">${T("Jadwal tugas perlu konfirmasi", "Duties to confirm")}</div>`;
       h += p.dutiesPending.map((d) => dutyMineCard({ ...d, status: "pending", assignees: d.partners.map((n) => ({ name: n })) }, d.event)).join("");
     }
     if (p.unconfirmed.length) {
-      h += `<div class="group-title">Konfirmasi kehadiran</div>`;
+      h += `<div class="group-title">${T("Konfirmasi kehadiran", "Confirm attendance")}</div>`;
       h += p.unconfirmed.map((e) => `<div class="card"><div class="pills"><span class="pill accent">${KIND[e.kind]}</span></div>
         <div class="title">${esc(e.title)}</div><div class="meta">${fmt(e.starts_at)}${where(e)}</div>
-        <div class="actions"><button class="btn primary sm" data-act="rsvp" data-id="${e.id}" data-status="hadir" data-fx="stamp">✅ Hadir</button>
-          <button class="btn sm" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-fx="shake">Tidak bisa</button></div></div>`).join("");
+        <div class="actions"><button class="btn primary sm" data-act="rsvp" data-id="${e.id}" data-status="hadir" data-fx="stamp">${T("✅ Hadir", "✅ Going")}</button>
+          <button class="btn sm" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-fx="shake">${T("Tidak bisa", "Can't make it")}</button></div></div>`).join("");
     }
     if (state.kas) h += kasTodoHtml();
     if (p.outstanding.length) {
-      h += `<div class="group-title">Outstanding yang perlu ditransfer <button class="btn link" data-goto="money">Lihat semua</button></div><div class="card flat">`;
+      h += `<div class="group-title">${T("Outstanding yang perlu ditransfer", "Outstanding to transfer")} <button class="btn link" data-goto="money">${T("Lihat semua", "See all")}</button></div><div class="card flat">`;
       h += p.outstanding.map((i) => `<div class="li row"><div class="grow"><div class="title ellipsis">${esc(i.title)}</div>
-          <div class="meta">ke ${esc(i.creditor_name)}${i.due_date ? ` · <span class="${overdue(i.due_date) ? "late" : ""}">sebelum ${fmtD(i.due_date)}${overdue(i.due_date) ? " (lewat)" : ""}</span>` : ""}</div></div>
+          <div class="meta">${T(`ke ${esc(i.creditor_name)}`, `to ${esc(i.creditor_name)}`)}${i.due_date ? ` · <span class="${overdue(i.due_date) ? "late" : ""}">${T(`sebelum ${fmtD(i.due_date)}`, `by ${fmtD(i.due_date)}`)}${overdue(i.due_date) ? " " + T("(lewat)", "(overdue)") : ""}</span>` : ""}</div></div>
         <div style="text-align:right"><div class="amount">${rp(i.amount)}</div>
-          ${i.status === "submitted" ? `<span class="pill warn">Menunggu approve</span>` : `<button class="btn sm" data-goto="money" data-seg-to="pay">Bayar</button>`}</div></div>`).join("");
+          ${i.status === "submitted" ? `<span class="pill warn">${T("Menunggu approve", "Awaiting approval")}</span>` : `<button class="btn sm" data-goto="money" data-seg-to="pay">${T("Bayar", "Pay")}</button>`}</div></div>`).join("");
       h += `</div>`;
     }
     if (p.toVerify.length) {
-      h += `<div class="group-title">Bukti transfer menunggu approve-ku</div><div class="card flat">`;
+      h += `<div class="group-title">${T("Bukti transfer menunggu approve-ku", "Transfer proofs for me to approve")}</div><div class="card flat">`;
       h += p.toVerify.map((i) => `<div class="li row"><div class="grow"><div class="title">${esc(i.debtor_name)}</div>
         <div class="meta ellipsis">${esc(i.title)}</div></div><div class="amount">${rp(i.amount)}</div>
-        <button class="btn sm" data-goto="money" data-seg-to="approve">Cek</button></div>`).join("");
+        <button class="btn sm" data-goto="money" data-seg-to="approve">${T("Cek", "Check")}</button></div>`).join("");
       h += `</div>`;
     }
     return h;
@@ -524,39 +541,38 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const open = state.openEvent === e.id;
     const link = absenUrl(e);
     const c = e.count;
-    const moreBtn = `<button class="btn sm" data-act="event-more" data-id="${e.id}" aria-label="Opsi lain untuk ${esc(e.title)}" title="Opsi lain">⋯</button>`;
+    const moreBtn = `<button class="btn sm" data-act="event-more" data-id="${e.id}" aria-label="${T(`Opsi lain untuk ${esc(e.title)}`, `More options for ${esc(e.title)}`)}" title="${T("Opsi lain", "More options")}">⋯</button>`;
     return `<div class="card">
-      <div class="pills"><span class="pill accent">${KIND[e.kind]}</span>${cancelled ? '<span class="pill danger">Dibatalkan</span>' : ""}
-        ${e.my_status === "hadir" ? '<span class="pill ok">Kamu hadir</span>' : e.my_status === "tidak" ? '<span class="pill">Kamu tidak hadir</span>' : (!cancelled && !past ? '<span class="pill warn">Belum konfirmasi</span>' : "")}</div>
+      <div class="pills"><span class="pill accent">${KIND[e.kind]}</span>${cancelled ? '<span class="pill danger">' + T("Dibatalkan", "Cancelled") + '</span>' : ""}
+        ${e.my_status === "hadir" ? '<span class="pill ok">' + T("Kamu hadir", "You're going") + '</span>' : e.my_status === "tidak" ? '<span class="pill">' + T("Kamu tidak hadir", "You're not going") + '</span>' : (!cancelled && !past ? '<span class="pill warn">' + T("Belum konfirmasi", "Not confirmed") + '</span>' : "")}</div>
       <div class="title ${cancelled ? "strike" : ""}">${esc(e.title)}</div>
       <div class="meta">${fmt(e.starts_at)}${where(e)}</div>
       ${e.description ? `<div class="meta pre" style="margin-top:6px">${esc(e.description)}</div>` : ""}
-      ${lead() ? `<button class="btn link" style="padding-left:0;margin-top:4px;white-space:normal;text-align:left;height:auto;line-height:1.4;display:block;width:100%;border-radius:6px" data-act="toggle-att" data-id="${e.id}">${c.hadir} hadir · ${c.tidak} tidak · ${c.belum} belum${c.belum && !open ? ` (${e.belum.slice(0, 3).map(esc).join(", ")}${c.belum > 3 ? ` +${c.belum - 3}` : ""})` : ""} ${open ? "▴" : "▾"}</button>
-        ${open ? `<div class="names"><b>Hadir:</b> ${e.hadir.map(esc).join(", ") || "-"}<br>
-          <b>Tidak:</b> ${e.tidak.map((t) => esc(t.name) + (t.reason ? ` (${esc(t.reason)})` : "")).join(", ") || "-"}<br>
-          <b>Belum:</b> ${e.belum.map(esc).join(", ") || "-"}</div>` : ""}`
-        : `<div class="meta" style="margin-top:6px">${c.hadir} orang sudah konfirmasi hadir</div>`}
+      ${lead() ? `<button class="btn link" style="padding-left:0;margin-top:4px;white-space:normal;text-align:left;height:auto;line-height:1.4;display:block;width:100%;border-radius:6px" data-act="toggle-att" data-id="${e.id}">${T(`${c.hadir} hadir · ${c.tidak} tidak · ${c.belum} belum`, `${c.hadir} going · ${c.tidak} not going · ${c.belum} no reply`)}${c.belum && !open ? ` (${e.belum.slice(0, 3).map(esc).join(", ")}${c.belum > 3 ? ` +${c.belum - 3}` : ""})` : ""} ${open ? "▴" : "▾"}</button>
+        ${open ? `<div class="names"><b>${T("Hadir:", "Going:")}</b> ${e.hadir.map(esc).join(", ") || "-"}<br>
+          <b>${T("Tidak:", "Not going:")}</b> ${e.tidak.map((t) => esc(t.name) + (t.reason ? ` (${esc(t.reason)})` : "")).join(", ") || "-"}<br>
+          <b>${T("Belum:", "No reply:")}</b> ${e.belum.map(esc).join(", ") || "-"}</div>` : ""}`
+        : `<div class="meta" style="margin-top:6px">${T(`${c.hadir} orang sudah konfirmasi hadir`, `${c.hadir} confirmed going`)}</div>`}
       <div class="actions">${!cancelled && !past ? `
-        <button class="btn sm ${e.my_status === "hadir" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="hadir" data-fx="stamp">✅ Hadir</button>
-        <button class="btn sm ${e.my_status === "tidak" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-ask="1" data-fx="shake">Tidak bisa</button>
-        ${e.my_status === "hadir" && link ? `<button class="btn primary sm" data-act="absen" data-url="${esc(link)}">📝 Absen myJPCC</button>` : ""}
+        <button class="btn sm ${e.my_status === "hadir" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="hadir" data-fx="stamp">${T("✅ Hadir", "✅ Going")}</button>
+        <button class="btn sm ${e.my_status === "tidak" ? "on" : ""}" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-ask="1" data-fx="shake">${T("Tidak bisa", "Can't make it")}</button>
+        ${e.my_status === "hadir" && link ? `<button class="btn primary sm" data-act="absen" data-url="${esc(link)}">${T("📝 Absen myJPCC", "📝 myJPCC check-in")}</button>` : ""}
         ${joinBtn(e)}` : ""}
-        ${moreBtn}</div>
+        ${lead() || (link && !cancelled) ? moreBtn : ""}</div>
     </div>`;
   }
-  /** Opsi sekunder kartu acara (notes, salin link, aksi DL/CT) dikumpulkan di tombol ⋯ supaya kartu tetap sederhana. */
+  /** Opsi sekunder kartu acara (salin link, aksi DL/CT) dikumpulkan di tombol ⋯ supaya kartu tetap sederhana. */
   function eventMoreSheet(e) {
     const cancelled = e.status === "cancelled", past = isPast(e), link = absenUrl(e), c = e.count;
     const it = (act, label, extra = "", cls = "") => `<button class="mi ${cls}" data-close data-act="${act}" data-id="${e.id}" ${extra}>${label}</button>`;
     let h = `<div class="menu-list">`;
-    h += it("event-notes", `🗒 Notes acara${e.note_count ? ` <span class="meta">${e.note_count}</span>` : ""}`);
-    if (link && !cancelled) h += `<button class="mi" data-close data-act="copy" data-text="${esc(link)}">📋 Salin link absen myJPCC</button>`;
+    if (link && !cancelled) h += `<button class="mi" data-close data-act="copy" data-text="${esc(link)}">${T("📋 Salin link absen myJPCC", "📋 Copy myJPCC check-in link")}</button>`;
     if (lead()) {
-      h += `<hr>`;
-      if (!cancelled) h += it("edit-event", "✏️ Edit acara") + it("new-duty", "＋ Jadwal tugas", `data-event="${e.id}"`);
-      if (!cancelled && !past && c.belum) h += it("nudge-event", `🔔 Ingatkan ${c.belum} yang belum`, `data-n="${c.belum}"`);
-      if (!cancelled && !past) h += it("cancel-event", "Batalkan acara", "", "danger-text");
-      h += it("delete-event", "Hapus acara", "", "danger-text");
+      if (link && !cancelled) h += `<hr>`;
+      if (!cancelled) h += it("edit-event", T("✏️ Edit acara", "✏️ Edit event")) + it("new-duty", T("＋ Jadwal tugas", "＋ Duty"), `data-event="${e.id}"`);
+      if (!cancelled && !past && c.belum) h += it("nudge-event", T(`🔔 Ingatkan ${c.belum} yang belum`, `🔔 Remind ${c.belum} who haven't replied`), `data-n="${c.belum}"`);
+      if (!cancelled && !past) h += it("cancel-event", T("Batalkan acara", "Cancel event"), "", "danger-text");
+      h += it("delete-event", T("Hapus acara", "Delete event"), "", "danger-text");
     }
     openSheet(e.title, h + `</div>`);
   }
@@ -564,10 +580,10 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const evs = state.events.events;
     const upcoming = evs.filter((e) => !isPast(e));
     const past = evs.filter(isPast).reverse();
-    let h = `<div class="group-title">Akan datang</div>`;
-    h += upcoming.length ? upcoming.map(eventCard).join("") : `<div class="card empty">Belum ada acara terjadwal.${lead() ? " Buat lewat tombol + di kanan bawah." : ""}</div>`;
+    let h = `<div class="group-title">${T("Akan datang", "Upcoming")}</div>`;
+    h += upcoming.length ? upcoming.map(eventCard).join("") : `<div class="card empty">${T("Belum ada acara terjadwal.", "No events scheduled.")}${lead() ? T(" Buat lewat tombol + di kanan bawah.", " Create one with the + button at the bottom right.") : ""}</div>`;
     if (past.length) {
-      h += `<div class="group-title">30 hari terakhir <button class="btn link" data-act="toggle-past">${state.showPast ? "Sembunyikan" : "Tampilkan"}</button></div>`;
+      h += `<div class="group-title">${T("30 hari terakhir", "Last 30 days")} <button class="btn link" data-act="toggle-past">${state.showPast ? T("Sembunyikan", "Hide") : T("Tampilkan", "Show")}</button></div>`;
       if (state.showPast) h += past.map(eventCard).join("");
     }
     return h;
@@ -585,22 +601,22 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const p = ev ? wibParts(ev.starts_at) : { date: presetDate || nextWeekly(), time: c.weekly_time || "19:30" };
     let kind = ev ? ev.kind : "date";
     const defTitle = (k) => (EVENT_KINDS.find((x) => x.k === k) || {}).title || "";
-    openSheet(ev ? "Edit acara" : "Buat acara", `
+    openSheet(ev ? T("Edit acara", "Edit event") : T("Buat acara", "Create event"), `
       <div class="chips" id="e-kind" style="margin-bottom:18px">${EVENT_KINDS.map((x) =>
         `<button class="chip" data-k="${x.k}" aria-pressed="${x.k === kind}">${x.label}</button>`).join("")}</div>
-      <label class="field"><span>Judul</span><input type="text" id="e-title" maxlength="120" value="${esc(ev ? ev.title : defTitle(kind))}" placeholder="mis. Natal bersama"/></label>
-      <div class="two"><label class="field"><span>Tanggal</span><input type="date" id="e-date" value="${p.date}"/></label>
-        <label class="field"><span>Jam (WIB)</span><input type="time" id="e-time" value="${p.time}"/></label></div>
-      <label class="field" id="f-loc"><span id="l-loc">Lokasi</span><input type="text" id="e-loc" maxlength="200" value="${esc(ev ? ev.location || "" : "")}"/></label>
-      <label class="field" id="f-url"><span>Link online</span><input type="url" id="e-url" maxlength="500" value="${esc(ev ? ev.online_url || "" : "")}"/></label>
-      <label class="field"><span>Keterangan (opsional)</span><textarea id="e-desc" maxlength="1000" style="min-height:60px">${esc(ev ? ev.description || "" : "")}</textarea></label>
-      <label class="field"><span>Link absen myJPCC ${CFG.myjpccUrl ? "(kosongkan = link default)" : ""}</span><input type="url" id="e-absen" maxlength="500" placeholder="https://…" value="${esc(ev ? ev.absen_url || "" : "")}"/></label>
-      <label class="check"><input type="checkbox" id="e-bc" ${ev ? "" : "checked"}/><span>${ev ? "Kabari ulang semua anggota soal perubahan ini" : "Kirim undangan ke semua anggota sekarang"}</span></label>
-      <button class="btn primary block" id="e-save">${ev ? "Simpan perubahan" : "Buat acara"}</button>`, (el) => {
+      <label class="field"><span>${T("Judul", "Title")}</span><input type="text" id="e-title" maxlength="120" value="${esc(ev ? ev.title : defTitle(kind))}" placeholder="${T("mis. Natal bersama", "e.g. Christmas together")}"/></label>
+      <div class="two"><label class="field"><span>${T("Tanggal", "Date")}</span><input type="date" id="e-date" value="${p.date}"/></label>
+        <label class="field"><span>${T("Jam (WIB)", "Time (WIB)")}</span><input type="time" id="e-time" value="${p.time}"/></label></div>
+      <label class="field" id="f-loc"><span id="l-loc">${T("Lokasi", "Location")}</span><input type="text" id="e-loc" maxlength="200" value="${esc(ev ? ev.location || "" : "")}"/></label>
+      <label class="field" id="f-url"><span>${T("Link online", "Online link")}</span><input type="url" id="e-url" maxlength="500" value="${esc(ev ? ev.online_url || "" : "")}"/></label>
+      <label class="field"><span>${T("Keterangan (opsional)", "Description (optional)")}</span><textarea id="e-desc" maxlength="1000" style="min-height:60px">${esc(ev ? ev.description || "" : "")}</textarea></label>
+      <label class="field"><span>${T(`Link absen myJPCC ${CFG.myjpccUrl ? "(kosongkan = link default)" : ""}`, `myJPCC check-in link ${CFG.myjpccUrl ? "(empty = default link)" : ""}`)}</span><input type="url" id="e-absen" maxlength="500" placeholder="https://…" value="${esc(ev ? ev.absen_url || "" : "")}"/></label>
+      <label class="check"><input type="checkbox" id="e-bc" ${ev ? "" : "checked"}/><span>${ev ? T("Kabari ulang semua anggota soal perubahan ini", "Tell everyone about this change") : T("Kirim undangan ke semua anggota sekarang", "Send the invitation to everyone now")}</span></label>
+      <button class="btn primary block" id="e-save">${ev ? T("Simpan perubahan", "Save changes") : T("Buat acara", "Create event")}</button>`, (el) => {
       const sync = () => {
         $("#f-loc", el).hidden = kind === "date_online";
         $("#f-url", el).hidden = kind !== "date_online";
-        $("#l-loc", el).textContent = kind === "date" ? `Lokasi (kosong = ${c.default_location || "lokasi default"})` : kind === "hangout" ? "Lokasi (wajib)" : "Lokasi (opsional)";
+        $("#l-loc", el).textContent = kind === "date" ? T(`Lokasi (kosong = ${c.default_location || "lokasi default"})`, `Location (empty = ${c.default_location || "default location"})`) : kind === "hangout" ? T("Lokasi (wajib)", "Location (required)") : T("Lokasi (opsional)", "Location (optional)");
         $("#e-loc", el).placeholder = kind === "date" ? (c.default_location || "") : "";
         $("#e-url", el).placeholder = c.discord_url || "https://…";
       };
@@ -615,9 +631,9 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
       }));
       $("#e-save", el).onclick = () => act(async () => {
         const date = $("#e-date", el).value, time = $("#e-time", el).value;
-        if (!date || !time) throw new Error("Tanggal dan jam wajib diisi.");
-        if (!$("#e-title", el).value.trim()) throw new Error("Judul acara wajib diisi.");
-        if (kind === "hangout" && !$("#e-loc", el).value.trim()) throw new Error("Lokasi hangout wajib diisi.");
+        if (!date || !time) throw new Error(T("Tanggal dan jam wajib diisi.", "Date and time are required."));
+        if (!$("#e-title", el).value.trim()) throw new Error(T("Judul acara wajib diisi.", "The event needs a title."));
+        if (kind === "hangout" && !$("#e-loc", el).value.trim()) throw new Error(T("Lokasi hangout wajib diisi.", "A hangout needs a location."));
         const payload = {
           kind, title: $("#e-title", el).value, starts_at: `${date}T${time}:00+07:00`,
           location: kind === "date_online" ? "" : $("#e-loc", el).value, online_url: kind === "date_online" ? $("#e-url", el).value : "",
@@ -625,7 +641,7 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
         };
         const r = ev ? await api("events.update", { ...payload, id: ev.id }) : await api("events.create", payload);
         hapticN("success"); closeSheet();
-        toast(r.sent ? `Tersimpan · undangan terkirim ke ${r.sent} orang` : "Tersimpan");
+        toast(r.sent ? T(`Tersimpan · undangan terkirim ke ${r.sent} orang`, `Saved · invitation sent to ${r.sent}`) : T("Tersimpan", "Saved"));
         await reloadAll("events", "home");
       });
     });
@@ -633,23 +649,23 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
 
   function settingsSheet() {
     const c = conf();
-    openSheet("Pengaturan acara", `
-      <div class="meta" style="margin-bottom:12px">Setiap Minggu 08.00 DL &amp; CT diingatkan mengonfirmasi acara hari itu, lalu diingatkan jam 08.00 dan 18.00 setiap hari sampai ada yang konfirmasi atau menandai libur.</div>
-      <label class="field"><span>Hari acara mingguan</span><select id="s-day">${HARI.map((h, i) => `<option value="${i}" ${i === c.weekly_day ? "selected" : ""}>${h}</option>`).join("")}</select></label>
-      <div class="two"><label class="field"><span>Jam DATE offline &amp; hangout (WIB)</span><input type="time" id="s-time" value="${esc(c.weekly_time || "19:00")}"/></label>
-        <label class="field"><span>Jam DATE online (WIB)</span><input type="time" id="s-otime" value="${esc(c.online_time || "19:30")}"/></label></div>
-      <label class="field"><span>Link Google Sheet jadwal (opsional)</span><input type="url" id="s-sheet" maxlength="500" placeholder="https://docs.google.com/spreadsheets/d/…" value="${esc(c.schedule_sheet_url || "")}"/></label>
-      <div class="meta" style="margin:-6px 0 12px">Dibagikan sebagai "siapa pun dengan link bisa melihat". Isinya jadi saran jenis acara + yang bertugas di pengingat DL/CT.</div>
-      <label class="field"><span>Lokasi default DATE offline</span><input type="text" id="s-loc" maxlength="200" value="${esc(c.default_location || "")}"/></label>
-      <label class="field"><span>Link default DATE online</span><input type="url" id="s-url" maxlength="500" value="${esc(c.discord_url || "")}"/></label>
-      <label class="field"><span>Link absen myJPCC default</span><input type="url" id="s-absen" maxlength="500" placeholder="https://…" value="${esc(c.myjpcc_url || "")}"/></label>
-      <button class="btn primary block" id="s-save">Simpan</button>`, (el) => {
+    openSheet(T("Pengaturan acara", "Event settings"), `
+      <div class="meta" style="margin-bottom:12px">${T("Setiap Minggu 08.00 DL &amp; CT diingatkan mengonfirmasi acara hari itu, lalu diingatkan jam 08.00 dan 18.00 setiap hari sampai ada yang konfirmasi atau menandai libur.", "Every Sunday at 08.00, DL &amp; CT are asked to confirm the week's event, then reminded at 08.00 and 18.00 daily until someone confirms it or marks the week off.")}</div>
+      <label class="field"><span>${T("Hari acara mingguan", "Weekly event day")}</span><select id="s-day">${HARI.map((h, i) => `<option value="${i}" ${i === c.weekly_day ? "selected" : ""}>${h}</option>`).join("")}</select></label>
+      <div class="two"><label class="field"><span>${T("Jam DATE offline &amp; hangout (WIB)", "DATE offline &amp; hangout time (WIB)")}</span><input type="time" id="s-time" value="${esc(c.weekly_time || "19:00")}"/></label>
+        <label class="field"><span>${T("Jam DATE online (WIB)", "DATE online time (WIB)")}</span><input type="time" id="s-otime" value="${esc(c.online_time || "19:30")}"/></label></div>
+      <label class="field"><span>${T("Link Google Sheet jadwal (opsional)", "Schedule Google Sheet link (optional)")}</span><input type="url" id="s-sheet" maxlength="500" placeholder="https://docs.google.com/spreadsheets/d/…" value="${esc(c.schedule_sheet_url || "")}"/></label>
+      <div class="meta" style="margin:-6px 0 12px">${T(`Dibagikan sebagai "siapa pun dengan link bisa melihat". Isinya jadi saran jenis acara + yang bertugas di pengingat DL/CT.`, `Share it as "anyone with the link can view". It supplies the event type and duty suggestions in DL/CT reminders.`)}</div>
+      <label class="field"><span>${T("Lokasi default DATE offline", "Default DATE offline location")}</span><input type="text" id="s-loc" maxlength="200" value="${esc(c.default_location || "")}"/></label>
+      <label class="field"><span>${T("Link default DATE online", "Default DATE online link")}</span><input type="url" id="s-url" maxlength="500" value="${esc(c.discord_url || "")}"/></label>
+      <label class="field"><span>${T("Link absen myJPCC default", "Default myJPCC check-in link")}</span><input type="url" id="s-absen" maxlength="500" placeholder="https://…" value="${esc(c.myjpcc_url || "")}"/></label>
+      <button class="btn primary block" id="s-save">${T("Simpan", "Save")}</button>`, (el) => {
       $("#s-save", el).onclick = () => act(async () => {
         await api("settings.update", {
           weekly_day: Number($("#s-day", el).value), weekly_time: $("#s-time", el).value, online_time: $("#s-otime", el).value, schedule_sheet_url: $("#s-sheet", el).value,
           default_location: $("#s-loc", el).value, discord_url: $("#s-url", el).value, myjpcc_url: $("#s-absen", el).value,
         });
-        hapticN("success"); closeSheet(); toast("Pengaturan disimpan"); await reloadAll("home");
+        hapticN("success"); closeSheet(); toast(T("Pengaturan disimpan", "Settings saved")); await reloadAll("home");
       });
     });
   }
@@ -662,34 +678,32 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
   function dutyMineCard(d, ev) {
     const partners = (d.assignees || []).filter((a) => !a.me).map((a) => a.name);
     return `<div class="card">
-      <div class="pills"><span class="pill accent">Tugas</span>${dutyPill(d.status)}</div>
-      <div class="title">${esc(d.role)}</div>
+      <div class="pills"><span class="pill accent">${T("Tugas", "Duty")}</span>${dutyPill(d.status)}</div>
+      <div class="title">${esc(dutyName(d.role))}</div>
       <div class="meta">${esc(ev.title)} · ${fmt(ev.starts_at)}</div>
-      ${partners.length ? `<div class="meta">Bareng ${esc(partners.join(", "))}</div>` : ""}
+      ${partners.length ? `<div class="meta">${T(`Bareng ${esc(partners.join(", "))}`, `With ${esc(partners.join(", "))}`)}</div>` : ""}
       ${d.notes ? `<div class="meta pre" style="margin-top:6px">${esc(d.notes)}</div>` : ""}
-      ${swapMine(d) ? `<div class="pills" style="margin-top:6px"><span class="pill warn">🔄 Menunggu ${esc(swapMine(d).to_name)} menggantikan kamu</span></div>` : ""}
+      ${swapMine(d) ? `<div class="pills" style="margin-top:6px"><span class="pill warn">${T(`🔄 Menunggu ${esc(swapMine(d).to_name)} menggantikan kamu`, `🔄 Waiting for ${esc(swapMine(d).to_name)} to take over`)}</span></div>` : ""}
       <div class="actions">
-        ${d.status !== "confirmed" ? `<button class="btn primary sm" data-act="duty-yes" data-id="${d.id}" data-fx="stamp">👍 Siap</button>` : ""}
-        ${d.status !== "declined" ? `<button class="btn sm" data-act="duty-no" data-id="${d.id}" data-fx="shake">Tidak bisa</button>` : ""}
-        <button class="btn sm" data-act="chat" data-id="${d.id}">💬 Chat tugas${d.message_count ? ` (${d.message_count})` : ""}</button>
-        ${swapMine(d) ? `<button class="btn sm" data-act="swap-cancel" data-id="${swapMine(d).id}">Batalkan permintaan</button>` : `<button class="btn sm" data-act="swap" data-id="${d.id}">🔄 Cari pengganti</button>`}
-        ${isSharing(d.role) ? `<button class="btn sm" data-act="event-notes" data-id="${ev.id}">📝 Isi bahan di Notes acara</button>` : ""}
-      </div>
-      ${isSharing(d.role) ? `<div class="meta" style="margin-top:8px">Taruh bahan pertanyaan &amp; link di Notes acara supaya semua peserta bisa baca.</div>` : ""}</div>`;
+        ${d.status !== "confirmed" ? `<button class="btn primary sm" data-act="duty-yes" data-id="${d.id}" data-fx="stamp">${T("👍 Siap", "👍 I'm in")}</button>` : ""}
+        ${d.status !== "declined" ? `<button class="btn sm" data-act="duty-no" data-id="${d.id}" data-fx="shake">${T("Tidak bisa", "Can't make it")}</button>` : ""}
+        <button class="btn sm" data-act="chat" data-id="${d.id}">${T("💬 Chat tugas", "💬 Duty chat")}${d.message_count ? ` (${d.message_count})` : ""}</button>
+        ${swapMine(d) ? `<button class="btn sm" data-act="swap-cancel" data-id="${swapMine(d).id}">${T("Batalkan permintaan", "Cancel request")}</button>` : `<button class="btn sm" data-act="swap" data-id="${d.id}">${T("🔄 Cari pengganti", "🔄 Find a replacement")}</button>`}
+      </div></div>`;
   }
   function dutyLeadRow(d) {
     return `<div class="li">
-      <div class="row between"><div class="grow"><div class="title">${esc(d.role)}</div>
+      <div class="row between"><div class="grow"><div class="title">${esc(dutyName(d.role))}</div>
         ${d.notes ? `<div class="meta pre">${esc(d.notes)}</div>` : ""}</div>
         <button class="btn sm" data-act="chat" data-id="${d.id}">💬${d.message_count ? " " + d.message_count : ""}</button></div>
-      ${(d.swaps || []).map((w) => `<div class="pills" style="margin-top:6px"><span class="pill warn">🔄 Menunggu ${esc(w.to_name)} menggantikan ${esc(w.from_name)}</span>
-        <button class="btn link" data-act="swap-cancel" data-id="${w.id}">Batalkan</button></div>`).join("")}
+      ${(d.swaps || []).map((w) => `<div class="pills" style="margin-top:6px"><span class="pill warn">${T(`🔄 Menunggu ${esc(w.to_name)} menggantikan ${esc(w.from_name)}`, `🔄 Waiting for ${esc(w.to_name)} to replace ${esc(w.from_name)}`)}</span>
+        <button class="btn link" data-act="swap-cancel" data-id="${w.id}">${T("Batalkan", "Cancel")}</button></div>`).join("")}
       <div class="pills" style="margin-top:6px">${d.assignees.map((a) =>
         `<span class="pill ${a.status === "confirmed" ? "ok" : a.status === "declined" ? "danger" : "warn"}" title="${esc(a.reason || "")}">${esc(a.name)}${a.status === "declined" ? " ✕" : a.status === "confirmed" ? " ✓" : " ?"}</span>`).join("")}</div>
-      <div class="row" style="gap:10px;margin-top:4px"><button class="btn link" data-act="edit-duty" data-id="${d.id}">Ubah</button>
-        <button class="btn link danger-text" data-act="delete-duty" data-id="${d.id}">Hapus</button>
-        <button class="btn link" data-act="swap" data-id="${d.id}">Cari pengganti</button>
-        ${d.assignees.some((a) => a.me) ? `<button class="btn link" data-act="${d.assignees.find((a) => a.me).status === "confirmed" ? "duty-no" : "duty-yes"}" data-id="${d.id}">${d.assignees.find((a) => a.me).status === "confirmed" ? "Saya tidak bisa" : "Saya siap"}</button>` : ""}</div>
+      <div class="row" style="gap:4px 10px;flex-wrap:wrap;margin-top:4px"><button class="btn link" data-act="edit-duty" data-id="${d.id}">${T("Ubah", "Edit")}</button>
+        <button class="btn link danger-text" data-act="delete-duty" data-id="${d.id}">${T("Hapus", "Delete")}</button>
+        <button class="btn link" data-act="swap" data-id="${d.id}">${T("Cari pengganti", "Find a replacement")}</button>
+        ${d.assignees.some((a) => a.me) ? `<button class="btn link" data-act="${d.assignees.find((a) => a.me).status === "confirmed" ? "duty-no" : "duty-yes"}" data-id="${d.id}">${d.assignees.find((a) => a.me).status === "confirmed" ? T("Saya tidak bisa", "I can't make it") : T("Saya siap", "I'm in")}</button>` : ""}</div>
     </div>`;
   }
   RENDER.duties = () => {
@@ -698,25 +712,25 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const past = events.filter((e) => isPast(e)).reverse();
     let h = "";
     if (lead()) {
-      h += `<div class="meta" style="margin:2px 2px 8px">Semua jadwal tugas. Anggota hanya melihat tugas miliknya.</div>`;
-      if (!upcoming.length) h += `<div class="card empty">Belum ada acara mendatang. Buat acara dulu di tab Acara.</div>`;
+      h += `<div class="meta" style="margin:2px 2px 8px">${T("Semua jadwal tugas. Anggota hanya melihat tugas miliknya.", "All duties. Members only see their own.")}</div>`;
+      if (!upcoming.length) h += `<div class="card empty">${T("Belum ada acara mendatang. Buat acara dulu di tab Acara.", "No upcoming events. Create one first with the + button.")}</div>`;
       h += upcoming.map((e) => {
         const ds = duties.filter((d) => d.event_id === e.id);
         const open = ds.reduce((a, d) => a + d.assignees.filter((x) => x.status !== "confirmed").length, 0);
-        return `<div class="group-title"><span>${esc(e.title)} · ${fmt(e.starts_at, false)}</span>${open ? `<span class="pill warn">${open} belum siap</span>` : ds.length ? `<span class="pill ok">Lengkap</span>` : ""}</div>
-          <div class="card flat">${ds.map(dutyLeadRow).join("") || `<div class="li meta">Belum ada tugas.</div>`}
-          <div class="li"><button class="btn sm" data-act="new-duty" data-event="${e.id}">+ Tambah tugas</button></div></div>`;
+        return `<div class="group-title"><span>${esc(e.title)} · ${fmt(e.starts_at, false)}</span>${open ? `<span class="pill warn">${T(`${open} belum siap`, `${open} not ready`)}</span>` : ds.length ? `<span class="pill ok">${T("Lengkap", "All set")}</span>` : ""}</div>
+          <div class="card flat">${ds.map(dutyLeadRow).join("") || `<div class="li meta">${T("Belum ada tugas.", "No duties yet.")}</div>`}
+          <div class="li"><button class="btn sm" data-act="new-duty" data-event="${e.id}">${T("+ Tambah tugas", "+ Add duty")}</button></div></div>`;
       }).join("");
     } else {
       const mine = duties.map((d) => ({ d, e: events.find((x) => x.id === d.event_id) })).filter((x) => x.e);
       const up = mine.filter((x) => !isPast(x.e)).sort((a, b) => a.e.starts_at.localeCompare(b.e.starts_at));
       const done = mine.filter((x) => isPast(x.e));
-      h += `<div class="group-title">Tugasku</div>`;
+      h += `<div class="group-title">${T("Tugasku", "My duties")}</div>`;
       h += up.length ? up.map((x) => dutyMineCard({ ...x.d, status: (x.d.assignees.find((a) => a.me) || {}).status }, x.e)).join("")
-        : `<div class="card empty">Belum ada jadwal tugas untukmu.</div>`;
-      if (done.length) h += `<div class="group-title">Sudah lewat</div>` + done.map((x) => `<div class="card"><div class="title">${esc(x.d.role)}</div><div class="meta">${esc(x.e.title)} · ${fmt(x.e.starts_at)}</div></div>`).join("");
+        : `<div class="card empty">${T("Belum ada jadwal tugas untukmu.", "You have no duties yet.")}</div>`;
+      if (done.length) h += `<div class="group-title">${T("Sudah lewat", "Past")}</div>` + done.map((x) => `<div class="card"><div class="title">${esc(dutyName(x.d.role))}</div><div class="meta">${esc(x.e.title)} · ${fmt(x.e.starts_at)}</div></div>`).join("");
     }
-    if (lead() && past.length) h += `<div class="meta" style="text-align:center;margin-top:8px">${past.length} acara 14 hari terakhir disembunyikan.</div>`;
+    if (lead() && past.length) h += `<div class="meta" style="text-align:center;margin-top:8px">${T(`${past.length} acara 14 hari terakhir disembunyikan.`, `${past.length} events from the last 14 days are hidden.`)}</div>`;
     return h;
   };
 
@@ -728,24 +742,24 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const mine = o.assignees.find((a) => a.me);
     const defFrom = mine ? mine.id : o.assignees.length === 1 ? o.assignees[0].id : "";
     const pickFrom = lead() && o.assignees.length > 1;
-    openSheet("Cari pengganti", `
-      <div class="meta" style="margin-bottom:10px"><b>${esc(duty.role)}</b> · ${esc(ev.title)} · ${fmt(ev.starts_at)}</div>
-      ${pickFrom ? `<label class="field"><span>Siapa yang digantikan?</span><select id="sw-from">${defFrom ? "" : '<option value="">Pilih…</option>'}${o.assignees.map((a) =>
+    openSheet(T("Cari pengganti", "Find a replacement"), `
+      <div class="meta" style="margin-bottom:10px"><b>${esc(dutyName(duty.role))}</b> · ${esc(ev.title)} · ${fmt(ev.starts_at)}</div>
+      ${pickFrom ? `<label class="field"><span>${T("Siapa yang digantikan?", "Who is being replaced?")}</span><select id="sw-from">${defFrom ? "" : '<option value="">' + T("Pilih…", "Choose…") + '</option>'}${o.assignees.map((a) =>
         `<option value="${a.id}" ${a.id === defFrom ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>` : ""}
-      <div class="field"><span>Pilih pengganti (yang sudah kamu mintai tolong)</span></div>
+      <div class="field"><span>${T("Pilih pengganti (yang sudah kamu mintai tolong)", "Choose a replacement (someone you've already asked)")}</span></div>
       <div id="sw-list">${o.candidates.map((c) => `<label class="member-pick"><input type="radio" name="sw-to" value="${c.id}"/><span>${esc(c.name)}</span></label>`).join("")
-        || `<div class="meta">Tidak ada anggota lain yang bisa dipilih.</div>`}</div>
-      <div class="meta" style="margin:10px 0">Hanya orang yang kamu pilih yang dikirimi permintaan lewat bot. Tugasnya baru pindah setelah dia menekan "Saya ambil".</div>
-      <button class="btn primary block" id="sw-go" disabled>Kirim permintaan</button>`, (el) => {
+        || `<div class="meta">${T("Tidak ada anggota lain yang bisa dipilih.", "No other members available.")}</div>`}</div>
+      <div class="meta" style="margin:10px 0">${T(`Hanya orang yang kamu pilih yang dikirimi permintaan lewat bot. Tugasnya baru pindah setelah dia menekan "Saya ambil".`, `Only the person you choose gets a request from the bot. The duty moves once they tap "Saya ambil" (I'll take it).`)}</div>
+      <button class="btn primary block" id="sw-go" disabled>${T("Kirim permintaan", "Send request")}</button>`, (el) => {
       const go = $("#sw-go", el);
       el.addEventListener("change", () => { go.disabled = !$('input[name="sw-to"]:checked', el); });
       go.onclick = () => act(async () => {
         const to = $('input[name="sw-to"]:checked', el);
         const from = pickFrom ? $("#sw-from", el).value : defFrom;
-        if (!to) throw new Error("Pilih satu orang pengganti.");
-        if (!from) throw new Error("Pilih siapa yang digantikan.");
+        if (!to) throw new Error(T("Pilih satu orang pengganti.", "Choose one replacement."));
+        if (!from) throw new Error(T("Pilih siapa yang digantikan.", "Choose who is being replaced."));
         const r = await api("duties.swap_request", { duty_id: dutyId, to_member_id: to.value, from_member_id: from });
-        hapticN("success"); closeSheet(); toast(`Permintaan terkirim ke ${r.to}`); await reloadAll("duties", "home");
+        hapticN("success"); closeSheet(); toast(T(`Permintaan terkirim ke ${r.to}`, `Request sent to ${r.to}`)); await reloadAll("duties", "home");
       });
     });
   }
@@ -753,30 +767,30 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
   /** Daftar ulang tahun, mulai dari yang terdekat. */
   async function birthdaySheet() {
     const { items } = await api("birthdays.list");
-    const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-    const when = (n) => n === 0 ? `<span class="pill ok">Hari ini 🎉</span>` : n === 1 ? `<span class="pill warn">Besok</span>` : `<span class="meta">${n} hari lagi</span>`;
+    const BULAN = T("Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember", "January February March April May June July August September October November December").split(" ");
+    const when = (n) => n === 0 ? `<span class="pill ok">${T("Hari ini 🎉", "Today 🎉")}</span>` : n === 1 ? `<span class="pill warn">${T("Besok", "Tomorrow")}</span>` : `<span class="meta">${n} ${T("hari lagi", "days left")}</span>`;
     let h = "", last = 0;
     for (const b of items) {
       if (b.month !== last) h += `${last ? "</div>" : ""}<div class="group-title">${BULAN[b.month - 1]}</div><div class="card flat">`;
       last = b.month;
-      h += `<div class="li row between"><div class="grow"><b>${esc(b.name)}</b>${b.me ? ` <span class="pill accent">Kamu</span>` : ""}<div class="meta">${b.day} ${BULAN[b.month - 1]}</div></div>${when(b.in_days)}</div>`;
+      h += `<div class="li row between"><div class="grow"><b>${esc(b.name)}</b>${b.me ? ` <span class="pill accent">${T("Kamu", "You")}</span>` : ""}<div class="meta">${b.day} ${BULAN[b.month - 1]}</div></div>${when(b.in_days)}</div>`;
     }
-    openSheet("Ulang tahun", items.length ? h + "</div>" : `<div class="card empty">Belum ada data ulang tahun.</div>`);
+    openSheet(T("Ulang tahun", "Birthdays"), items.length ? h + "</div>" : `<div class="card empty">${T("Belum ada data ulang tahun.", "No birthdays yet.")}</div>`);
   }
 
   function faqSheet() {
     const Q = [
-      ["Tombol Absen myJPCC cuma membuka myjpcc.org, bukan aplikasinya", "Nyalakan <b>In-App Browser</b> di pengaturan Telegram, lalu ketuk tombol Absen lagi: link akan langsung membuka aplikasi myJPCC. Kalau tetap tidak, ketuk <b>📋 Salin link</b>, tempel di WhatsApp atau browser, lalu buka dari sana."],
-      ["Bagaimana cara absen?", "Di tab Acara, tekan <b>✅ Hadir</b> dulu. Setelah itu muncul tombol <b>📝 Absen myJPCC</b> yang membuka halaman absen acara itu di aplikasi myJPCC."],
-      ["Saya mau ubah kehadiran", "Tekan lagi <b>✅ Hadir</b> atau <b>Tidak bisa</b> di kartu acara. Bisa diubah kapan saja sebelum acara."],
-      ["Saya tidak bisa bertugas", "Buka tab Jadwal → <b>🔄 Cari pengganti</b> → pilih orang yang sudah kamu mintai tolong. Dia dapat pesan di bot dan tugasnya pindah setelah dia menekan <b>Saya ambil</b>. Kalau cuma mau memberi tahu DL/CT, tekan <b>Tidak bisa</b>."],
-      ["Bot tidak mengirim pesan ke saya", "Buka bot DATE-ssistant di Telegram dan tekan <b>Start</b>, lalu di menu ⋯ pastikan <b>Pengingat</b> menyala dan notifikasi bot sudah aktif. Cek juga chat bot tidak di-mute."],
-      ["Bisa lewat chat bot saja?", "Bisa. Di chat bot ketik <b>/</b> untuk melihat daftar command, misalnya /hadir, /jadwal, /bayar, /klaim, dan /tagihan. Ketik /bantuan untuk caranya."],
-      ["Kapan saya dapat pengingat?", "Jam 08.00, 12.00 dan 18.00 WIB, tetapi hanya kalau ada yang perlu kamu tindak lanjuti (konfirmasi hadir, tugas, outstanding). Pengingat tagihan hanya tanggal 25 dan 1. Klaim kas dan yang masih menunggu keputusanmu diingatkan tiap 08.00. Kalau ada yang berulang tahun, semua anggota dikabari jam 00.00."],
-      ["Nama saya tidak dikenali di jadwal", "Nama di Google Sheet dicocokkan dengan nama Telegram-mu. Kalau salah atau tidak cocok, kabari DL/CT supaya alias namanya ditambahkan."],
-      ["Resolusi tahunan itu apa?", "Fitur tambahan di menu ⋯. Resolusi yang sudah kamu tetapkan otomatis disalin ke Notes pribadimu dan tidak terhapus."],
+      [T("Tombol Absen myJPCC cuma membuka myjpcc.org, bukan aplikasinya", "The myJPCC check-in button opens myjpcc.org instead of the app"), T(`Nyalakan <b>In-App Browser</b> di pengaturan Telegram, lalu ketuk tombol Absen lagi: link akan langsung membuka aplikasi myJPCC. Kalau tetap tidak, ketuk <b>📋 Salin link</b>, tempel di WhatsApp atau browser, lalu buka dari sana.`, `Turn on <b>In-App Browser</b> in Telegram's settings, then tap the check-in button again: the link will open the myJPCC app. If it still doesn't, tap <b>📋 Copy link</b>, paste it into WhatsApp or a browser, and open it from there.`)],
+      [T("Bagaimana cara absen?", "How do I check in?"), T(`Di tab Acara, tekan <b>✅ Hadir</b> dulu. Setelah itu muncul tombol <b>📝 Absen myJPCC</b> yang membuka halaman absen acara itu di aplikasi myJPCC.`, `In the Events tab, tap <b>✅ Going</b> first. A <b>📝 myJPCC check-in</b> button then appears and opens that event's check-in page in the myJPCC app.`)],
+      [T("Saya mau ubah kehadiran", "I want to change my attendance"), T(`Tekan lagi <b>✅ Hadir</b> atau <b>Tidak bisa</b> di kartu acara. Bisa diubah kapan saja sebelum acara.`, `Tap <b>✅ Going</b> or <b>Can't make it</b> again on the event card. You can change it any time before the event.`)],
+      [T("Saya tidak bisa bertugas", "I can't do my duty"), T(`Buka tab Jadwal → <b>🔄 Cari pengganti</b> → pilih orang yang sudah kamu mintai tolong. Dia dapat pesan di bot dan tugasnya pindah setelah dia menekan <b>Saya ambil</b>. Kalau cuma mau memberi tahu DL/CT, tekan <b>Tidak bisa</b>.`, `Open the Duties tab → <b>🔄 Find a replacement</b> → choose someone you've already asked. They get a bot message, and the duty moves once they tap <b>Saya ambil</b> (I'll take it). To only let DL/CT know, tap <b>Can't make it</b>.`)],
+      [T("Bot tidak mengirim pesan ke saya", "The bot isn't messaging me"), T(`Buka bot DATE-ssistant di Telegram dan tekan <b>Start</b>, lalu di menu ⋯ pastikan <b>Pengingat</b> menyala dan notifikasi bot sudah aktif. Cek juga chat bot tidak di-mute.`, `Open the DATE-ssistant bot in Telegram and tap <b>Start</b>, then check in the ⋯ menu that <b>Reminders</b> and bot notifications are on. Also check that the bot chat isn't muted.`)],
+      [T("Bisa lewat chat bot saja?", "Can I just use the bot chat?"), T(`Bisa. Di chat bot ketik <b>/</b> untuk melihat daftar command, misalnya /hadir, /jadwal, /bayar, /klaim, dan /tagihan. Ketik /bantuan untuk caranya.`, `Yes. Type <b>/</b> in the bot chat to see the commands, such as /hadir (attendance), /jadwal (duties), /bayar (pay), /klaim (claim) and /tagihan (bill). Type /bantuan for help. Bot messages are in Indonesian.`)],
+      [T("Kapan saya dapat pengingat?", "When do I get reminders?"), T("Jam 08.00, 12.00 dan 18.00 WIB, tetapi hanya kalau ada yang perlu kamu tindak lanjuti (konfirmasi hadir, tugas, outstanding). Pengingat tagihan hanya tanggal 25 dan 1. Klaim kas dan yang masih menunggu keputusanmu diingatkan tiap 08.00. Kalau ada yang berulang tahun, semua anggota dikabari jam 00.00.", "At 08.00, 12.00 and 18.00 WIB, but only when something needs you (attendance, duties, outstanding). Bill reminders go out only on the 25th and the 1st. Fund claims and anything awaiting your decision are reminded at 08.00 daily. On a birthday, everyone gets a message at 00.00.")],
+      [T("Nama saya tidak dikenali di jadwal", "The schedule doesn't recognise my name"), T("Nama di Google Sheet dicocokkan dengan nama Telegram-mu. Kalau salah atau tidak cocok, kabari DL/CT supaya alias namanya ditambahkan.", "Names in the Google Sheet are matched to your Telegram name. If yours is wrong or unmatched, tell DL/CT so they can add an alias.")],
+      [T("Resolusi tahunan itu apa?", "What are yearly resolutions?"), T("Fitur tambahan di menu ⋯. Tulis resolusimu, lihat inspirasi teman-teman tanpa nama, lalu tetapkan.", "An extra feature in the ⋯ menu. Write your own, browse friends' anonymous ones for inspiration, then finalise.")],
     ];
-    openSheet("FAQ & bantuan", `<div class="faq">${Q.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${a}</p></details>`).join("")}</div>`);
+    openSheet(T("FAQ & bantuan", "FAQ & help"), `<div class="faq">${Q.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${a}</p></details>`).join("")}</div>`);
   }
 
   async function dutySheet(duty, eventId) {
@@ -785,39 +799,39 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const events = state.duties.events.filter((e) => !isPast(e) && e.status !== "cancelled");
     const chosen = new Set(duty ? duty.assignees.map((a) => a.member_id) : []);
     const evId = duty ? duty.event_id : eventId || (events[0] && events[0].id);
-    if (!evId) return toast("Buat acara dulu di tab Acara.");
+    if (!evId) return toast(T("Buat acara dulu di tab Acara.", "Create an event first."));
     const role = duty ? duty.role : "Konsumsi";
-    openSheet(duty ? "Ubah jadwal tugas" : "Jadwal tugas baru", `
-      <label class="field"><span>Acara</span><select id="d-event" ${duty ? "disabled" : ""}>${(duty ? state.duties.events : events).map((e) =>
+    openSheet(duty ? T("Ubah jadwal tugas", "Edit duty") : T("Jadwal tugas baru", "New duty"), `
+      <label class="field">${T(`<span>Acara</span>`, `<span>Event</span>`)}<select id="d-event" ${duty ? "disabled" : ""}>${(duty ? state.duties.events : events).map((e) =>
         `<option value="${e.id}" ${e.id === evId ? "selected" : ""}>${esc(e.title)} · ${fmt(e.starts_at, false)}</option>`).join("")}</select></label>
-      <label class="field"><span>Tugas</span><div class="chips" id="d-presets" style="margin-bottom:12px">${DUTY_PRESETS.map((p) =>
-        `<button class="chip" data-preset="${esc(p)}" aria-pressed="${p === role}">${esc(p)}</button>`).join("")}</div>
-        <input type="text" id="d-role" maxlength="60" value="${esc(role)}"/></label>
-      <label class="field"><span>Catatan untuk yang bertugas (opsional)</span><textarea id="d-notes" maxlength="500" style="min-height:60px" placeholder="mis. untuk 15 orang, budget dari kas Rp300.000">${esc(duty ? duty.notes || "" : "")}</textarea></label>
-      <div class="group-title" style="margin-top:4px">Yang bertugas <span class="meta" id="d-count"></span></div>
+      <label class="field"><span>${T("Tugas", "Duty")}</span><div class="chips" id="d-presets" style="margin-bottom:12px">${DUTY_PRESETS.map((p) =>
+        `<button class="chip" data-preset="${esc(p)}" aria-pressed="${p === role}">${esc(dutyName(p))}</button>`).join("")}</div>
+        <input type="text" id="d-role" maxlength="60" value="${esc(dutyName(role))}"/></label>
+      <label class="field"><span>${T("Catatan untuk yang bertugas (opsional)", "Note for those on duty (optional)")}</span><textarea id="d-notes" maxlength="500" style="min-height:60px" placeholder="${T("mis. untuk 15 orang, budget dari kas Rp300.000", "e.g. for 15 people, Rp300.000 from the fund")}">${esc(duty ? duty.notes || "" : "")}</textarea></label>
+      <div class="group-title" style="margin-top:4px">${T("Yang bertugas", "On duty")} <span class="meta" id="d-count"></span></div>
       <div id="d-members">${state.members.filter((m) => !m.status || m.status === "active").map((m) => `<label class="member-pick"><input type="checkbox" value="${m.id}" ${chosen.has(m.id) ? "checked" : ""}/><span>${esc(m.name)} <span class="meta">${m.role ? esc(ROLE[m.role].replace(/ \(.+\)/, "")) : ""}</span></span></label>`).join("")}</div>
-      <label class="check"><input type="checkbox" id="d-notify" checked/><span>Kabari yang bertugas lewat bot (minta konfirmasi)</span></label>
-      <button class="btn primary block" id="d-save">${duty ? "Simpan" : "Buat jadwal"}</button>`, (el) => {
+      <label class="check"><input type="checkbox" id="d-notify" checked/><span>${T("Kabari yang bertugas lewat bot (minta konfirmasi)", "Tell them through the bot (asks them to confirm)")}</span></label>
+      <button class="btn primary block" id="d-save">${duty ? T("Simpan", "Save") : T("Buat jadwal", "Create duty")}</button>`, (el) => {
       const count = () => {
         const n = $$("#d-members input:checked", el).length;
-        const hint = /konsumsi/i.test($("#d-role", el).value) ? " · konsumsi biasanya 2 orang" : "";
-        $("#d-count", el).textContent = `${n} dipilih${hint}`;
+        const hint = /konsumsi/i.test(dutyKey($("#d-role", el).value)) ? T(" · konsumsi biasanya 2 orang", " · snacks usually need 2 people") : "";
+        $("#d-count", el).textContent = `${T(`${n} dipilih`, `${n} selected`)}${hint}`;
       };
       count();
       el.addEventListener("change", count);
       $("#d-role", el).addEventListener("input", count);
       $$("[data-preset]", el).forEach((b) => (b.onclick = () => {
-        $("#d-role", el).value = b.dataset.preset;
+        $("#d-role", el).value = dutyName(b.dataset.preset);
         $$("[data-preset]", el).forEach((x) => x.setAttribute("aria-pressed", x === b));
         count();
       }));
       $("#d-save", el).onclick = () => act(async () => {
         const r = await api("duties.save", {
-          id: duty && duty.id, event_id: $("#d-event", el).value, role: $("#d-role", el).value, notes: $("#d-notes", el).value,
+          id: duty && duty.id, event_id: $("#d-event", el).value, role: dutyKey($("#d-role", el).value), notes: $("#d-notes", el).value,
           member_ids: $$("#d-members input:checked", el).map((c) => c.value), notify: $("#d-notify", el).checked,
         });
         hapticN("success"); closeSheet();
-        toast(r.sent ? `Tersimpan · ${r.sent} orang dikabari` : "Tersimpan");
+        toast(r.sent ? T(`Tersimpan · ${r.sent} orang dikabari`, `Saved · ${r.sent} notified`) : T("Tersimpan", "Saved"));
         await reloadAll("duties", "home");
       });
     });
@@ -828,14 +842,14 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const isKonsumsi = /konsumsi/i.test(data.duty.role);
     const bubbles = (msgs) => msgs.length ? msgs.map((m) => `<div class="bubble ${m.mine ? "mine" : ""}">
         ${m.mine ? "" : `<div class="who">${esc(m.name)}</div>`}<div class="pre">${esc(m.body)}</div>
-        <div class="t">${new Date(m.created_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div></div>`).join("")
-      : `<div class="meta" style="text-align:center;padding:16px">${isKonsumsi ? "Tulis kamu bawa apa, supaya partnermu tidak bawa yang sama." : "Belum ada pesan. Mulai koordinasi di sini."}</div>`;
-    openSheet(`💬 ${data.duty.role}`, `
+        <div class="t">${new Date(m.created_at).toLocaleString(LOC, { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div></div>`).join("")
+      : `<div class="meta" style="text-align:center;padding:16px">${isKonsumsi ? T("Tulis kamu bawa apa, supaya partnermu tidak bawa yang sama.", "Say what you're bringing so your partner doesn't bring the same.") : T("Belum ada pesan. Mulai koordinasi di sini.", "No messages yet. Start coordinating here.")}</div>`;
+    openSheet(`💬 ${dutyName(data.duty.role)}`, `
       <div class="meta">${esc(data.event.title)} · ${fmt(data.event.starts_at)}</div>
-      <div class="pills" style="margin:6px 0 10px">${data.assignees.map((a) => `<span class="pill ${a.status === "confirmed" ? "ok" : a.status === "declined" ? "danger" : "warn"}">${a.me ? "Kamu" : esc(a.name)}</span>`).join("")}</div>
+      <div class="pills" style="margin:6px 0 10px">${data.assignees.map((a) => `<span class="pill ${a.status === "confirmed" ? "ok" : a.status === "declined" ? "danger" : "warn"}">${a.me ? T("Kamu", "You") : esc(a.name)}</span>`).join("")}</div>
       <div class="chat" id="chat">${bubbles(data.messages)}</div>
-      <div class="chat-input"><input type="text" id="chat-in" maxlength="1000" placeholder="${isKonsumsi ? "Aku bawa…" : "Tulis pesan…"}"/>
-        <button class="btn primary" id="chat-send">Kirim</button></div>`, (el) => {
+      <div class="chat-input"><input type="text" id="chat-in" maxlength="1000" placeholder="${isKonsumsi ? T("Aku bawa…", "I'm bringing…") : T("Tulis pesan…", "Write a message…")}"/>
+        <button class="btn primary" id="chat-send">${T("Kirim", "Send")}</button></div>`, (el) => {
       const box = $("#chat", el); box.scrollTop = box.scrollHeight;
       let last = data.messages.length;
       const refresh = async () => {
@@ -857,40 +871,11 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
   }
 
   // =====================================================================
-  // NOTES ACARA (semua anggota bisa baca & menulis, dengan nama)
-  // =====================================================================
-  async function eventNotesSheet(eventId, editId) {
-    const d = await api("event_notes.list", { event_id: eventId });
-    const editing = editId ? d.notes.find((n) => n.id === editId) : null;
-    openSheet("📝 Notes acara", `
-      <div class="title">${esc(d.event.title)}</div><div class="meta">${fmt(d.event.starts_at)}${d.event.location ? " · " + esc(d.event.location) : ""}</div>
-      <div class="meta" style="margin:6px 0 12px">Semua anggota bisa membaca &amp; menambah notes di sini, tampil dengan namamu. Cocok untuk bahan pertanyaan, ayat, dan link.</div>
-      ${d.notes.length ? d.notes.map((n) => `<div class="card" style="box-shadow:var(--bshadow);margin-bottom:16px">
-        <div class="row between" style="align-items:flex-start"><div class="grow"><span class="title">${n.mine ? "Kamu" : esc(n.name)}</span>
-          ${n.duty_roles.map((r) => `<span class="pill accent" style="margin-left:6px">${esc(r)}</span>`).join("")}
-          <div class="meta">${new Date(n.created_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${n.edited ? " · diedit" : ""}</div></div>
-          <div class="row" style="gap:10px">${n.mine ? `<button class="btn link" data-act="enote-edit" data-event="${eventId}" data-id="${n.id}">Ubah</button>` : ""}
-            ${n.can_delete ? `<button class="btn link danger-text" data-act="enote-del" data-event="${eventId}" data-id="${n.id}">Hapus</button>` : ""}</div></div>
-        <div class="pre" style="margin-top:8px">${linkify(n.body)}</div></div>`).join("") : `<div class="card empty" style="box-shadow:none">Belum ada notes untuk acara ini.</div>`}
-      <label class="field" style="margin-top:6px"><span>${editing ? "Ubah notes-mu" : "Tambah notes"}</span>
-        <textarea id="en-body" maxlength="4000" placeholder="mis. Pertanyaan diskusi:&#10;1. …&#10;Link: https://…">${editing ? esc(editing.body) : ""}</textarea></label>
-      <button class="btn primary block" id="en-save">${editing ? "Simpan perubahan" : "Tambah notes"}</button>
-      ${editing ? `<button class="btn block" data-act="event-notes" data-id="${eventId}" style="margin-top:10px">Batal</button>` : ""}`, (el) => {
-      $("#en-save", el).onclick = () => act(async () => {
-        await api("event_notes.save", { event_id: eventId, id: editing && editing.id, body: $("#en-body", el).value });
-        hapticN("success"); toast(editing ? "Notes diperbarui" : "Notes ditambahkan");
-        await eventNotesSheet(eventId);
-        if (state.events) load.events().then(() => { if (state.tab === "events") rerender(); }).catch(() => {});
-      });
-    });
-  }
-
-  // =====================================================================
   // UANG KAS: klaim, tagihan dari teks (ditahan untuk cek akhir), laporan
   // =====================================================================
   const CLAIM_ST = {
-    review: ["Ditahan, belum dijalankan", "warn"], submitted: ["Menunggu dibayar", "warn"], needs_fix: ["Perlu diperbaiki", "danger"],
-    paid: ["Sudah ditransfer, cek rekening", "accent"], not_received: ["Belum masuk, dicek ulang", "danger"], done: ["Selesai", "ok"],
+    review: [T("Ditahan, belum dijalankan", "On hold, not sent"), "warn"], submitted: [T("Menunggu dibayar", "Awaiting payment"), "warn"], needs_fix: [T("Perlu diperbaiki", "Needs fixing"), "danger"],
+    paid: [T("Sudah ditransfer, cek rekening", "Transferred, check your account"), "accent"], not_received: [T("Belum masuk, dicek ulang", "Not received, being checked"), "danger"], done: [T("Selesai", "Done"), "ok"],
   };
   const claimPill = (s) => `<span class="pill ${CLAIM_ST[s][1]}">${CLAIM_ST[s][0]}</span>`;
   /** Yang menunggu tindakan saya: bayar klaim, jawab transfer, perbaiki, atau jalankan yang masih ditahan. */
@@ -907,83 +892,83 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
   function claimCard(c) {
     const todoPay = state.kas.holder.me && (c.status === "submitted" || c.status === "not_received");
     let a = "";
-    if (c.mine && c.status === "review") a = `<button class="btn primary" data-act="claim-review" data-id="${c.id}">Cek dan jalankan</button>`;
-    else if (c.mine && c.status === "needs_fix") a = `<button class="btn primary" data-act="claim-edit" data-id="${c.id}">Perbaiki klaim</button>`;
-    else if (c.to_confirm) a = `<button class="btn primary" data-act="claim-ok" data-id="${c.id}" data-fx="stamp">Sudah masuk</button><button class="btn" data-act="claim-no" data-id="${c.id}" data-fx="shake">Belum masuk</button>`;
-    if (todoPay) a = `<button class="btn primary" data-act="claim-pay" data-id="${c.id}">Cek dan bayar</button>`;
+    if (c.mine && c.status === "review") a = `<button class="btn primary" data-act="claim-review" data-id="${c.id}">${T("Cek dan jalankan", "Check and send")}</button>`;
+    else if (c.mine && c.status === "needs_fix") a = `<button class="btn primary" data-act="claim-edit" data-id="${c.id}">${T("Perbaiki klaim", "Fix claim")}</button>`;
+    else if (c.to_confirm) a = `<button class="btn primary" data-act="claim-ok" data-id="${c.id}" data-fx="stamp">${T("Sudah masuk", "Received")}</button><button class="btn" data-act="claim-no" data-id="${c.id}" data-fx="shake">${T("Belum masuk", "Not received")}</button>`;
+    if (todoPay) a = `<button class="btn primary" data-act="claim-pay" data-id="${c.id}">${T("Cek dan bayar", "Check and pay")}</button>`;
     return `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills">${claimPill(c.status)}</div>
         <div class="title">${c.mine ? "" : esc(c.claimant_name) + ": "}${esc(c.title)}</div>
-        ${c.payee_self ? "" : `<div class="meta">Dibayarkan ke ${esc(c.payee_label)}</div>`}
+        ${c.payee_self ? "" : `<div class="meta">${T(`Dibayarkan ke ${esc(c.payee_label)}`, `Paid to ${esc(c.payee_label)}`)}</div>`}
         ${c.status === "needs_fix" && c.reason ? `<div class="meta late">“${esc(c.reason)}”</div>` : ""}</div><div class="amount">${rp(c.amount)}</div></div>
-      <div class="actions">${a}<button class="btn link" data-act="claim-img" data-id="${c.id}">Struk</button>${c.has_payout ? `<button class="btn link" data-act="claim-img" data-id="${c.id}" data-which="payout">Bukti transfer</button>` : ""}
-        ${c.mine && ["review", "needs_fix", "submitted"].includes(c.status) ? `<button class="btn link danger-text" data-act="claim-cancel" data-id="${c.id}">Batalkan</button>` : ""}</div></div>`;
+      <div class="actions">${a}<button class="btn link" data-act="claim-img" data-id="${c.id}">${T("Struk", "Receipt")}</button>${c.has_payout ? `<button class="btn link" data-act="claim-img" data-id="${c.id}" data-which="payout">${T("Bukti transfer", "Transfer proof")}</button>` : ""}
+        ${c.mine && ["review", "needs_fix", "submitted"].includes(c.status) ? `<button class="btn link danger-text" data-act="claim-cancel" data-id="${c.id}">${T("Batalkan", "Cancel")}</button>` : ""}</div></div>`;
   }
-  const draftCard = (d) => `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill warn">${d.status === "waiting" ? "Menunggu persetujuan penerima" : "Ditahan, belum dijalankan"}</span></div>
-      <div class="title">${esc(d.title)}</div><div class="meta">${KIND[d.kind]}${d.status === "waiting" ? `, menunggu ${esc(d.creditor_name)}` : ""}</div>${d.reason && d.status !== "waiting" ? `<div class="meta late">“${esc(d.reason)}”</div>` : ""}</div><div class="amount">${rp(d.total)}</div></div>
-    <div class="actions">${d.status === "waiting" ? `<button class="btn link danger-text" data-act="draft-cancel" data-id="${d.id}">Batalkan</button>` : `<button class="btn primary" data-act="draft-review" data-id="${d.id}">Cek dan jalankan</button>`}</div></div>`;
-  const approvalCard = (d) => `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill accent">Perlu persetujuanmu</span></div>
-      <div class="title">${esc(d.title)}</div><div class="meta">Dihitungkan ${esc(d.by)}, ditransfer ke kamu</div></div><div class="amount">${rp(d.total)}</div></div>
-    <div class="actions"><button class="btn primary" data-act="draft-answer" data-id="${d.id}">Cek dan setujui</button></div></div>`;
+  const draftCard = (d) => `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill warn">${d.status === "waiting" ? T("Menunggu persetujuan penerima", "Awaiting the recipient's approval") : T("Ditahan, belum dijalankan", "On hold, not sent")}</span></div>
+      <div class="title">${esc(d.title)}</div><div class="meta">${KIND[d.kind]}${d.status === "waiting" ? T(`, menunggu ${esc(d.creditor_name)}`, `, waiting for ${esc(d.creditor_name)}`) : ""}</div>${d.reason && d.status !== "waiting" ? `<div class="meta late">“${esc(d.reason)}”</div>` : ""}</div><div class="amount">${rp(d.total)}</div></div>
+    <div class="actions">${d.status === "waiting" ? `<button class="btn link danger-text" data-act="draft-cancel" data-id="${d.id}">${T("Batalkan", "Cancel")}</button>` : `<button class="btn primary" data-act="draft-review" data-id="${d.id}">${T("Cek dan jalankan", "Check and send")}</button>`}</div></div>`;
+  const approvalCard = (d) => `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill accent">${T("Perlu persetujuanmu", "Needs your approval")}</span></div>
+      <div class="title">${esc(d.title)}</div><div class="meta">${T(`Dihitungkan ${esc(d.by)}, ditransfer ke kamu`, `Worked out by ${esc(d.by)}, paid to you`)}</div></div><div class="amount">${rp(d.total)}</div></div>
+    <div class="actions"><button class="btn primary" data-act="draft-answer" data-id="${d.id}">${T("Cek dan setujui", "Check and approve")}</button></div></div>`;
   function kasTodoHtml() {
     const t = kasTodo();
-    return (t.pay.length ? `<div class="group-title">Klaim perlu kamu bayar</div>` + t.pay.map(claimCard).join("") : "")
-      + (t.approvals.length || t.mine.length || t.drafts.length ? `<div class="group-title">Perlu kamu selesaikan</div>` + t.approvals.map(approvalCard).join("") + t.mine.map(claimCard).join("") + t.drafts.map(draftCard).join("") : "");
+    return (t.pay.length ? `<div class="group-title">${T("Klaim perlu kamu bayar", "Claims for you to pay")}</div>` + t.pay.map(claimCard).join("") : "")
+      + (t.approvals.length || t.mine.length || t.drafts.length ? `<div class="group-title">${T("Perlu kamu selesaikan", "Needs your action")}</div>` + t.approvals.map(approvalCard).join("") + t.mine.map(claimCard).join("") + t.drafts.map(draftCard).join("") : "");
   }
   function claimsHtml() {
     const k = state.kas, t = new Set([...kasTodo().pay, ...kasTodo().mine].map((c) => c.id)), rest = k.claims.filter((c) => !t.has(c.id));
-    return `<button class="btn primary block" style="margin:0 0 18px" data-act="claim-new">Klaim ke kas</button>${kasTodoHtml()}
-      ${rest.length ? `<div class="group-title">Riwayat klaim</div>` + rest.slice(0, 30).map(claimCard).join("") : ""}
-      ${k.claims.length || k.drafts.length ? "" : `<div class="card empty">Belum ada klaim. Belanja snack atau kue pakai uangmu dulu, lalu klaim di sini.</div>`}`;
+    return `<button class="btn primary block" style="margin:0 0 18px" data-act="claim-new">${T("Klaim ke kas", "Claim from the fund")}</button>${kasTodoHtml()}
+      ${rest.length ? `<div class="group-title">${T("Riwayat klaim", "Claim history")}</div>` + rest.slice(0, 30).map(claimCard).join("") : ""}
+      ${k.claims.length || k.drafts.length ? "" : `<div class="card empty">${T("Belum ada klaim. Belanja snack atau kue pakai uangmu dulu, lalu klaim di sini.", "No claims yet. Pay for snacks or a cake first, then claim it here.")}</div>`}`;
   }
 
   const issuesHtml = (r) => r.issues.length
-    ? r.issues.map((i) => `<div class="issue ${i.level}"><b>${i.level === "error" ? "Harus diperbaiki" : "Perlu dicek"}</b>${esc(i.text)}</div>`).join("")
-    : `<div class="issue ok"><b>Tidak ada masalah</b>Tidak ditemukan yang dobel atau salah.</div>`;
+    ? r.issues.map((i) => `<div class="issue ${i.level}"><b>${i.level === "error" ? T("Harus diperbaiki", "Must be fixed") : T("Perlu dicek", "Please check")}</b>${esc(SV(i.text))}</div>`).join("")
+    : `<div class="issue ok"><b>${T("Tidak ada masalah", "No problems")}</b>${T("Tidak ditemukan yang dobel atau salah.", "No duplicates or mistakes found.")}</div>`;
   /** Cek akhir: tidak ada yang terkirim sebelum pengunggah menekan Jalankan. */
   function reviewSheet(title, body, r, runLabel, { run, edit, cancel }) {
     const warn = r.can_run && r.issues.length > 0;
-    openSheet(title, `<div class="meta" style="margin-bottom:12px">Masih ditahan. Belum ada yang dikabari.</div>${issuesHtml(r)}${body}
-      ${warn ? `<label class="check"><input type="checkbox" id="rv-ok"/><span>Sudah saya cek, tetap lanjutkan</span></label>` : ""}
+    openSheet(title, `<div class="meta" style="margin-bottom:12px">${T("Masih ditahan. Belum ada yang dikabari.", "Still on hold. Nobody has been notified.")}</div>${issuesHtml(r)}${body}
+      ${warn ? `<label class="check"><input type="checkbox" id="rv-ok"/><span>${T("Sudah saya cek, tetap lanjutkan", "I've checked, continue anyway")}</span></label>` : ""}
       <button class="btn primary block" id="rv-run" ${r.can_run && !warn ? "" : "disabled"}>${runLabel}</button>
-      <div class="actions"><button class="btn" id="rv-edit">Ubah</button><button class="btn link danger-text" id="rv-cancel">Batalkan</button></div>`, (el) => {
+      <div class="actions"><button class="btn" id="rv-edit">${T("Ubah", "Edit")}</button><button class="btn link danger-text" id="rv-cancel">${T("Batalkan", "Cancel")}</button></div>`, (el) => {
       const ok = $("#rv-ok", el);
       if (ok) ok.onchange = () => { $("#rv-run", el).disabled = !ok.checked; };
       $("#rv-run", el).onclick = () => act(async () => { const m = await run(!!(ok && ok.checked)); hapticN("success"); closeSheet(); toast(m); await reloadAll("bills", "home"); });
       $("#rv-edit", el).onclick = () => edit();
       $("#rv-cancel", el).onclick = async () => {
-        if (!(await confirmBox("Batalkan dan buang yang ditahan ini?"))) return;
-        act(async () => { await cancel(); closeSheet(); toast("Dibatalkan"); await reloadAll("bills", "home"); });
+        if (!(await confirmBox(T("Batalkan dan buang yang ditahan ini?", "Cancel and discard this?")))) return;
+        act(async () => { await cancel(); closeSheet(); toast(T("Dibatalkan", "Cancelled")); await reloadAll("bills", "home"); });
       };
     });
   }
   function claimReviewSheet({ claim: c, review: r }) {
     const self = state.kas.holder.me;
-    reviewSheet("Cek akhir klaim", `<div class="card" style="box-shadow:none;background:var(--surface2)"><div class="row between"><b>${esc(c.title)}</b><b>${rp(c.amount)}</b></div>
-        ${c.budget ? `<div class="meta">Budget ${rp(c.budget)}</div>` : ""}<div class="meta">Dibayarkan ke ${c.payee_self ? esc(state.kas.my_bank || "rekening belum diisi") : `${esc(c.payee_label)}${c.bank ? ` (${esc(c.bank)})` : ""}`}</div>
-        <button class="btn link" data-act="claim-img" data-id="${c.id}">Lihat struk</button></div>`, r, `Jalankan klaim ${rp(c.amount)}`, {
-      run: async (checked) => { await api("claims.run", { id: c.id, checked }); state.moneySeg = "claims"; return self ? "Klaim masuk ke daftar bayarmu" : `Terkirim ke ${state.kas.holder.name}`; },
+    reviewSheet(T("Cek akhir klaim", "Final claim check"), `<div class="card" style="box-shadow:none;background:var(--surface2)"><div class="row between"><b>${esc(c.title)}</b><b>${rp(c.amount)}</b></div>
+        ${c.budget ? `<div class="meta">Budget ${rp(c.budget)}</div>` : ""}<div class="meta">${T("Dibayarkan ke", "Paid to")} ${c.payee_self ? esc(state.kas.my_bank || T("rekening belum diisi", "bank account not filled in")) : `${esc(c.payee_label)}${c.bank ? ` (${esc(c.bank)})` : ""}`}</div>
+        <button class="btn link" data-act="claim-img" data-id="${c.id}">${T("Lihat struk", "View receipt")}</button></div>`, r, T(`Jalankan klaim ${rp(c.amount)}`, `Send claim ${rp(c.amount)}`), {
+      run: async (checked) => { await api("claims.run", { id: c.id, checked }); state.moneySeg = "claims"; return self ? T("Klaim masuk ke daftar bayarmu", "Claim added to your payment list") : T(`Terkirim ke ${state.kas.holder.name}`, `Sent to ${state.kas.holder.name}`); },
       edit: () => claimSheet(c), cancel: () => api("claims.cancel", { id: c.id }),
     });
   }
   function claimSheet(c) {
     const ev = state.kas.events, evs = c && c.event_id && !ev.some((e) => e.id === c.event_id) ? [{ id: c.event_id, title: c.title }, ...ev] : ev;
     let cat = c ? c.category : evs.length ? "snack" : "kue", file = null;
-    const LB = { kue: "Siapa yang ulang tahun?", lain: "Untuk keperluan apa?" };
-    openSheet(c ? "Ubah klaim" : "Klaim ke kas", `
-      <div class="field"><span class="flabel">Untuk apa?</span><div class="chips">${[["snack", "Snack DATE"], ["kue", "Kue ulang tahun"], ["lain", "Lainnya"]].map(([k, l]) =>
+    const LB = { kue: T("Siapa yang ulang tahun?", "Whose birthday is it?"), lain: T("Untuk keperluan apa?", "What was it for?") };
+    openSheet(c ? T("Ubah klaim", "Edit claim") : T("Klaim ke kas", "Claim from the fund"), `
+      <div class="field"><span class="flabel">${T("Untuk apa?", "What for?")}</span><div class="chips">${[["snack", T("Snack DATE", "DATE snacks")], ["kue", T("Kue ulang tahun", "Birthday cake")], ["lain", T("Lainnya", "Other")]].map(([k, l]) =>
         `<button class="chip" data-cat="${k}" aria-pressed="${k === cat}">${l}</button>`).join("")}</div></div>
-      <label class="field" id="cl-ev"><span>Acara</span><select id="cl-event">${evs.map((e) => `<option value="${e.id}" ${c && c.event_id === e.id ? "selected" : ""}>${esc(e.title)}${e.starts_at ? `, ${fmt(e.starts_at, false)}` : ""}</option>`).join("")}</select></label>
+      <label class="field" id="cl-ev">${T(`<span>Acara</span>`, `<span>Event</span>`)}<select id="cl-event">${evs.map((e) => `<option value="${e.id}" ${c && c.event_id === e.id ? "selected" : ""}>${esc(e.title)}${e.starts_at ? `, ${fmt(e.starts_at, false)}` : ""}</option>`).join("")}</select></label>
       <label class="field" id="cl-ti"><span id="cl-tl"></span><input type="text" id="cl-title" maxlength="100" value="${c && c.category !== "snack" ? esc(c.title.replace(/^Kue ulang tahun /, "")) : ""}"/></label>
-      <label class="field"><span>Total di struk (Rp)</span><input type="text" inputmode="numeric" id="cl-amt" value="${c ? Number(c.amount).toLocaleString("id-ID") : ""}" placeholder="0"/></label>
-      <label class="field"><span>Dibayarkan ke</span><select id="cl-payee"><option value="self">Rekening saya</option>
-        ${(state.kas.payees || []).filter((p) => p.id !== me().id).map((p) => `<option value="${p.id}" ${c && !c.payee_self && c.payee_id === p.id ? "selected" : ""}>${esc(p.name)}${p.has_bank ? "" : " (rekening belum diisi)"}</option>`).join("")}
-        <option value="other" ${c && c.payee_other ? "selected" : ""}>Rekening lain, ketik sendiri</option></select></label>
+      <label class="field"><span>${T("Total di struk (Rp)", "Receipt total (Rp)")}</span><input type="text" inputmode="numeric" id="cl-amt" value="${c ? Number(c.amount).toLocaleString("id-ID") : ""}" placeholder="0"/></label>
+      <label class="field">${T(`<span>Dibayarkan ke</span>`, `<span>Pay to</span>`)}<select id="cl-payee"><option value="self">${T("Rekening saya", "My account")}</option>
+        ${(state.kas.payees || []).filter((p) => p.id !== me().id).map((p) => `<option value="${p.id}" ${c && !c.payee_self && c.payee_id === p.id ? "selected" : ""}>${esc(p.name)}${p.has_bank ? "" : T(" (rekening belum diisi)", " (no bank account)")}</option>`).join("")}
+        <option value="other" ${c && c.payee_other ? "selected" : ""}>${T("Rekening lain, ketik sendiri", "Another account, type it in")}</option></select></label>
       <div id="cl-other"><div class="two"><label class="field"><span>Bank</span><input type="text" id="cl-bank" maxlength="60" value="${c ? esc(c.payee_bank || "") : ""}"/></label>
-        <label class="field"><span>No. rekening</span><input type="text" inputmode="numeric" id="cl-acc" maxlength="40" value="${c ? esc(c.payee_account || "") : ""}"/></label></div>
-        <label class="field"><span>Atas nama</span><input type="text" id="cl-hold" maxlength="120" value="${c ? esc(c.payee_name || "") : ""}"/></label></div>
-      ${imagePicker(null, c ? "Foto struk (kosongkan kalau tidak diganti)" : "Foto atau screenshot struk")}
-      <label class="field" style="margin-top:12px"><span>Catatan (opsional)</span><input type="text" id="cl-note" maxlength="300" value="${c ? esc(c.note || "") : ""}"/></label>
-      <button class="btn primary block" id="cl-go">Cek dulu</button>`, (el) => {
+        <label class="field"><span>${T("No. rekening", "Account number")}</span><input type="text" inputmode="numeric" id="cl-acc" maxlength="40" value="${c ? esc(c.payee_account || "") : ""}"/></label></div>
+        <label class="field"><span>${T("Atas nama", "Account holder")}</span><input type="text" id="cl-hold" maxlength="120" value="${c ? esc(c.payee_name || "") : ""}"/></label></div>
+      ${imagePicker(null, c ? T("Foto struk (kosongkan kalau tidak diganti)", "Receipt photo (leave empty to keep the current one)") : T("Foto atau screenshot struk", "Receipt photo or screenshot"))}
+      <label class="field" style="margin-top:12px"><span>${T("Catatan (opsional)", "Note (optional)")}</span><input type="text" id="cl-note" maxlength="300" value="${c ? esc(c.note || "") : ""}"/></label>
+      <button class="btn primary block" id="cl-go">${T("Cek dulu", "Review")}</button>`, (el) => {
       const draw = () => {
         $$("[data-cat]", el).forEach((b) => b.setAttribute("aria-pressed", b.dataset.cat === cat));
         $("#cl-ev", el).hidden = cat !== "snack"; $("#cl-ti", el).hidden = cat === "snack"; $("#cl-tl", el).textContent = LB[cat] || ""; $("#cl-other", el).hidden = $("#cl-payee", el).value !== "other";
@@ -992,8 +977,8 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
       draw(); bindPicker(el, (f) => { file = f; }); bindMoney($("#cl-amt", el));
       el.querySelector(".chips").onclick = (e) => { const b = e.target.closest("[data-cat]"); if (b) { cat = b.dataset.cat; draw(); } };
       $("#cl-go", el).onclick = () => act(async () => {
-        if (cat === "snack" && !evs.length) throw new Error("Belum ada acara yang bisa dipilih. Pakai pilihan Lainnya.");
-        if (!file && !c) throw new Error("Lampirkan foto atau screenshot struk.");
+        if (cat === "snack" && !evs.length) throw new Error(T("Belum ada acara yang bisa dipilih. Pakai pilihan Lainnya.", "No events to choose from. Use Other instead."));
+        if (!file && !c) throw new Error(T("Lampirkan foto atau screenshot struk.", "Attach a photo or screenshot of the receipt."));
         const fd = new FormData();
         Object.entries({ action: "claims.save", id: c ? c.id : "", category: cat, event_id: $("#cl-event", el).value, title: $("#cl-title", el).value, amount: num($("#cl-amt", el)), payee: $("#cl-payee", el).value, payee_bank: $("#cl-bank", el).value, payee_account: $("#cl-acc", el).value, payee_name: $("#cl-hold", el).value, note: $("#cl-note", el).value })
           .forEach(([k, v]) => fd.append(k, v));
@@ -1003,35 +988,35 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     });
   }
   function payClaimSheet(c) {
-    openSheet("Bayar klaim", `<div class="card" style="box-shadow:none;background:var(--surface2)"><div class="meta">${esc(c.claimant_name)}</div><div class="title">${esc(c.title)}</div>
-        ${c.budget && c.amount > c.budget ? `<div class="meta late">${rp(c.amount - c.budget)} di atas budget</div>` : ""}${c.note ? `<div class="meta">“${esc(c.note)}”</div>` : ""}
-        <button class="btn link" data-act="claim-img" data-id="${c.id}">Lihat struk</button>
-        <div class="row between" style="margin-top:8px"><span class="big-number">${rp(c.amount)}</span><button class="btn sm" data-act="copy" data-text="${c.amount}">Salin</button></div>
-        <div class="row between" style="margin-top:10px"><span class="grow">${esc(c.bank || "Rekening belum diisi")}${c.payee_self ? "" : `<br><span class="pill ${c.payee_other ? "warn" : "accent"}">${c.payee_other ? "Rekening diketik sendiri, cek nomornya" : "Bukan rekening pengaju"}</span>`}</span>${c.bank ? `<button class="btn sm" data-act="copy" data-text="${esc(c.bank)}">Salin</button>` : ""}</div></div>
-      ${imagePicker(null, "Bukti transfer")}
-      <button class="btn primary block" id="pc-go" disabled>Setujui dan kirim bukti</button>
-      ${c.status === "submitted" ? `<label class="field" style="margin-top:20px"><span>Ada yang salah? Tulis alasannya</span><input type="text" id="pc-why" maxlength="300" placeholder="mis. struk tidak jelas"/></label>
-        <button class="btn" id="pc-back">Kembalikan ke ${c.mine ? "klaimku" : esc(c.claimant_name)}</button>` : ""}`, (el) => {
+    openSheet(T("Bayar klaim", "Pay claim"), `<div class="card" style="box-shadow:none;background:var(--surface2)"><div class="meta">${esc(c.claimant_name)}</div><div class="title">${esc(c.title)}</div>
+        ${c.budget && c.amount > c.budget ? `<div class="meta late">${T(`${rp(c.amount - c.budget)} di atas budget`, `${rp(c.amount - c.budget)} over budget`)}</div>` : ""}${c.note ? `<div class="meta">“${esc(c.note)}”</div>` : ""}
+        <button class="btn link" data-act="claim-img" data-id="${c.id}">${T("Lihat struk", "View receipt")}</button>
+        <div class="row between" style="margin-top:8px"><span class="big-number">${rp(c.amount)}</span><button class="btn sm" data-act="copy" data-text="${c.amount}">${T("Salin", "Copy")}</button></div>
+        <div class="row between" style="margin-top:10px"><span class="grow">${esc(c.bank || T("Rekening belum diisi", "Bank account not filled in"))}${c.payee_self ? "" : `<br><span class="pill ${c.payee_other ? "warn" : "accent"}">${c.payee_other ? T("Rekening diketik sendiri, cek nomornya", "Typed-in account, check the number") : T("Bukan rekening pengaju", "Not the claimant's account")}</span>`}</span>${c.bank ? `<button class="btn sm" data-act="copy" data-text="${esc(c.bank)}">${T("Salin", "Copy")}</button>` : ""}</div></div>
+      ${imagePicker(null, T("Bukti transfer", "Transfer proof"))}
+      <button class="btn primary block" id="pc-go" disabled>${T("Setujui dan kirim bukti", "Approve and send proof")}</button>
+      ${c.status === "submitted" ? `<label class="field" style="margin-top:20px"><span>${T("Ada yang salah? Tulis alasannya", "Something wrong? Say why")}</span><input type="text" id="pc-why" maxlength="300" placeholder="${T("mis. struk tidak jelas", "e.g. receipt is unclear")}"/></label>
+        <button class="btn" id="pc-back">${T(`Kembalikan ke ${c.mine ? "klaimku" : esc(c.claimant_name)}`, `Return to ${c.mine ? "my claims" : esc(c.claimant_name)}`)}</button>` : ""}`, (el) => {
       let file = null;
       bindPicker(el, (f) => { file = f; $("#pc-go", el).disabled = false; });
       $("#pc-go", el).onclick = () => act(async () => {
         const fd = new FormData(); fd.append("action", "claims.pay"); fd.append("id", c.id); fd.append("file", file);
-        await apiForm(fd); hapticN("success"); closeSheet(); toast(c.mine ? "Tercatat di laporan kas" : `Bukti terkirim ke ${c.payee_other ? c.claimant_name : c.payee_label}`); await reloadAll("bills", "home");
+        await apiForm(fd); hapticN("success"); closeSheet(); toast(c.mine ? T("Tercatat di laporan kas", "Added to the fund report") : T(`Bukti terkirim ke ${c.payee_other ? c.claimant_name : c.payee_label}`, `Proof sent to ${c.payee_other ? c.claimant_name : c.payee_label}`)); await reloadAll("bills", "home");
       });
       const back = $("#pc-back", el);
-      if (back) back.onclick = () => act(async () => { await api("claims.return", { id: c.id, reason: $("#pc-why", el).value }); closeSheet(); toast("Dikembalikan untuk diperbaiki"); await reloadAll("bills", "home"); });
+      if (back) back.onclick = () => act(async () => { await api("claims.return", { id: c.id, reason: $("#pc-why", el).value }); closeSheet(); toast(T("Dikembalikan untuk diperbaiki", "Returned for fixing")); await reloadAll("bills", "home"); });
     });
   }
   async function claimImage(id, which) {
     const r = await api("claims.image", { id, which });
     const old = document.querySelector(".img-over"); if (old) old.remove();
-    const d = document.createElement("div"); d.className = "img-over"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Gambar");
-    d.innerHTML = `<button class="btn">Tutup</button><img src="${esc(r.url)}" alt="${which === "payout" ? "Bukti transfer" : "Struk"}"/>`;
+    const d = document.createElement("div"); d.className = "img-over"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", T("Gambar", "Image"));
+    d.innerHTML = `<button class="btn">${T("Tutup", "Close")}</button><img src="${esc(r.url)}" alt="${which === "payout" ? T("Bukti transfer", "Transfer proof") : T("Struk", "Receipt")}"/>`;
     d.onclick = () => d.remove(); document.body.appendChild(d); d.firstChild.focus();
   }
 
   // ---------- tagihan dari teks ----------
-  const AI_PROMPT = "Hitung pembagian dari struk atau catatan yang saya kirim. Bagi diskon, service, dan pajak sebanding dengan pesanan tiap orang. Bulatkan ke rupiah penuh, dan pastikan jumlah semua orang sama persis dengan total yang dibayar. Kalau ada pesanan yang tidak jelas milik siapa, tanya dulu. Jawab hanya dengan teks polos tanpa penjelasan, satu orang satu baris, persis seperti format ini:\nNama: nominal (pesanan 1, pesanan 2)\n\nContoh:\nDewi: 85.000 (Bakmi ayam, es teh)\nAndi: 92.500 (Bakmi bakso, jus jeruk)\nTotal: 177.500";
+  const AI_PROMPT = T("Hitung pembagian dari struk atau catatan yang saya kirim. Bagi diskon, service, dan pajak sebanding dengan pesanan tiap orang. Bulatkan ke rupiah penuh, dan pastikan jumlah semua orang sama persis dengan total yang dibayar. Kalau ada pesanan yang tidak jelas milik siapa, tanya dulu. Jawab hanya dengan teks polos tanpa penjelasan, satu orang satu baris, persis seperti format ini:\nNama: nominal (pesanan 1, pesanan 2)\n\nContoh:\nDewi: 85.000 (Bakmi ayam, es teh)\nAndi: 92.500 (Bakmi bakso, jus jeruk)\nTotal: 177.500", "Work out the split from the receipt or notes I send. Share the discount, service charge and tax in proportion to each person's order. Round to whole rupiah and make sure everyone's amounts add up exactly to the total paid. If it is unclear whose an order is, ask first. Reply with plain text only and no explanation, one person per line, exactly in this format:\nName: amount (order 1, order 2)\n\nExample:\nDewi: 85.000 (Chicken noodles, iced tea)\nAndi: 92.500 (Meatball noodles, orange juice)\nTotal: 177.500");
   function bindMoney(i) { i.addEventListener("input", () => { const n = i.value.replace(/\D/g, ""); i.value = n ? Number(n).toLocaleString("id-ID") : ""; }); }
   const num = (i) => Number(i.value.replace(/\D/g, "")) || 0;
   async function splitSheet(d) {
@@ -1039,17 +1024,17 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     let kind = d ? d.kind : "patungan", shot = null;
     const { toText, fromText } = window.DATE_SPLIT;
     const m = me(), today = new Date(Date.now() + 7 * 3600e3), q = Math.floor(today.getUTCMonth() / 3), Q = ["Jan–Mar", "Apr–Jun", "Jul–Sep", "Okt–Des"];
-    openSheet(d ? "Ubah tagihan" : "Tagihan dari teks", `
-      ${lead() ? `<div class="chips" id="sp-kind" style="margin-bottom:14px"><button class="chip" data-k="patungan">Patungan</button><button class="chip" data-k="kas">Uang kas</button></div>` : ""}
-      <label class="field"><span>Judul</span><input type="text" id="sp-title" maxlength="120" value="${d ? esc(d.title) : ""}" placeholder="mis. Makan malam Bakmi GM"/></label>
-      <div id="sp-kas" hidden><div class="two" style="margin-bottom:14px"><input type="text" inputmode="numeric" id="sp-each" placeholder="Iuran per orang" aria-label="Iuran per orang"/><button class="btn" id="sp-fill">Isi semua anggota</button></div></div>
-      <label class="field"><span>Satu orang satu baris. Tulis pesanannya di dalam kurung.</span><textarea id="sp-text" style="min-height:170px" placeholder="Dewi: 85.000 (Bakmi ayam, es teh)&#10;Andi: 92.500 (Bakmi bakso, jus jeruk)&#10;Total: 177.500">${d ? esc(toText(d.rows)) : ""}</textarea></label>
-      <div class="actions" id="sp-tools" style="margin:0 0 14px"><button class="btn sm" id="sp-names">Isi nama anggota</button><button class="btn sm" id="sp-ai">Salin perintah untuk AI</button></div>
-      <div class="two"><label class="field"><span>Total seharusnya (Rp)</span><input type="text" inputmode="numeric" id="sp-total" value="${d && d.total ? Number(d.total).toLocaleString("id-ID") : ""}"/></label>
-        <label class="field"><span>Transfer sebelum</span><input type="date" id="sp-due" value="${d ? d.due_date || "" : ""}"/></label></div>
-      <label class="field" id="sp-crw"><span>Transfer ke</span><select id="sp-cr">${members.map((x) => `<option value="${x.id}" ${x.id === (d ? d.creditor_id : m.id) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
-      ${imagePicker(null, "Struk atau screenshot hitungan (opsional)")}
-      <button class="btn primary block" id="sp-go" style="margin-top:12px">Cek dulu</button>`, (el) => {
+    openSheet(d ? T("Ubah tagihan", "Edit bill") : T("Tagihan dari teks", "Bill from text"), `
+      ${lead() ? `<div class="chips" id="sp-kind" style="margin-bottom:14px"><button class="chip" data-k="patungan">${T("Patungan", "Split cost")}</button><button class="chip" data-k="kas">${T("Uang kas", "Group fund")}</button></div>` : ""}
+      <label class="field"><span>${T("Judul", "Title")}</span><input type="text" id="sp-title" maxlength="120" value="${d ? esc(d.title) : ""}" placeholder="${T("mis. Makan malam Bakmi GM", "e.g. Dinner at Bakmi GM")}"/></label>
+      <div id="sp-kas" hidden><div class="two" style="margin-bottom:14px"><input type="text" inputmode="numeric" id="sp-each" placeholder="${T("Iuran per orang", "Dues per person")}" aria-label="${T("Iuran per orang", "Dues per person")}"/><button class="btn" id="sp-fill">${T("Isi semua anggota", "Fill in everyone")}</button></div></div>
+      <label class="field"><span>${T("Satu orang satu baris. Tulis pesanannya di dalam kurung.", "One person per line, with their order in brackets.")}</span><textarea id="sp-text" style="min-height:170px" placeholder="${T("Dewi: 85.000 (Bakmi ayam, es teh)&#10;Andi: 92.500 (Bakmi bakso, jus jeruk)&#10;Total: 177.500", "Dewi: 85.000 (Chicken noodles, iced tea)&#10;Andi: 92.500 (Meatball noodles, orange juice)&#10;Total: 177.500")}">${d ? esc(toText(d.rows)) : ""}</textarea></label>
+      <div class="actions" id="sp-tools" style="margin:0 0 14px"><button class="btn sm" id="sp-names">${T("Isi nama anggota", "Fill in names")}</button><button class="btn sm" id="sp-ai">${T("Salin perintah untuk AI", "Copy AI prompt")}</button></div>
+      <div class="two"><label class="field"><span>${T("Total seharusnya (Rp)", "Expected total (Rp)")}</span><input type="text" inputmode="numeric" id="sp-total" value="${d && d.total ? Number(d.total).toLocaleString("id-ID") : ""}"/></label>
+        <label class="field"><span>${T("Transfer sebelum", "Transfer by")}</span><input type="date" id="sp-due" value="${d ? d.due_date || "" : ""}"/></label></div>
+      <label class="field" id="sp-crw">${T(`<span>Transfer ke</span>`, `<span>Transfer to</span>`)}<select id="sp-cr">${members.map((x) => `<option value="${x.id}" ${x.id === (d ? d.creditor_id : m.id) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+      ${imagePicker(null, T("Struk atau screenshot hitungan (opsional)", "Receipt or screenshot of the split (optional)"))}
+      <button class="btn primary block" id="sp-go" style="margin-top:12px">${T("Cek dulu", "Review")}</button>`, (el) => {
       const t = $("#sp-text", el), total = $("#sp-total", el);
       const draw = () => {
         $$("[data-k]", el).forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === kind));
@@ -1061,11 +1046,11 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
         if (kind === "kas" && !$("#sp-title", el).value) $("#sp-title", el).value = `Iuran kas ${Q[q]} ${today.getUTCFullYear()}`;
       };
       $("#sp-fill", el).onclick = () => {
-        const v = num($("#sp-each", el)); if (!v) return toast("Isi iuran per orang dulu.");
+        const v = num($("#sp-each", el)); if (!v) return toast(T("Isi iuran per orang dulu.", "Fill in the dues per person first."));
         t.value = toText(members.map((x) => ({ name: x.name, amount: v }))); total.value = (v * members.length).toLocaleString("id-ID");
       };
       $("#sp-names", el).onclick = async () => {
-        if (t.value.trim() && !(await confirmBox("Ganti isi kotak dengan daftar nama anggota?"))) return;
+        if (t.value.trim() && !(await confirmBox(T("Ganti isi kotak dengan daftar nama anggota?", "Replace the text with the list of members?")))) return;
         t.value = members.map((x) => `${x.name}: `).join("\n"); t.focus();
       };
       $("#sp-ai", el).onclick = () => copy(AI_PROMPT);
@@ -1073,7 +1058,7 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
       $("#sp-go", el).onclick = () => act(async () => {
         const r = fromText(t.value), fd = new FormData();
         if (r.total && !num(total)) total.value = r.total.toLocaleString("id-ID");
-        if (r.bad.length) throw new Error(`Baris ini tidak terbaca: “${r.bad[0].slice(0, 60)}”. Tulis nama, lalu nominal.`);
+        if (r.bad.length) throw new Error(T(`Baris ini tidak terbaca: “${r.bad[0].slice(0, 60)}”. Tulis nama, lalu nominal.`, `Couldn't read this line: “${r.bad[0].slice(0, 60)}”. Write a name, then an amount.`));
         Object.entries({ action: "drafts.save", id: d ? d.id : "", kind, title: $("#sp-title", el).value, total: num(total), due_date: $("#sp-due", el).value, creditor_id: $("#sp-cr", el) ? $("#sp-cr", el).value : "", rows: JSON.stringify(r.rows) })
           .forEach(([k, v]) => fd.append(k, v));
         if (shot) { fd.append("file", shot); fd.append("hash", shot.srcHash || ""); }
@@ -1081,14 +1066,14 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
       });
     });
   }
-  const splitCard = (d, r) => `<div class="card" style="box-shadow:none;background:var(--surface2)"><b>${esc(d.title)}</b><div class="meta">Transfer ke ${esc(d.creditor_name)}${d.due_date ? `, sebelum ${fmtD(d.due_date)}` : ""}</div>
-      ${r.rows.map((x) => `<div class="row between split-row"><span class="grow">${esc(x.member || x.name)}${x.member && x.member.toLowerCase() !== x.name.toLowerCase() ? ` <span class="meta">(tertulis ${esc(x.name)})</span>` : ""}
-        ${x.flag ? `<span class="pill danger">${esc(x.flag)}</span>` : x.own ? `<span class="meta">tidak ditagih</span>` : ""}${x.detail ? `<div class="meta">${esc(x.detail)}</div>` : ""}</span><b>${rp(x.amount)}</b></div>`).join("")}
-      <div class="row between split-row"><b>Jumlah</b><b>${rp(r.sum)}</b></div></div>`;
+  const splitCard = (d, r) => `<div class="card" style="box-shadow:none;background:var(--surface2)"><b>${esc(d.title)}</b><div class="meta">${T(`Transfer ke ${esc(d.creditor_name)}${d.due_date ? `, sebelum ${fmtD(d.due_date)}` : ""}`, `Transfer to ${esc(d.creditor_name)}${d.due_date ? `, by ${fmtD(d.due_date)}` : ""}`)}</div>
+      ${r.rows.map((x) => `<div class="row between split-row"><span class="grow">${esc(x.member || x.name)}${x.member && x.member.toLowerCase() !== x.name.toLowerCase() ? ` <span class="meta">${T(`(tertulis ${esc(x.name)})`, `(written as ${esc(x.name)})`)}</span>` : ""}
+        ${x.flag ? `<span class="pill danger">${esc(SV(x.flag))}</span>` : x.own ? `<span class="meta">${T("tidak ditagih", "not charged")}</span>` : ""}${x.detail ? `<div class="meta">${esc(x.detail)}</div>` : ""}</span><b>${rp(x.amount)}</b></div>`).join("")}
+      <div class="row between split-row"><b>${T("Jumlah", "Total")}</b><b>${rp(r.sum)}</b></div></div>`;
   function draftReviewSheet(d) {
     const r = d.review, n = r.rows.filter((x) => !x.own).length;
-    reviewSheet("Cek akhir tagihan", splitCard(d, r), r, !lead() && d.creditor_id !== me().id ? `Minta persetujuan ${esc(d.creditor_name)}` : `Jalankan, tagih ${n} orang`, {
-      run: async (checked) => { const x = await api("drafts.run", { id: d.id, checked }); state.moneySeg = "managed"; return x.waiting ? `Menunggu persetujuan ${x.creditor_name}` : `${x.count} tagihan dibuat`; },
+    reviewSheet(T("Cek akhir tagihan", "Final bill check"), splitCard(d, r), r, !lead() && d.creditor_id !== me().id ? T(`Minta persetujuan ${esc(d.creditor_name)}`, `Ask ${esc(d.creditor_name)} to approve`) : T(`Jalankan, tagih ${n} orang`, `Send, charge ${n} people`), {
+      run: async (checked) => { const x = await api("drafts.run", { id: d.id, checked }); state.moneySeg = "managed"; return x.waiting ? T(`Menunggu persetujuan ${x.creditor_name}`, `Waiting for ${x.creditor_name} to approve`) : T(`${x.count} tagihan dibuat`, `${x.count} bills created`); },
       edit: () => act(() => splitSheet(d)), cancel: () => api("drafts.cancel", { id: d.id }),
     });
   }
@@ -1096,10 +1081,10 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
   /** Penerima menyetujui tagihan yang dihitungkan orang lain. */
   async function answerSheet(id) {
     const { draft: d } = await api("drafts.peek", { id }), r = d.review;
-    openSheet("Setujui tagihan", `<div class="meta" style="margin-bottom:12px">Dihitungkan ${esc(d.by)}. Yang lain baru ditagih setelah kamu setuju.</div>${issuesHtml(r)}${splitCard(d, r)}
-      <button class="btn primary block" id="an-ok" ${r.can_run ? "" : "disabled"}>Setuju, kirim tagihannya</button>
-      <label class="field" style="margin-top:20px"><span>Belum benar? Tulis apa yang perlu diubah</span><input type="text" id="an-why" maxlength="300"/></label><button class="btn" id="an-no">Kembalikan ke ${esc(d.by)}</button>`, (el) => {
-      const go = (accept) => act(async () => { const x = await api("drafts.answer", { id, accept, reason: $("#an-why", el).value }); hapticN("success"); closeSheet(); toast(accept ? `${x.count} tagihan dibuat` : "Dikembalikan"); await reloadAll("bills", "home"); });
+    openSheet(T("Setujui tagihan", "Approve bill"), `<div class="meta" style="margin-bottom:12px">${T(`Dihitungkan ${esc(d.by)}. Yang lain baru ditagih setelah kamu setuju.`, `Worked out by ${esc(d.by)}. Others are charged only after you approve.`)}</div>${issuesHtml(r)}${splitCard(d, r)}
+      <button class="btn primary block" id="an-ok" ${r.can_run ? "" : "disabled"}>${T("Setuju, kirim tagihannya", "Approve and send")}</button>
+      <label class="field" style="margin-top:20px"><span>${T("Belum benar? Tulis apa yang perlu diubah", "Not right? Say what needs changing")}</span><input type="text" id="an-why" maxlength="300"/></label><button class="btn" id="an-no">${T(`Kembalikan ke ${esc(d.by)}`, `Return to ${esc(d.by)}`)}</button>`, (el) => {
+      const go = (accept) => act(async () => { const x = await api("drafts.answer", { id, accept, reason: $("#an-why", el).value }); hapticN("success"); closeSheet(); toast(accept ? T(`${x.count} tagihan dibuat`, `${x.count} bills created`) : T("Dikembalikan", "Returned")); await reloadAll("bills", "home"); });
       $("#an-ok", el).onclick = () => go(true); $("#an-no", el).onclick = () => go(false);
     });
   }
@@ -1108,22 +1093,22 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const r = await api("kas.report", { month }), [y, mo] = r.month.split("-").map(Number);
     const step = (n) => { const x = new Date(Date.UTC(y, mo - 1 + n, 1)); return x.toISOString().slice(0, 7); };
     const line = (a, b, c = "") => `<div class="row between split-row"><span class="grow">${a}</span><b class="${c}">${b}</b></div>`;
-    openSheet("Laporan kas", `<div class="row between" style="margin-bottom:12px"><button class="btn sm" data-act="kas-report" data-month="${step(-1)}" aria-label="Bulan sebelumnya">‹</button>
-        <b>${new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString("id-ID", { month: "long", year: "numeric", timeZone: "UTC" })}</b>
-        <button class="btn sm" data-act="kas-report" data-month="${step(1)}" aria-label="Bulan berikutnya" ${r.month >= todayYMD().slice(0, 7) ? "disabled" : ""}>›</button></div>
-      <div class="card"><div class="meta">Saldo akhir</div><div class="big-number">${rp(r.closing)}</div>${line("Saldo awal", rp(r.opening))}${line("Uang masuk", "+ " + rp(r.in))}${line("Uang keluar", "− " + rp(r.out))}</div>
-      <div class="group-title">Uang masuk</div><div class="card">${r.income.map((i) => line(`${esc(i.title)}<div class="meta">${i.count} orang</div>`, rp(i.amount))).join("") || `<span class="meta">Belum ada.</span>`}</div>
-      <div class="group-title">Uang keluar</div><div class="card">${r.expenses.map((x) => `${line(`${esc(x.title)}<div class="meta">${fmtD(x.day)}, ${esc(x.who)}${x.payee ? `, dibayarkan ke ${esc(x.payee)}` : ""}${x.over ? ` · <span class="late">${rp(x.over)} di atas budget</span>` : ""}</div>`, rp(x.amount))}
-        <button class="btn link" data-act="claim-img" data-id="${x.id}">Lihat struk</button>`).join("") || `<span class="meta">Belum ada.</span>`}</div>
-      ${r.dues.length ? `<div class="group-title">Iuran, status saat ini</div><div class="card">${r.dues.map((x) => line(`${esc(x.title)}${x.unpaid && x.unpaid.length ? `<div class="meta">Belum: ${esc(x.unpaid.join(", "))}</div>` : ""}`, `${x.paid} dari ${x.total}`)).join("")}</div>` : ""}
-      <div class="meta">Dipegang ${esc(r.holder)}. Struk pengeluaran bisa dibuka semua anggota.</div>`);
+    openSheet(T("Laporan kas", "Fund report"), `<div class="row between" style="margin-bottom:12px"><button class="btn sm" data-act="kas-report" data-month="${step(-1)}" aria-label="${T("Bulan sebelumnya", "Previous month")}">‹</button>
+        <b>${new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString(LOC, { month: "long", year: "numeric", timeZone: "UTC" })}</b>
+        <button class="btn sm" data-act="kas-report" data-month="${step(1)}" aria-label="${T("Bulan berikutnya", "Next month")}" ${r.month >= todayYMD().slice(0, 7) ? "disabled" : ""}>›</button></div>
+      <div class="card"><div class="meta">${T("Saldo akhir", "Closing balance")}</div><div class="big-number">${rp(r.closing)}</div>${line(T("Saldo awal", "Opening balance"), rp(r.opening))}${line(T("Uang masuk", "Money in"), "+ " + rp(r.in))}${line(T("Uang keluar", "Money out"), "− " + rp(r.out))}</div>
+      <div class="group-title">${T("Uang masuk", "Money in")}</div><div class="card">${r.income.map((i) => line(`${esc(i.title)}<div class="meta">${T(`${i.count} orang`, `${i.count} people`)}</div>`, rp(i.amount))).join("") || `<span class="meta">${T("Belum ada.", "None yet.")}</span>`}</div>
+      <div class="group-title">${T("Uang keluar", "Money out")}</div><div class="card">${r.expenses.map((x) => `${line(`${esc(x.title)}<div class="meta">${fmtD(x.day)}, ${esc(x.who)}${x.payee ? T(`, dibayarkan ke ${esc(x.payee)}`, `, paid to ${esc(x.payee)}`) : ""}${x.over ? ` · <span class="late">${T(`${rp(x.over)} di atas budget`, `${rp(x.over)} over budget`)}</span>` : ""}</div>`, rp(x.amount))}
+        <button class="btn link" data-act="claim-img" data-id="${x.id}">${T("Lihat struk", "View receipt")}</button>`).join("") || `<span class="meta">${T("Belum ada.", "None yet.")}</span>`}</div>
+      ${r.dues.length ? `<div class="group-title">${T("Iuran, status saat ini", "Dues, current status")}</div><div class="card">${r.dues.map((x) => line(`${esc(x.title)}${x.unpaid && x.unpaid.length ? `<div class="meta">${T(`Belum: ${esc(x.unpaid.join(", "))}`, `Unpaid: ${esc(x.unpaid.join(", "))}`)}</div>` : ""}`, T(`${x.paid} dari ${x.total}`, `${x.paid} of ${x.total}`))).join("")}</div>` : ""}
+      <div class="meta">${T(`Dipegang ${esc(r.holder)}. Struk pengeluaran bisa dibuka semua anggota.`, `Held by ${esc(r.holder)}. Everyone can open the expense receipts.`)}</div>`);
   }
 
   // =====================================================================
   // UANG: bill struk, bayar beberapa hutang sekaligus, approve penalang
   // =====================================================================
-  const breakdown = (items, disc, extra) => `item ${rp(items)}${disc ? ` − diskon ${rp(disc)}` : ""}${extra ? ` ${extra < 0 ? "−" : "+"} service/pajak ${rp(Math.abs(extra))}` : ""}`;
-  const payStatus = (s) => s === "paid" ? `<span class="pill ok">Lunas</span>` : s === "submitted" ? `<span class="pill warn">Menunggu approve</span>` : `<span class="pill danger">Belum ditransfer</span>`;
+  const breakdown = (items, disc, extra) => T(`item ${rp(items)}${disc ? ` − diskon ${rp(disc)}` : ""}${extra ? ` ${extra < 0 ? "−" : "+"} service/pajak ${rp(Math.abs(extra))}` : ""}`, `items ${rp(items)}${disc ? ` − discount ${rp(disc)}` : ""}${extra ? ` ${extra < 0 ? "−" : "+"} service/tax ${rp(Math.abs(extra))}` : ""}`);
+  const payStatus = (s) => s === "paid" ? `<span class="pill ok">${T("Lunas", "Paid")}</span>` : s === "submitted" ? `<span class="pill warn">${T("Menunggu approve", "Awaiting approval")}</span>` : `<span class="pill danger">${T("Belum ditransfer", "Not paid yet")}</span>`;
   const billName = (b) => esc(b.place || b.title) + (b.bill_date ? ` <span class="meta">· ${fmtD(b.bill_date)}</span>` : "");
   RENDER.money = () => {
     const b = state.bills;
@@ -1133,16 +1118,16 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const openManaged = b.managed.filter((x) => !x.closed).length;
     if (!state.paySel) state.paySel = new Set(unpaid.map((i) => i.id));
     const seg = state.moneySeg === "managed" && !b.managed.length && b.toApprove.length ? "approve" : state.moneySeg;
-    let h = `<div class="seg"><button data-seg="pay" class="${seg === "pay" ? "active" : ""}">Bayar (${unpaid.length})</button>
+    let h = `<div class="seg"><button data-seg="pay" class="${seg === "pay" ? "active" : ""}">${T(`Bayar (${unpaid.length})`, `Pay (${unpaid.length})`)}</button>
       <button data-seg="approve" class="${seg === "approve" ? "active" : ""}">Approve (${b.toApprove.length})</button>
-      <button data-seg="managed" class="${seg === "managed" ? "active" : ""}">Tagihan (${openManaged})</button>
-      ${state.kas ? `<button data-seg="claims" class="${seg === "claims" ? "active" : ""}">Klaim (${kasTodoCount()})</button>` : ""}</div>`;
-    if (state.kas) h += `<button class="card clickable row between kas-bar" data-act="kas-report"><span><span class="meta">Saldo kas</span><br><b>${rp(state.kas.saldo)}</b></span><span class="lnk">Laporan kas</span></button>`;
+      <button data-seg="managed" class="${seg === "managed" ? "active" : ""}">${T(`Tagihan (${openManaged})`, `Bills (${openManaged})`)}</button>
+      ${state.kas ? `<button data-seg="claims" class="${seg === "claims" ? "active" : ""}">${T(`Klaim (${kasTodoCount()})`, `Claims (${kasTodoCount()})`)}</button>` : ""}</div>`;
+    if (state.kas) h += `<button class="card clickable row between kas-bar" data-act="kas-report"><span><span class="meta">${T("Saldo kas", "Fund balance")}</span><br><b>${rp(state.kas.saldo)}</b></span><span class="lnk">${T("Laporan kas", "Fund report")}</span></button>`;
     if (seg === "claims" && state.kas) return h + claimsHtml();
     if (seg === "managed" && state.kas) h += state.kas.drafts.map(draftCard).join("");
 
     if (seg === "pay") {
-      if (!b.toPay.length) h += `<div class="card empty"><div class="big">🙌</div>Tidak ada outstanding.</div>`;
+      if (!b.toPay.length) h += `<div class="card empty"><div class="big">🙌</div>${T("Tidak ada outstanding.", "Nothing outstanding.")}</div>`;
       // kelompokkan per penalang: satu transfer + satu bukti untuk semua hutang ke orang yang sama
       const byCred = {};
       unpaid.forEach((i) => (byCred[i.creditor_id] ||= []).push(i));
@@ -1150,59 +1135,59 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
         const sel = list.filter((i) => state.paySel.has(i.id));
         const total = sel.reduce((a, i) => a + Number(i.amount), 0);
         h += `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow">
-            <div class="meta">Transfer ke</div><div class="title">${esc(list[0].creditor_name)}</div></div>
-            <div style="text-align:right"><div class="meta">Total hutang</div><div class="amount">${rp(list.reduce((a, i) => a + Number(i.amount), 0))}</div></div></div>
-          ${list[0].bank ? `<div class="meta" style="margin-top:8px">Rekening: <span class="copy" data-act="copy" data-text="${esc(list[0].bank)}">${esc(list[0].bank)}</span></div>`
-            : `<div class="meta late" style="margin-top:8px">${esc(list[0].creditor_name)} belum mengisi rekening.</div>`}
+            ${T(`<div class="meta">Transfer ke</div>`, `<div class="meta">Transfer to</div>`)}<div class="title">${esc(list[0].creditor_name)}</div></div>
+            <div style="text-align:right"><div class="meta">${T("Total hutang", "Total owed")}</div><div class="amount">${rp(list.reduce((a, i) => a + Number(i.amount), 0))}</div></div></div>
+          ${list[0].bank ? `<div class="meta" style="margin-top:8px">${T("Rekening:", "Account:")} <span class="copy" data-act="copy" data-text="${esc(list[0].bank)}">${esc(list[0].bank)}</span></div>`
+            : `<div class="meta late" style="margin-top:8px">${T(`${esc(list[0].creditor_name)} belum mengisi rekening.`, `${esc(list[0].creditor_name)} hasn't added a bank account.`)}</div>`}
           <div style="margin-top:10px">${list.map((i) => `<label class="pay-row">
               <input type="checkbox" data-act="pay-toggle" data-id="${i.id}" ${state.paySel.has(i.id) ? "checked" : ""}/>
               <span class="grow"><span class="title">${billName(i.bill)}</span>
-                <span class="meta">${KIND[i.bill.kind]}${i.bill.due_date ? ` · <span class="${overdue(i.bill.due_date) ? "late" : ""}">sebelum ${fmtD(i.bill.due_date)}</span>` : ""}</span>${i.detail ? `<span class="meta">${esc(i.detail)}</span>` : ""}</span>
+                <span class="meta">${KIND[i.bill.kind]}${i.bill.due_date ? ` · <span class="${overdue(i.bill.due_date) ? "late" : ""}">${T(`sebelum ${fmtD(i.bill.due_date)}`, `by ${fmtD(i.bill.due_date)}`)}</span>` : ""}</span>${i.detail ? `<span class="meta">${esc(i.detail)}</span>` : ""}</span>
               <span class="amount">${rp(i.amount)}</span></label>
               <div class="pay-sub">${i.items_amount != null && i.items_amount !== i.amount ? `<span class="meta">${breakdown(i.items_amount, i.discount_amount, i.amount - i.items_amount + (i.discount_amount || 0))}</span>` : "<span></span>"}
-                <button class="btn link" data-act="bill-detail" data-id="${i.bill_id}">Rincian</button></div>`).join("")}</div>
-          <button class="btn primary block" data-act="pay" data-creditor="${cid}" ${sel.length ? "" : "disabled"}>${sel.length ? `Bayar ${rp(total)} (${sel.length} hutang)` : "Pilih hutang yang mau dibayar"}</button></div>`;
+                <button class="btn link" data-act="bill-detail" data-id="${i.bill_id}">${T("Rincian", "Details")}</button></div>`).join("")}</div>
+          <button class="btn primary block" data-act="pay" data-creditor="${cid}" ${sel.length ? "" : "disabled"}>${sel.length ? T(`Bayar ${rp(total)} (${sel.length} hutang)`, `Pay ${rp(total)} (${sel.length} items)`) : T("Pilih hutang yang mau dibayar", "Choose what to pay")}</button></div>`;
       }
       if (waiting.length) {
-        h += `<div class="group-title">Menunggu approve penalang</div><div class="card flat">` + waiting.map((i) => `<div class="li row between">
-          <div class="grow"><div class="title">${billName(i.bill)}</div><div class="meta">ke ${esc(i.creditor_name)}</div></div>
-          <div style="text-align:right"><div class="amount">${rp(i.amount)}</div><button class="btn link" data-act="proof" data-item="${i.id}">Bukti</button></div></div>`).join("") + `</div>`;
+        h += `<div class="group-title">${T("Menunggu approve penalang", "Awaiting approval")}</div><div class="card flat">` + waiting.map((i) => `<div class="li row between">
+          <div class="grow"><div class="title">${billName(i.bill)}</div><div class="meta">${T(`ke ${esc(i.creditor_name)}`, `to ${esc(i.creditor_name)}`)}</div></div>
+          <div style="text-align:right"><div class="amount">${rp(i.amount)}</div><button class="btn link" data-act="proof" data-item="${i.id}">${T("Bukti", "Proof")}</button></div></div>`).join("") + `</div>`;
       }
       if (paid.length) {
-        h += `<div class="group-title">Lunas</div><div class="card flat">` + paid.slice(0, 15).map((i) => `<div class="li row between">
-          <div class="grow"><div class="title">${billName(i.bill)}</div><div class="meta">ke ${esc(i.creditor_name)}</div></div>
+        h += `<div class="group-title">${T("Lunas", "Paid")}</div><div class="card flat">` + paid.slice(0, 15).map((i) => `<div class="li row between">
+          <div class="grow"><div class="title">${billName(i.bill)}</div><div class="meta">${T(`ke ${esc(i.creditor_name)}`, `to ${esc(i.creditor_name)}`)}</div></div>
           <div class="amount">${rp(i.amount)}</div></div>`).join("") + `</div>`;
       }
     } else if (seg === "approve") {
-      h += `<div class="meta" style="margin:0 4px 12px">Bukti transfer untuk kamu sebagai penalang. Hutang baru selesai setelah kamu approve.</div>`;
-      if (!b.toApprove.length) h += `<div class="card empty">Tidak ada bukti transfer yang menunggu approve-mu.</div>`;
+      h += `<div class="meta" style="margin:0 4px 12px">${T("Bukti transfer untuk kamu sebagai penalang. Hutang baru selesai setelah kamu approve.", "Transfer proofs sent to you. A debt is settled only after you approve it.")}</div>`;
+      if (!b.toApprove.length) h += `<div class="card empty">${T("Tidak ada bukti transfer yang menunggu approve-mu.", "No transfer proofs to approve.")}</div>`;
       h += b.toApprove.map((p) => `<div class="card"><div class="row between" style="align-items:flex-start">
           <div class="grow"><div class="title">${esc(p.debtor_name)}</div><div class="meta">${fmt(p.created_at)}</div></div>
           <div class="amount">${rp(p.amount)}</div></div>
         <div style="margin-top:8px">${p.items.map((i) => `<div class="row between meta"><span class="ellipsis">${esc(i.title)}</span><span>${rp(i.amount)}</span></div>`).join("")}</div>
         ${p.note ? `<div class="meta pre" style="margin-top:6px">“${esc(p.note)}”</div>` : ""}
-        <div class="actions"><button class="btn primary" data-act="proof" data-pay="${p.id}">Cek bukti &amp; approve</button></div></div>`).join("");
+        <div class="actions"><button class="btn primary" data-act="proof" data-pay="${p.id}">${T("Cek bukti &amp; approve", "Check proof &amp; approve")}</button></div></div>`).join("");
     } else {
-      if (!b.managed.length) h += `<div class="card empty">Belum ada tagihan. Buat lewat tombol + di kanan bawah.</div>`;
+      if (!b.managed.length) h += `<div class="card empty">${T("Belum ada tagihan. Buat lewat tombol + di kanan bawah.", "No bills yet. Create one with the + button at the bottom right.")}</div>`;
       h += b.managed.map((bill) => {
         const total = bill.items.reduce((a, i) => a + Number(i.amount), 0);
         const got = bill.items.filter((i) => i.status === "paid").reduce((a, i) => a + Number(i.amount), 0);
         return `<div class="card flat"><div class="li">
-          <div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill">${KIND[bill.kind]}</span>${bill.closed ? '<span class="pill ok">Selesai</span>' : ""}</div>
+          <div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill">${KIND[bill.kind]}</span>${bill.closed ? '<span class="pill ok">' + T("Selesai", "Done") + '</span>' : ""}</div>
             <div class="title">${billName(bill)}</div>
-            <div class="meta">Penalang: ${bill.mine ? "kamu" : esc(bill.creditor_name)}${bill.grand_total ? ` · total struk ${rp(bill.grand_total)}` : ""}${bill.due_date ? " · sebelum " + fmtD(bill.due_date) : ""}</div></div>
-            <div style="text-align:right"><div class="amount">${rp(got)} / ${rp(total)}</div><div class="meta">sudah masuk</div></div></div></div>
+            <div class="meta">${T(`Penalang: ${bill.mine ? "kamu" : esc(bill.creditor_name)}${bill.grand_total ? ` · total struk ${rp(bill.grand_total)}` : ""}${bill.due_date ? " · sebelum " + fmtD(bill.due_date) : ""}`, `Paid by: ${bill.mine ? "you" : esc(bill.creditor_name)}${bill.grand_total ? ` · receipt total ${rp(bill.grand_total)}` : ""}${bill.due_date ? " · by " + fmtD(bill.due_date) : ""}`)}</div></div>
+            <div style="text-align:right"><div class="amount">${rp(got)} / ${rp(total)}</div><div class="meta">${T("sudah masuk", "received")}</div></div></div></div>
           ${bill.items.map((i) => `<div class="li"><div class="row between"><div class="grow ellipsis title">${esc(i.debtor_name)}</div>
             <div class="amount">${rp(i.amount)}</div></div>
             <div class="row between" style="margin-top:6px;flex-wrap:wrap;gap:8px">${payStatus(i.status)}<div class="row" style="gap:10px">
-              ${i.has_proof && i.status !== "unpaid" ? `<button class="btn link" data-act="proof" data-item="${i.id}">Bukti</button>` : ""}
-              ${i.status === "unpaid" && bill.mine ? `<button class="btn sm" data-act="mark-paid" data-id="${i.id}" data-fx="confetti">Tandai lunas (tunai)</button>` : ""}
+              ${i.has_proof && i.status !== "unpaid" ? `<button class="btn link" data-act="proof" data-item="${i.id}">${T("Bukti", "Proof")}</button>` : ""}
+              ${i.status === "unpaid" && bill.mine ? `<button class="btn sm" data-act="mark-paid" data-id="${i.id}" data-fx="confetti">${T("Tandai lunas (tunai)", "Mark as paid (cash)")}</button>` : ""}
             </div></div></div>`).join("")}
           <div class="li row" style="flex-wrap:wrap;gap:10px">
-            <button class="btn link" data-act="bill-detail" data-id="${bill.id}">Rincian</button>
-            ${bill.items.some((i) => i.status === "unpaid") ? `<button class="btn link" data-act="nudge-bill" data-id="${bill.id}">🔔 Ingatkan</button>` : ""}
-            ${bill.kind !== "bill" && bill.kind !== "kas" ? `<button class="btn link" data-act="dup-bill" data-id="${bill.id}">Duplikat</button>` : ""}
-            ${bill.items.every((i) => i.status === "unpaid") ? `<button class="btn link danger-text" data-act="delete-bill" data-id="${bill.id}">Hapus</button>` : ""}</div></div>`;
+            <button class="btn link" data-act="bill-detail" data-id="${bill.id}">${T("Rincian", "Details")}</button>
+            ${bill.items.some((i) => i.status === "unpaid") ? `<button class="btn link" data-act="nudge-bill" data-id="${bill.id}">${T("🔔 Ingatkan", "🔔 Remind")}</button>` : ""}
+            ${bill.kind !== "bill" && bill.kind !== "kas" ? `<button class="btn link" data-act="dup-bill" data-id="${bill.id}">${T("Duplikat", "Duplicate")}</button>` : ""}
+            ${bill.items.every((i) => i.status === "unpaid") ? `<button class="btn link danger-text" data-act="delete-bill" data-id="${bill.id}">${T("Hapus", "Delete")}</button>` : ""}</div></div>`;
       }).join("");
     }
     return h;
@@ -1215,7 +1200,7 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const srcHash = digest ? [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("") : "";
     let img;
     try { img = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (_) {
-      img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("Format foto ini tidak terbaca. Screenshot fotonya, lalu pilih screenshot itu.")); i.src = URL.createObjectURL(file); });
+      img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(T("Format foto ini tidak terbaca. Screenshot fotonya, lalu pilih screenshot itu.", "This photo format can't be read. Take a screenshot of it and choose that instead."))); i.src = URL.createObjectURL(file); });
     }
     const w = img.width, h = img.height; let best = null;
     for (const [side, q] of [[1600, .82], [1600, .7], [1400, .65], [1200, .6]]) {
@@ -1226,20 +1211,20 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
       if (blob && (!best || blob.size < best.size)) best = blob;
       if (best && best.size <= IMG_TARGET) break;
     }
-    if (!best) throw new Error("Foto gagal diproses. Coba pilih lagi.");
+    if (!best) throw new Error(T("Foto gagal diproses. Coba pilih lagi.", "The photo couldn't be processed. Try choosing it again."));
     const small = best.size < file.size || !/^image\/(jpeg|png|webp)$/.test(file.type) ? new File([best], "bukti.jpg", { type: "image/jpeg" }) : new File([file], file.name, { type: file.type });
     small.srcHash = srcHash; small.srcSize = file.size;
     return small;
   }
   function imagePicker(el, label, onPick) {
-    return `<label class="field"><span>${label}</span><input type="file" accept="image/*" data-pick/></label><div class="meta" data-size hidden></div><img class="proof-img" hidden alt="Pratinjau"/>`;
+    return `<label class="field"><span>${label}</span><input type="file" accept="image/*" data-pick/></label><div class="meta" data-size hidden></div><img class="proof-img" hidden alt="${T("Pratinjau", "Preview")}"/>`;
   }
   function bindPicker(el, onPick) {
     $("[data-pick]", el).addEventListener("change", async (e) => {
       const f = e.target.files[0]; if (!f) return;
       let file; try { file = await compressImage(f); } catch (err) { e.target.value = ""; return toast(err.message); }
       const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
-      const note = $("[data-size]", el); note.hidden = false; note.textContent = file.size < f.size ? `Otomatis dikecilkan dari ${kb(f.size)} jadi ${kb(file.size)}` : `Ukuran ${kb(file.size)}`;
+      const note = $("[data-size]", el); note.hidden = false; note.textContent = file.size < f.size ? T(`Otomatis dikecilkan dari ${kb(f.size)} jadi ${kb(file.size)}`, `Automatically shrunk from ${kb(f.size)} to ${kb(file.size)}`) : T(`Ukuran ${kb(file.size)}`, `Size ${kb(file.size)}`);
       const img = $(".proof-img", el); img.src = URL.createObjectURL(file); img.hidden = false;
       onPick(file);
     });
@@ -1248,18 +1233,18 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
   /** Bayar beberapa hutang ke satu penalang dengan satu bukti transfer. */
   function paySheet(creditorId) {
     const list = state.bills.toPay.filter((i) => i.status === "unpaid" && i.creditor_id === creditorId && state.paySel.has(i.id));
-    if (!list.length) return toast("Pilih hutang yang mau dibayar.");
+    if (!list.length) return toast(T("Pilih hutang yang mau dibayar.", "Choose what to pay."));
     const total = list.reduce((a, i) => a + Number(i.amount), 0);
-    openSheet("Bayar hutang", `
+    openSheet(T("Bayar hutang", "Pay"), `
       <div class="card" style="box-shadow:none;background:var(--surface2)">
-        <div class="meta">Transfer ke</div><div class="title">${esc(list[0].creditor_name)}</div>
+        ${T(`<div class="meta">Transfer ke</div>`, `<div class="meta">Transfer to</div>`)}<div class="title">${esc(list[0].creditor_name)}</div>
         ${list[0].bank ? `<div class="meta" style="margin-top:6px"><span class="copy" data-act="copy" data-text="${esc(list[0].bank)}">${esc(list[0].bank)}</span></div>` : ""}
         <div style="margin-top:10px">${list.map((i) => `<div class="row between meta"><span class="ellipsis">${esc(i.bill.place || i.bill.title)}</span><span>${rp(i.amount)}</span></div>`).join("")}</div>
-        <div class="row between" style="margin-top:8px;padding-top:8px;border-top:1.5px solid var(--line)"><b>Total transfer</b><b class="copy" data-act="copy" data-text="${total}">${rp(total)}</b></div>
+        <div class="row between" style="margin-top:8px;padding-top:8px;border-top:1.5px solid var(--line)"><b>${T("Total transfer", "Total to transfer")}</b><b class="copy" data-act="copy" data-text="${total}">${rp(total)}</b></div>
       </div>
-      ${imagePicker(null, "Foto / screenshot bukti transfer")}
-      <label class="field" style="margin-top:12px"><span>Catatan (opsional)</span><input type="text" id="pay-note" maxlength="300" placeholder="mis. transfer dari BCA a.n. …"/></label>
-      <button class="btn primary block" id="pay-send" disabled>Kirim bukti (${rp(total)})</button>`, (el) => {
+      ${imagePicker(null, T("Foto / screenshot bukti transfer", "Photo or screenshot of the transfer"))}
+      <label class="field" style="margin-top:12px"><span>${T("Catatan (opsional)", "Note (optional)")}</span><input type="text" id="pay-note" maxlength="300" placeholder="${T("mis. transfer dari BCA a.n. …", "e.g. sent from BCA, account name …")}"/></label>
+      <button class="btn primary block" id="pay-send" disabled>${T(`Kirim bukti (${rp(total)})`, `Send proof (${rp(total)})`)}</button>`, (el) => {
       let file = null;
       bindPicker(el, (f) => { file = f; $("#pay-send", el).disabled = false; });
       $("#pay-send", el).onclick = () => act(async () => {
@@ -1267,7 +1252,7 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
         fd.append("action", "payments.submit"); fd.append("item_ids", JSON.stringify(list.map((i) => i.id)));
         fd.append("note", $("#pay-note", el).value); fd.append("file", file);
         await apiForm(fd);
-        hapticN("success"); closeSheet(); toast("Bukti terkirim. Menunggu approve penalang.");
+        hapticN("success"); closeSheet(); toast(T("Bukti terkirim. Menunggu approve penalang.", "Proof sent. Awaiting approval."));
         state.paySel = null; await reloadAll("home", "bills");
       });
     });
@@ -1276,12 +1261,12 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
   async function proofSheet({ pay, item }) {
     const r = await api("payments.proof_url", pay ? { id: pay } : { item_id: item });
     const p = r.payment;
-    openSheet("Bukti transfer", `<div class="row between" style="margin-bottom:10px"><b>${rp(p.amount)}</b>${p.status === "approved" ? '<span class="pill ok">Approved</span>' : p.status === "rejected" ? '<span class="pill danger">Ditolak</span>' : '<span class="pill warn">Menunggu approve</span>'}</div>
+    openSheet(T("Bukti transfer", "Transfer proof"), `<div class="row between" style="margin-bottom:10px"><b>${rp(p.amount)}</b>${p.status === "approved" ? '<span class="pill ok">Approved</span>' : p.status === "rejected" ? '<span class="pill danger">' + T("Ditolak", "Rejected") + '</span>' : '<span class="pill warn">' + T("Menunggu approve", "Awaiting approval") + '</span>'}</div>
       ${p.note ? `<div class="meta pre" style="margin-bottom:10px">“${esc(p.note)}”</div>` : ""}
-      <img class="proof-img" src="${esc(r.url)}" alt="Bukti transfer"/>
-      ${p.can_decide ? `<div class="meta" style="margin-top:12px">Cek mutasi rekeningmu dulu. Setelah di-approve, hutangnya selesai.</div>
-        <div class="actions"><button class="btn primary" data-act="decide" data-id="${p.id}" data-accept="1" data-fx="stamp">✅ Sudah masuk, approve</button>
-        <button class="btn danger" data-act="decide" data-id="${p.id}" data-accept="0" data-fx="shake">Belum masuk</button></div>` : ""}`);
+      <img class="proof-img" src="${esc(r.url)}" alt="${T("Bukti transfer", "Transfer proof")}"/>
+      ${p.can_decide ? `<div class="meta" style="margin-top:12px">${T("Cek mutasi rekeningmu dulu. Setelah di-approve, hutangnya selesai.", "Check your bank statement first. Approving settles the debt.")}</div>
+        <div class="actions"><button class="btn primary" data-act="decide" data-id="${p.id}" data-accept="1" data-fx="stamp">${T("✅ Sudah masuk, approve", "✅ Received, approve")}</button>
+        <button class="btn danger" data-act="decide" data-id="${p.id}" data-accept="0" data-fx="shake">${T("Belum masuk", "Not received")}</button></div>` : ""}`);
   }
 
   async function billDetailSheet(id) {
@@ -1289,20 +1274,20 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const b = d.bill;
     const line = (k, v, strong) => `<div class="row between ${strong ? "" : "meta"}" style="${strong ? "margin-top:6px;padding-top:6px;border-top:1.5px solid var(--line)" : ""}"><span>${k}</span><span>${strong ? `<b>${v}</b>` : v}</span></div>`;
     openSheet(esc(b.place || b.title), `
-      <div class="meta">${b.bill_date ? fmtD(b.bill_date) + " · " : ""}Penalang: <b>${esc(b.creditor_name)}</b>${b.due_date ? ` · transfer sebelum ${fmtD(b.due_date)}` : ""}</div>
-      ${b.bank ? `<div class="meta" style="margin-top:6px">Rekening: <span class="copy" data-act="copy" data-text="${esc(b.bank)}">${esc(b.bank)}</span></div>` : ""}
+      <div class="meta">${b.bill_date ? fmtD(b.bill_date) + " · " : ""}${T(`Penalang: <b>${esc(b.creditor_name)}</b>${b.due_date ? ` · transfer sebelum ${fmtD(b.due_date)}` : ""}`, `Paid by: <b>${esc(b.creditor_name)}</b>${b.due_date ? ` · transfer by ${fmtD(b.due_date)}` : ""}`)}</div>
+      ${b.bank ? `<div class="meta" style="margin-top:6px">${T("Rekening:", "Account:")} <span class="copy" data-act="copy" data-text="${esc(b.bank)}">${esc(b.bank)}</span></div>` : ""}
       ${b.description ? `<div class="meta pre" style="margin-top:6px">${esc(b.description)}</div>` : ""}
-      ${d.lines.length ? `<div class="group-title">Item di struk</div><div class="card flat">${d.lines.map((l) => `<div class="li">
+      ${d.lines.length ? `<div class="group-title">${T("Item di struk", "Items on the receipt")}</div><div class="card flat">${d.lines.map((l) => `<div class="li">
           <div class="row between"><span class="title">${esc(l.name)}${l.qty > 1 ? ` <span class="meta">×${l.qty}</span>` : ""}</span><span>${rp(l.amount)}</span></div>
           <div class="meta" style="margin-top:4px">${l.who.map((w) => `<span class="${w.me ? "me-tag" : ""}">${esc(w.name)}${w.units > 1 ? ` ×${w.units}` : ""}</span>`).join(", ")}</div></div>`).join("")}</div>
-        <div class="card">${line("Subtotal", rp(b.subtotal))}${b.discount ? line(`Diskon (${pct(b.discount, b.subtotal)})`, "−" + rp(b.discount)) : ""}
-          ${b.extra ? line(b.extra > 0 ? `Service + pajak (${pct(b.extra, b.subtotal - b.discount)})` : "Potongan lain", (b.extra < 0 ? "−" : "") + rp(Math.abs(b.extra))) : ""}${line("Total", rp(b.grand_total), true)}</div>` : ""}
-      <div class="group-title">Bagian tiap orang</div>
-      <div class="card flat">${d.people.map((p) => `<div class="li"><div class="row between"><span class="title">${esc(p.name)}${p.is_creditor ? ' <span class="pill accent">penalang</span>' : ""}</span><b>${rp(p.total)}</b></div>
+        <div class="card">${line("Subtotal", rp(b.subtotal))}${b.discount ? line(T(`Diskon (${pct(b.discount, b.subtotal)})`, `Discount (${pct(b.discount, b.subtotal)})`), "−" + rp(b.discount)) : ""}
+          ${b.extra ? line(b.extra > 0 ? T(`Service + pajak (${pct(b.extra, b.subtotal - b.discount)})`, `Service + tax (${pct(b.extra, b.subtotal - b.discount)})`) : T("Potongan lain", "Other deductions"), (b.extra < 0 ? "−" : "") + rp(Math.abs(b.extra))) : ""}${line("Total", rp(b.grand_total), true)}</div>` : ""}
+      <div class="group-title">${T("Bagian tiap orang", "Each person's share")}</div>
+      <div class="card flat">${d.people.map((p) => `<div class="li"><div class="row between"><span class="title">${esc(p.name)}${p.is_creditor ? ' <span class="pill accent">' + T("penalang", "paid the bill") + '</span>' : ""}</span><b>${rp(p.total)}</b></div>
         <div class="row between meta" style="margin-top:4px"><span>${d.lines.length ? breakdown(p.items_amount, p.discount_amount, p.extra_amount) : ""}</span>
-        ${p.is_creditor ? "<span>tidak ditagih</span>" : payStatus(p.status)}</div></div>`).join("")}</div>
-      <div class="meta" style="margin:10px 4px 0">Diskon dan service/pajak dibagi sebanding subtotal item masing-masing. Jumlah semua bagian sama persis dengan total struk.</div>
-      ${d.receipt_url ? `<div class="group-title">Foto struk</div><img class="proof-img" src="${esc(d.receipt_url)}" alt="Foto struk"/>` : ""}`);
+        ${p.is_creditor ? "<span>" + T("tidak ditagih", "not charged") + "</span>" : payStatus(p.status)}</div></div>`).join("")}</div>
+      <div class="meta" style="margin:10px 4px 0">${T("Diskon dan service/pajak dibagi sebanding subtotal item masing-masing. Jumlah semua bagian sama persis dengan total struk.", "Discount and service/tax are shared in proportion to each person's items. The shares add up exactly to the receipt total.")}</div>
+      ${d.receipt_url ? `<div class="group-title">${T("Foto struk", "Receipt photo")}</div><img class="proof-img" src="${esc(d.receipt_url)}" alt="${T("Foto struk", "Receipt photo")}"/>` : ""}`);
   }
 
   // ---------- hitung bill (sama dengan server, untuk pratinjau langsung) ----------
@@ -1317,7 +1302,7 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
   /** Bagian tiap orang = item × total / subtotal (diskon & service/pajak ikut sebanding). */
   function computeBill(lines, subtotal, discount, total) {
     const itemsSum = lines.reduce((a, l) => a + l.amount, 0);
-    const unassigned = lines.filter((l) => l.amount > 0 && !l.shares.length).map((l) => l.name || "(tanpa nama)");
+    const unassigned = lines.filter((l) => l.amount > 0 && !l.shares.length).map((l) => l.name || T("(tanpa nama)", "(no name)"));
     if (!lines.length || itemsSum <= 0 || itemsSum !== subtotal || total <= 0 || discount > subtotal || unassigned.length) return { itemsSum, unassigned, per: null };
     const items = new Map();
     lines.forEach((l) => {
@@ -1339,31 +1324,31 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const nameOf = (id) => (active.find((x) => x.id === id) || {}).name || "?";
     const model = { people: [m.id], lines: [{ name: "", qty: 1, unit: 0, shares: new Map() }] };
     const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
-    openSheet("Bill dari struk", `
-      <label class="field"><span>Nama tempat</span><input type="text" id="r-place" maxlength="120" placeholder="mis. Bakmi GM Kelapa Gading, Timezone"/></label>
-      <div class="two"><label class="field"><span>Tanggal</span><input type="date" id="r-date" value="${today}"/></label>
-        ${lead() ? `<label class="field"><span>Yang menalangi</span><select id="r-cred">${active.map((x) => `<option value="${x.id}" ${x.id === m.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>`
-          : `<label class="field"><span>Yang menalangi</span><input type="text" value="Kamu" disabled/></label>`}</div>
-      <div class="field"><span>Siapa saja yang ikut</span><div class="chips" id="r-people">${active.map((x) => `<button type="button" class="chip" data-person="${x.id}" aria-pressed="${model.people.includes(x.id)}">${esc(x.name)}</button>`).join("")}</div></div>
+    openSheet(T("Bill dari struk", "Bill from receipt"), `
+      <label class="field"><span>${T("Nama tempat", "Place")}</span><input type="text" id="r-place" maxlength="120" placeholder="${T("mis. Bakmi GM Kelapa Gading, Timezone", "e.g. Bakmi GM Kelapa Gading, Timezone")}"/></label>
+      <div class="two"><label class="field"><span>${T("Tanggal", "Date")}</span><input type="date" id="r-date" value="${today}"/></label>
+        ${lead() ? `<label class="field"><span>${T("Yang menalangi", "Paid by")}</span><select id="r-cred">${active.map((x) => `<option value="${x.id}" ${x.id === m.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>`
+          : `<label class="field"><span>${T("Yang menalangi", "Paid by")}</span><input type="text" value="${T("Kamu", "You")}" disabled/></label>`}</div>
+      <div class="field"><span>${T("Siapa saja yang ikut", "Who joined")}</span><div class="chips" id="r-people">${active.map((x) => `<button type="button" class="chip" data-person="${x.id}" aria-pressed="${model.people.includes(x.id)}">${esc(x.name)}</button>`).join("")}</div></div>
 
-      <div class="group-title"><span><span class="step-no">1</span>Angka dari struk</span></div>
+      <div class="group-title"><span><span class="step-no">1</span>${T("Angka dari struk", "Numbers from the receipt")}</span></div>
       <div class="card" style="box-shadow:none;background:var(--surface2)">
-        <label class="field"><span>Subtotal</span><input type="number" inputmode="numeric" id="r-sub" min="0" placeholder="total harga item sebelum diskon & pajak"/></label>
-        <label class="field"><span>Diskon (kosongkan kalau tidak ada)</span><input type="number" inputmode="numeric" id="r-disc" min="0" placeholder="0"/></label>
-        <label class="field"><span>Total yang dibayar</span><input type="number" inputmode="numeric" id="r-total" min="0" placeholder="angka paling bawah di struk"/></label>
+        <label class="field"><span>Subtotal</span><input type="number" inputmode="numeric" id="r-sub" min="0" placeholder="${T("total harga item sebelum diskon & pajak", "item total before discount & tax")}"/></label>
+        <label class="field"><span>${T("Diskon (kosongkan kalau tidak ada)", "Discount (leave empty if none)")}</span><input type="number" inputmode="numeric" id="r-disc" min="0" placeholder="0"/></label>
+        <label class="field"><span>${T("Total yang dibayar", "Total paid")}</span><input type="number" inputmode="numeric" id="r-total" min="0" placeholder="${T("angka paling bawah di struk", "the bottom number on the receipt")}"/></label>
         <div id="r-calc"></div>
       </div>
 
-      <div class="group-title"><span><span class="step-no">2</span>Item per orang</span><span class="meta">ketuk nama = punya siapa</span></div>
+      <div class="group-title"><span><span class="step-no">2</span>${T("Item per orang", "Items per person")}</span><span class="meta">${T("ketuk nama = punya siapa", "tap a name to assign")}</span></div>
       <div id="r-progress"></div>
       <div id="r-lines"></div>
-      <button type="button" class="btn block" id="r-add">+ Tambah item</button>
+      <button type="button" class="btn block" id="r-add">${T("+ Tambah item", "+ Add item")}</button>
 
-      <div class="two" style="margin-top:14px"><label class="field"><span>Transfer sebelum (opsional)</span><input type="date" id="r-due"/></label><div></div></div>
-      ${imagePicker(null, "Foto struk (opsional, bisa dilihat peserta)")}
-      <div class="group-title"><span><span class="step-no">3</span>Bagian tiap orang</span></div>
+      <div class="two" style="margin-top:14px"><label class="field"><span>${T("Transfer sebelum (opsional)", "Transfer by (optional)")}</span><input type="date" id="r-due"/></label><div></div></div>
+      ${imagePicker(null, T("Foto struk (opsional, bisa dilihat peserta)", "Receipt photo (optional, visible to those charged)"))}
+      <div class="group-title"><span><span class="step-no">3</span>${T("Bagian tiap orang", "Each person's share")}</span></div>
       <div id="r-sum" class="card"></div>
-      <button class="btn primary block" id="r-save" disabled>Simpan &amp; kabari yang ikut</button>`, (el) => {
+      <button class="btn primary block" id="r-save" disabled>${T("Simpan &amp; kabari yang ikut", "Save &amp; notify everyone")}</button>`, (el) => {
       let receipt = null;
       bindPicker(el, (f) => { receipt = f; });
       const num = (id) => Math.max(0, Math.round(Number($(id, el).value) || 0));
@@ -1378,26 +1363,26 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
           const extra = total - (sub - disc);
           h = `<div class="calc">
             <div class="row between"><span>Subtotal</span><span>${rp(sub)}</span></div>
-            ${disc ? `<div class="row between"><span>Diskon (${pct(disc, sub)} dari subtotal)</span><span>−${rp(disc)}</span></div>` : ""}
-            <div class="row between"><span>${extra >= 0 ? "Service + pajak (dihitung)" : "Potongan lain (dihitung)"}${sub - disc > 0 ? ` · ${pct(Math.abs(extra), sub - disc)}` : ""}</span><span>${extra >= 0 ? "" : "−"}${rp(Math.abs(extra))}</span></div>
+            ${disc ? `<div class="row between"><span>${T(`Diskon (${pct(disc, sub)} dari subtotal)`, `Discount (${pct(disc, sub)} of subtotal)`)}</span><span>−${rp(disc)}</span></div>` : ""}
+            <div class="row between"><span>${extra >= 0 ? T("Service + pajak (dihitung)", "Service + tax (calculated)") : T("Potongan lain (dihitung)", "Other deductions (calculated)")}${sub - disc > 0 ? ` · ${pct(Math.abs(extra), sub - disc)}` : ""}</span><span>${extra >= 0 ? "" : "−"}${rp(Math.abs(extra))}</span></div>
             <div class="row between strong"><span>Total</span><span>${rp(total)}</span></div>
-            <div class="meta" style="margin-top:6px">Tiap Rp10.000 item jadi <b>${rp((10000 * total) / sub)}</b> setelah diskon &amp; service/pajak, dibagi sebanding untuk semua orang.</div>
-            ${disc > sub ? `<div class="late" style="margin-top:6px">Diskon lebih besar dari subtotal.</div>` : ""}</div>`;
-        } else h = `<div class="meta">Isi subtotal dan total; diskon dan service/pajak per orang dihitung otomatis.</div>`;
+            <div class="meta" style="margin-top:6px">${T(`Tiap Rp10.000 item jadi <b>${rp((10000 * total) / sub)}</b> setelah diskon &amp; service/pajak, dibagi sebanding untuk semua orang.`, `Every Rp10.000 of items comes to <b>${rp((10000 * total) / sub)}</b> after discount &amp; service/tax, at the same rate for everyone.`)}</div>
+            ${disc > sub ? `<div class="late" style="margin-top:6px">${T("Diskon lebih besar dari subtotal.", "The discount is larger than the subtotal.")}</div>` : ""}</div>`;
+        } else h = `<div class="meta">${T("Isi subtotal dan total; diskon dan service/pajak per orang dihitung otomatis.", "Fill in the subtotal and total; each person's discount and service/tax are calculated for you.")}</div>`;
         $("#r-calc", el).innerHTML = h;
       };
       const drawLines = () => {
         $("#r-lines", el).innerHTML = model.lines.map((l, i) => `<div class="card line-card" data-line="${i}">
-          <div class="row" style="gap:10px"><input type="text" class="grow" data-f="name" maxlength="120" value="${esc(l.name)}" placeholder="Nama item ${i + 1}" aria-label="Nama item ${i + 1}"/>
-            <button type="button" class="icon-btn" data-del-line="${i}" aria-label="Hapus item ${i + 1}">✕</button></div>
+          <div class="row" style="gap:10px"><input type="text" class="grow" data-f="name" maxlength="120" value="${esc(l.name)}" placeholder="${T(`Nama item ${i + 1}`, `Item ${i + 1} name`)}" aria-label="${T(`Nama item ${i + 1}`, `Item ${i + 1} name`)}"/>
+            <button type="button" class="icon-btn" data-del-line="${i}" aria-label="${T(`Hapus item ${i + 1}`, `Delete item ${i + 1}`)}">✕</button></div>
           <div class="three"><label><span class="meta">Qty</span><input type="number" inputmode="numeric" data-f="qty" min="1" max="999" value="${l.qty}"/></label>
-            <label><span class="meta">Harga satuan</span><input type="number" inputmode="numeric" data-f="unit" min="0" value="${l.unit || ""}" placeholder="0"/></label>
+            <label><span class="meta">${T("Harga satuan", "Unit price")}</span><input type="number" inputmode="numeric" data-f="unit" min="0" value="${l.unit || ""}" placeholder="0"/></label>
             <div style="text-align:right"><span class="meta">Total</span><div class="amount" data-total>${rp(l.qty * l.unit)}</div></div></div>
           <div class="chips" style="margin-top:10px">${model.people.map((pid) => {
             const u = l.shares.get(pid);
             return `<button type="button" class="chip" data-share="${pid}" aria-pressed="${!!u}">${esc(nameOf(pid))}${u && (l.qty > 1 || u > 1) ? ` ×${u}` : ""}</button>`;
-          }).join("")}<button type="button" class="chip ghost" data-share-all>Semua</button></div>
-          ${l.qty > 1 ? `<div class="meta" style="margin-top:6px">Qty ${l.qty}: ketuk nama lagi untuk menambah porsinya.</div>` : ""}
+          }).join("")}<button type="button" class="chip ghost" data-share-all>${T("Semua", "Everyone")}</button></div>
+          ${l.qty > 1 ? `<div class="meta" style="margin-top:6px">${T(`Qty ${l.qty}: ketuk nama lagi untuk menambah porsinya.`, `Qty ${l.qty}: tap a name again to add a portion.`)}</div>` : ""}
         </div>`).join("");
       };
       const drawSum = () => {
@@ -1405,17 +1390,17 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
         const ls = lines(), r = computeBill(ls, sub, disc, total), cred = creditor();
         const diff = sub - r.itemsSum;
         $("#r-progress", el).innerHTML = sub ? `<div class="progress-line ${diff === 0 ? "ok" : ""}">
-            <span>Item terisi <b>${rp(r.itemsSum)}</b> dari subtotal ${rp(sub)}</span>
-            <span>${diff === 0 ? "✓ pas" : diff > 0 ? `kurang ${rp(diff)}` : `lebih ${rp(-diff)}`}</span></div>` : "";
+            <span>${T(`Item terisi <b>${rp(r.itemsSum)}</b> dari subtotal ${rp(sub)}`, `Items entered <b>${rp(r.itemsSum)}</b> of subtotal ${rp(sub)}`)}</span>
+            <span>${diff === 0 ? T("✓ pas", "✓ matches") : diff > 0 ? T(`kurang ${rp(diff)}`, `${rp(diff)} short`) : T(`lebih ${rp(-diff)}`, `${rp(-diff)} over`)}</span></div>` : "";
         let h = "";
-        if (!sub || !total) h = `<div class="meta">Isi angka dari struk dulu (langkah 1).</div>`;
-        else if (r.unassigned.length) h = `<div class="meta late">Belum dipilih punya siapa: ${r.unassigned.map(esc).join(", ")}</div>`;
-        else if (diff !== 0) h = `<div class="meta">Jumlah item harus sama dengan subtotal struk (${diff > 0 ? "kurang" : "lebih"} ${rp(Math.abs(diff))}).</div>`;
+        if (!sub || !total) h = `<div class="meta">${T("Isi angka dari struk dulu (langkah 1).", "Fill in the receipt numbers first (step 1).")}</div>`;
+        else if (r.unassigned.length) h = `<div class="meta late">${T("Belum dipilih punya siapa:", "Not assigned yet:")} ${r.unassigned.map(esc).join(", ")}</div>`;
+        else if (diff !== 0) h = `<div class="meta">${T(`Jumlah item harus sama dengan subtotal struk (${diff > 0 ? "kurang" : "lebih"} ${rp(Math.abs(diff))}).`, `Items must add up to the receipt subtotal (${rp(Math.abs(diff))} ${diff > 0 ? "short" : "over"}).`)}</div>`;
         else if (r.per) {
           h = [...r.per].sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0]))).map(([id, v]) => `<div class="li"><div class="row between">
-              <span class="title">${esc(nameOf(id))}${id === cred ? ' <span class="pill accent">penalang</span>' : ""}</span><b>${rp(v.total)}</b></div>
-              <div class="meta">item ${rp(v.items)}${v.disc ? ` − diskon ${rp(v.disc)}` : ""}${v.extra ? ` ${v.extra < 0 ? "−" : "+"} service/pajak ${rp(Math.abs(v.extra))}` : ""}${id === cred ? " · tidak ditagih" : ""}</div></div>`).join("") +
-            `<div class="row between" style="padding-top:8px"><span class="meta">Jumlah semua</span><b>${rp([...r.per.values()].reduce((a, v) => a + v.total, 0))} = total struk ✓</b></div>`;
+              <span class="title">${esc(nameOf(id))}${id === cred ? ' <span class="pill accent">' + T("penalang", "paid the bill") + '</span>' : ""}</span><b>${rp(v.total)}</b></div>
+              <div class="meta">${T(`item ${rp(v.items)}${v.disc ? ` − diskon ${rp(v.disc)}` : ""}${v.extra ? ` ${v.extra < 0 ? "−" : "+"} service/pajak ${rp(Math.abs(v.extra))}` : ""}${id === cred ? " · tidak ditagih" : ""}`, `items ${rp(v.items)}${v.disc ? ` − discount ${rp(v.disc)}` : ""}${v.extra ? ` ${v.extra < 0 ? "−" : "+"} service/tax ${rp(Math.abs(v.extra))}` : ""}${id === cred ? " · not charged" : ""}`)}</div></div>`).join("") +
+            `<div class="row between" style="padding-top:8px"><span class="meta">${T("Jumlah semua", "Sum of all")}</span><b>${rp([...r.per.values()].reduce((a, v) => a + v.total, 0))} ${T("= total struk ✓", "= receipt total ✓")}</b></div>`;
         }
         $("#r-sum", el).innerHTML = h;
         $("#r-save", el).disabled = !(r.per && $("#r-place", el).value.trim() && [...r.per.keys()].some((k) => k !== cred));
@@ -1477,9 +1462,9 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
         });
         if (receipt) {
           const fd = new FormData(); fd.append("action", "bills.receipt"); fd.append("bill_id", res.bill.id); fd.append("file", receipt);
-          await apiForm(fd).catch(() => toast("Bill tersimpan, tapi foto struk gagal diupload."));
+          await apiForm(fd).catch(() => toast(T("Bill tersimpan, tapi foto struk gagal diupload.", "Bill saved, but the receipt photo failed to upload.")));
         }
-        hapticN("success"); closeSheet(); toast(`Bill tersimpan. ${res.debts} orang dikabari.`);
+        hapticN("success"); closeSheet(); toast(T(`Bill tersimpan. ${res.debts} orang dikabari.`, `Bill saved. ${res.debts} notified.`));
         state.moneySeg = "managed"; await reloadAll("bills", "home");
       });
     });
@@ -1489,21 +1474,21 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
   function profileSheet() {
     const m = me();
     const f = (id, label, val, attrs = "") => `<label class="field"><span>${label}</span><input type="text" id="${id}" value="${esc(val || "")}" ${attrs}/></label>`;
-    openSheet("Data diri & rekening", `
-      ${f("p-name", "Nama lengkap", m.full_name, 'maxlength="120" autocomplete="name"')}
-      ${f("p-phone", "No. HP / WhatsApp", m.phone, 'maxlength="20" inputmode="tel" autocomplete="tel" placeholder="08…"')}
-      <div class="group-title">Rekening untuk menerima transfer</div>
-      <div class="two">${f("p-bank", "Bank", m.bank_name, 'maxlength="60" placeholder="BCA, Mandiri, …"')}${f("p-acc", "No. rekening", m.bank_account, 'maxlength="30" inputmode="numeric"')}</div>
-      ${f("p-holder", "Atas nama", m.bank_holder, 'maxlength="120"')}
-      ${f("p-ew", "E-wallet (opsional)", m.ewallet, 'maxlength="120" placeholder="mis. GoPay 08…"')}
-      <div class="meta" style="margin:-4px 4px 14px">Rekening hanya terlihat oleh anggota yang punya hutang ke kamu. Nomor HP hanya terlihat DL/CT.</div>
-      <button class="btn primary block" id="p-save">Simpan</button>`, (el) => {
+    openSheet(T("Data diri & rekening", "Profile & bank account"), `
+      ${f("p-name", T("Nama lengkap", "Full name"), m.full_name, 'maxlength="120" autocomplete="name"')}
+      ${f("p-phone", T("No. HP / WhatsApp", "Phone / WhatsApp"), m.phone, 'maxlength="20" inputmode="tel" autocomplete="tel" placeholder="08…"')}
+      <div class="group-title">${T("Rekening untuk menerima transfer", "Account for receiving transfers")}</div>
+      <div class="two">${f("p-bank", "Bank", m.bank_name, 'maxlength="60" placeholder="BCA, Mandiri, …"')}${f("p-acc", T("No. rekening", "Account number"), m.bank_account, 'maxlength="30" inputmode="numeric"')}</div>
+      ${f("p-holder", T("Atas nama", "Account holder"), m.bank_holder, 'maxlength="120"')}
+      ${f("p-ew", T("E-wallet (opsional)", "E-wallet (optional)"), m.ewallet, 'maxlength="120" placeholder="' + T("mis. GoPay 08…", "e.g. GoPay 08…") + '"')}
+      <div class="meta" style="margin:-4px 4px 14px">${T("Rekening hanya terlihat oleh anggota yang punya hutang ke kamu. Nomor HP hanya terlihat DL/CT.", "Only members who owe you see your account. Only DL/CT see your phone number.")}</div>
+      <button class="btn primary block" id="p-save">${T("Simpan", "Save")}</button>`, (el) => {
       $("#p-save", el).onclick = () => act(async () => {
         await api("profile.update", {
           full_name: $("#p-name", el).value, phone: $("#p-phone", el).value, bank_name: $("#p-bank", el).value,
           bank_account: $("#p-acc", el).value, bank_holder: $("#p-holder", el).value, ewallet: $("#p-ew", el).value,
         });
-        hapticN("success"); closeSheet(); toast("Data diri tersimpan"); await reloadAll("home");
+        hapticN("success"); closeSheet(); toast(T("Data diri tersimpan", "Profile saved")); await reloadAll("home");
       });
     });
   }
@@ -1515,25 +1500,25 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const activeOnly = members.filter((x) => !x.status || x.status === "active");
     const others = activeOnly.filter((x) => x.id !== m.id);
     const pre = state.billDraft || null; state.billDraft = null;
-    openSheet(pre ? "Duplikat tagihan" : "Buat tagihan", `
-      <label class="field"><span>Jenis</span><select id="b-kind">
-        <option value="patungan">Patungan</option><option value="piutang">Piutang (orang lain berhutang ke saya)</option>
+    openSheet(pre ? T("Duplikat tagihan", "Duplicate bill") : T("Buat tagihan", "New bill"), `
+      <label class="field"><span>${T("Jenis", "Type")}</span><select id="b-kind">
+        <option value="patungan">${T("Patungan", "Split cost")}</option><option value="piutang">${T("Piutang (orang lain berhutang ke saya)", "Owed to me (someone owes me)")}</option>
 </select></label>
-      <label class="field"><span>Judul</span><input type="text" id="b-title" maxlength="120" placeholder="mis. Patungan kado ulang tahun Andi"/></label>
-      <label class="field"><span>Keterangan (opsional)</span><textarea id="b-desc" maxlength="1000" style="min-height:60px"></textarea></label>
-      <div class="two"><label class="field"><span>Transfer sebelum</span><input type="date" id="b-due"/></label>
-        ${lead() ? `<label class="field"><span>Yang menalangi</span><select id="b-creditor">${activeOnly.map((x) => `<option value="${x.id}" ${x.id === (pre ? pre.creditor_id : m.id) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "<div></div>"}</div>
-      <label class="field"><span>Rekening tujuan (kosongkan = pakai data rekening penalang)</span><input type="text" id="b-bank" maxlength="300" placeholder="${esc(m.bank || "mis. BCA 1234567890 a.n. Budi")}"/></label>
-      <div class="group-title" style="margin-top:4px">Anggota &amp; nominal <button class="btn link" id="b-all">Pilih semua</button></div>
+      <label class="field"><span>${T("Judul", "Title")}</span><input type="text" id="b-title" maxlength="120" placeholder="${T("mis. Patungan kado ulang tahun Andi", "e.g. Andi's birthday gift")}"/></label>
+      <label class="field"><span>${T("Keterangan (opsional)", "Description (optional)")}</span><textarea id="b-desc" maxlength="1000" style="min-height:60px"></textarea></label>
+      <div class="two"><label class="field"><span>${T("Transfer sebelum", "Transfer by")}</span><input type="date" id="b-due"/></label>
+        ${lead() ? `<label class="field"><span>${T("Yang menalangi", "Paid by")}</span><select id="b-creditor">${activeOnly.map((x) => `<option value="${x.id}" ${x.id === (pre ? pre.creditor_id : m.id) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "<div></div>"}</div>
+      <label class="field"><span>${T("Rekening tujuan (kosongkan = pakai data rekening penalang)", "Destination account (empty = the payer's saved account)")}</span><input type="text" id="b-bank" maxlength="300" placeholder="${esc(m.bank || T("mis. BCA 1234567890 a.n. Budi", "e.g. BCA 1234567890, Budi"))}"/></label>
+      <div class="group-title" style="margin-top:4px">${T("Anggota &amp; nominal", "Members &amp; amounts")} <button class="btn link" id="b-all">${T("Pilih semua", "Select all")}</button></div>
       <div class="card" style="box-shadow:none;background:var(--surface2)">
-        <div class="two" style="margin-bottom:8px"><input type="number" inputmode="numeric" id="b-total" placeholder="Total (Rp)"/><button class="btn sm" id="b-split">Bagi rata</button></div>
-        <label class="check" style="padding:0 0 6px"><input type="checkbox" id="b-incl"/><span>Saya ikut menanggung (hitung saya dalam bagi rata)</span></label>
-        <div class="two" style="margin-bottom:8px"><input type="number" inputmode="numeric" id="b-each" placeholder="Nominal sama per orang"/><button class="btn sm" id="b-same">Isi semua</button></div>
+        <div class="two" style="margin-bottom:8px"><input type="number" inputmode="numeric" id="b-total" placeholder="Total (Rp)"/><button class="btn sm" id="b-split">${T("Bagi rata", "Split evenly")}</button></div>
+        <label class="check" style="padding:0 0 6px"><input type="checkbox" id="b-incl"/><span>${T("Saya ikut menanggung (hitung saya dalam bagi rata)", "Include me in the even split")}</span></label>
+        <div class="two" style="margin-bottom:8px"><input type="number" inputmode="numeric" id="b-each" placeholder="${T("Nominal sama per orang", "Same amount each")}"/><button class="btn sm" id="b-same">${T("Isi semua", "Fill all")}</button></div>
         <div id="b-members">${others.map((x) => `<div class="member-row"><input type="checkbox" data-mid="${x.id}" aria-label="${esc(x.name)}"/>
-          <span class="ellipsis">${esc(x.name)}</span><input type="number" inputmode="numeric" data-amt="${x.id}" placeholder="0" aria-label="Nominal ${esc(x.name)}"/></div>`).join("")}</div>
-        <div class="row between" style="padding-top:8px;border-top:1.5px solid var(--line)"><span class="meta">Total tagihan</span><b id="b-sum">Rp0</b></div>
+          <span class="ellipsis">${esc(x.name)}</span><input type="number" inputmode="numeric" data-amt="${x.id}" placeholder="0" aria-label="${T(`Nominal ${esc(x.name)}`, `Amount for ${esc(x.name)}`)}"/></div>`).join("")}</div>
+        <div class="row between" style="padding-top:8px;border-top:1.5px solid var(--line)"><span class="meta">${T("Total tagihan", "Bill total")}</span><b id="b-sum">Rp0</b></div>
       </div>
-      <button class="btn primary block" id="b-save">Simpan &amp; kabari anggota</button>`, (el) => {
+      <button class="btn primary block" id="b-save">${T("Simpan &amp; kabari anggota", "Save &amp; notify members")}</button>`, (el) => {
       const rows = () => $$("[data-mid]", el);
       const checked = () => rows().filter((c) => c.checked);
       const amt = (id) => el.querySelector(`[data-amt="${id}"]`);
@@ -1557,24 +1542,24 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
       $("#b-all", el).onclick = () => { const all = rows().every((c) => c.checked); rows().forEach((c) => (c.checked = !all)); sum(); };
       $("#b-split", el).onclick = () => {
         const total = Number($("#b-total", el).value); const sel = checked();
-        if (!total || !sel.length) return toast("Isi total dan pilih anggota dulu.");
+        if (!total || !sel.length) return toast(T("Isi total dan pilih anggota dulu.", "Fill in the total and choose members first."));
         const each = Math.ceil(total / (sel.length + ($("#b-incl", el).checked ? 1 : 0)));
         sel.forEach((c) => (amt(c.dataset.mid).value = each)); sum();
       };
       $("#b-same", el).onclick = () => {
         const v = Number($("#b-each", el).value); const sel = checked();
-        if (!v || !sel.length) return toast("Isi nominal dan pilih anggota dulu.");
+        if (!v || !sel.length) return toast(T("Isi nominal dan pilih anggota dulu.", "Fill in the amount and choose members first."));
         sel.forEach((c) => (amt(c.dataset.mid).value = v)); sum();
       };
       $("#b-save", el).onclick = () => act(async () => {
         const items = checked().map((c) => ({ debtor_id: c.dataset.mid, amount: Number(amt(c.dataset.mid).value) }));
-        if (items.some((i) => !(i.amount > 0))) throw new Error("Ada anggota terpilih yang nominalnya masih kosong.");
+        if (items.some((i) => !(i.amount > 0))) throw new Error(T("Ada anggota terpilih yang nominalnya masih kosong.", "A selected member has no amount."));
         await api("bills.create", {
           kind: $("#b-kind", el).value, title: $("#b-title", el).value, description: $("#b-desc", el).value,
           due_date: $("#b-due", el).value, bank_info: $("#b-bank", el).value,
           creditor_id: $("#b-creditor", el) ? $("#b-creditor", el).value : undefined, items,
         });
-        hapticN("success"); closeSheet(); toast("Tagihan dibuat & anggota dikabari");
+        hapticN("success"); closeSheet(); toast(T("Tagihan dibuat & anggota dikabari", "Bill created & members notified"));
         state.moneySeg = "managed"; await reloadAll("bills");
       });
     });
@@ -1584,26 +1569,26 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
   // RESOLUSI: tulis sendiri → submit → pool → tetapkan
   // =====================================================================
   const RES_STAGE = {
-    none: { label: "Belum mulai", cls: "" }, draft: { label: "Masih menulis", cls: "warn" },
-    submitted: { label: "Sudah submit", cls: "accent" }, final: { label: "Sudah ditetapkan", cls: "ok" },
+    none: { label: T("Belum mulai", "Not started"), cls: "" }, draft: { label: T("Masih menulis", "Still writing"), cls: "warn" },
+    submitted: { label: T("Sudah submit", "Submitted"), cls: "accent" }, final: { label: T("Sudah ditetapkan", "Finalised"), cls: "ok" },
   };
   RENDER.resolutions = () => {
     const d = state.resolutions, pool = state.resPool;
     const stage = d.stage, mine = d.mine;
     const years = [thisYear - 1, thisYear, thisYear + 1];
     const step = stage === "draft" ? (mine.length ? 1 : 0) : stage === "submitted" ? 2 : 3;
-    const steps = ["Tulis", "Submit", "Lihat pool", "Tetapkan"];
+    const steps = [T("Tulis", "Write"), "Submit", T("Lihat pool", "Browse pool"), T("Tetapkan", "Finalise")];
     const done = d.counts.submitted + d.counts.final, total = d.board.length;
     if (stage === "draft" && state.resSeg === "pool") state.resSeg = "mine";
-    let h = `<div class="row between" style="margin:6px 2px 12px"><div class="title hfont" style="font-size:18px">Resolusi ${d.year} <span class="pill">Fitur tambahan</span></div>
-      <select id="res-year" style="width:auto;padding:6px 10px" aria-label="Tahun">${years.map((y) => `<option ${y === d.year ? "selected" : ""}>${y}</option>`).join("")}</select></div>
+    let h = `<div class="row between" style="margin:6px 2px 12px"><div class="title hfont" style="font-size:18px">${T(`Resolusi ${d.year}`, `${d.year} resolutions`)} <span class="pill">${T("Fitur tambahan", "Extra feature")}</span></div>
+      <select id="res-year" style="width:auto;padding:6px 10px" aria-label="${T("Tahun", "Year")}">${years.map((y) => `<option ${y === d.year ? "selected" : ""}>${y}</option>`).join("")}</select></div>
       <div class="card"><div class="stepper">${steps.map((s, i) => `<div class="st ${i < step || stage === "final" ? "done" : i === step ? "now" : ""}"><span>${i < step || stage === "final" ? "✓" : i + 1}</span>${s}</div>`).join("")}</div>
       <div class="meta" style="margin-top:10px">${
-        stage === "draft" ? `Tulis resolusimu sendiri dulu (minimal ${d.min_submit}). Isinya pribadi. Setelah submit, kamu bisa melihat pool resolusi teman-teman tanpa nama untuk inspirasi.`
-        : stage === "submitted" ? `Lihat pool, ambil yang menginspirasi, rapikan, lalu tetapkan. Sampai ditetapkan, resolusimu masih bisa diubah.`
-        : `Resolusimu sudah ditetapkan dan disalin ke Notes pribadimu ("Resolusi ${d.year}"). Centang yang tercapai sepanjang tahun.`}</div>
-      <div class="meta" style="margin-top:6px"><b>${done} dari ${total}</b> anggota sudah submit.</div></div>
-      <div class="seg"><button data-rseg="mine" class="${state.resSeg === "mine" ? "active" : ""}">Punyaku (${mine.length})</button>
+        stage === "draft" ? T(`Tulis resolusimu sendiri dulu (minimal ${d.min_submit}). Isinya pribadi. Setelah submit, kamu bisa melihat pool resolusi teman-teman tanpa nama untuk inspirasi.`, `Write your own first (at least ${d.min_submit}). They stay private. After you submit, you can browse friends' resolutions, without names, for inspiration.`)
+        : stage === "submitted" ? T("Lihat pool, ambil yang menginspirasi, rapikan, lalu tetapkan. Sampai ditetapkan, resolusimu masih bisa diubah.", "Browse the pool, take what inspires you, tidy up, then finalise. You can edit until then.")
+        : T("Resolusimu sudah ditetapkan. Centang yang tercapai sepanjang tahun.", "Your resolutions are final. Tick them off through the year.")}</div>
+      <div class="meta" style="margin-top:6px">${T(`<b>${done} dari ${total}</b> anggota sudah submit.`, `<b>${done} of ${total}</b> members have submitted.`)}</div></div>
+      <div class="seg"><button data-rseg="mine" class="${state.resSeg === "mine" ? "active" : ""}">${T(`Punyaku (${mine.length})`, `Mine (${mine.length})`)}</button>
       <button data-rseg="pool" class="${state.resSeg === "pool" ? "active" : ""}">${stage === "draft" ? "🔒 " : ""}Pool</button>
       <button data-rseg="status" class="${state.resSeg === "status" ? "active" : ""}">Status ${done}/${total}</button></div>`;
 
@@ -1611,84 +1596,51 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
       const editable = stage !== "final";
       if (stage === "final") {
         const ok = mine.filter((r) => r.done).length;
-        h += `<div class="meta" style="margin:0 4px 12px">${ok} dari ${mine.length} tercapai</div>`;
+        h += `<div class="meta" style="margin:0 4px 12px">${T(`${ok} dari ${mine.length} tercapai`, `${ok} of ${mine.length} achieved`)}</div>`;
       }
       h += CATS.map((c) => {
         const items = mine.filter((r) => r.category === c.key);
         if (!editable && !items.length) return "";
         return `<div class="card"><div class="cat-head"><span class="ico">${c.ico}</span>${c.label}</div>
-          ${items.map((r) => `<div class="res-item">${stage === "final" ? `<input type="checkbox" data-act="res-done" data-id="${r.id}" ${r.done ? "checked" : ""} aria-label="Tercapai"/>` : ""}
-            <div class="grow"><div class="pre ${r.done ? "strike" : ""}">${esc(r.content)}</div>${r.adopted ? `<div class="meta">✨ dari pool</div>` : ""}</div>
-            ${editable ? `<button class="btn link" data-act="res-edit" data-id="${r.id}">Ubah</button>` : ""}</div>`).join("")}
-          ${editable && items.length < d.max_per_cat ? `<div class="add-row"><input type="text" maxlength="500" placeholder="Tulis resolusi…" data-newres="${c.key}" aria-label="Resolusi ${c.label}"/>
-            <button class="btn sm" data-act="res-add" data-cat="${c.key}">Tambah</button></div>` : ""}</div>`;
+          ${items.map((r) => `<div class="res-item">${stage === "final" ? `<input type="checkbox" data-act="res-done" data-id="${r.id}" ${r.done ? "checked" : ""} aria-label="${T("Tercapai", "Achieved")}"/>` : ""}
+            <div class="grow"><div class="pre ${r.done ? "strike" : ""}">${esc(r.content)}</div>${r.adopted ? `<div class="meta">${T("✨ dari pool", "✨ from the pool")}</div>` : ""}</div>
+            ${editable ? `<button class="btn link" data-act="res-edit" data-id="${r.id}">${T("Ubah", "Edit")}</button>` : ""}</div>`).join("")}
+          ${editable && items.length < d.max_per_cat ? `<div class="add-row"><input type="text" maxlength="500" placeholder="${T("Tulis resolusi…", "Write a resolution…")}" data-newres="${c.key}" aria-label="${T(`Resolusi ${c.label}`, `${c.label} resolution`)}"/>
+            <button class="btn sm" data-act="res-add" data-cat="${c.key}">${T("Tambah", "Add")}</button></div>` : ""}</div>`;
       }).join("");
       if (stage === "draft") {
         const short = d.min_submit - mine.length;
-        h += `<button class="btn primary block" data-act="res-submit" data-fx="stamp" ${short > 0 ? "disabled" : ""}>Submit resolusi (${mine.length})</button>
-          ${short > 0 ? `<div class="meta" style="text-align:center;margin-top:8px">Tulis ${short} lagi untuk bisa submit.</div>` : ""}`;
+        h += `<button class="btn primary block" data-act="res-submit" data-fx="stamp" ${short > 0 ? "disabled" : ""}>${T(`Submit resolusi (${mine.length})`, `Submit resolutions (${mine.length})`)}</button>
+          ${short > 0 ? `<div class="meta" style="text-align:center;margin-top:8px">${T(`Tulis ${short} lagi untuk bisa submit.`, `Write ${short} more to submit.`)}</div>` : ""}`;
       } else if (stage === "submitted") {
-        h += `<button class="btn primary block" data-act="res-final" data-fx="stamp">Tetapkan jadi resolusi ${d.year}</button>`;
+        h += `<button class="btn primary block" data-act="res-final" data-fx="stamp">${T(`Tetapkan jadi resolusi ${d.year}`, `Finalise for ${d.year}`)}</button>`;
       } else {
-        h += `<div style="text-align:center;margin-top:8px"><button class="btn link" data-act="res-reopen">Ubah lagi</button></div>`;
+        h += `<div style="text-align:center;margin-top:8px"><button class="btn link" data-act="res-reopen">${T("Ubah lagi", "Edit again")}</button></div>`;
       }
     } else if (state.resSeg === "pool") {
-      if (!pool) h += `<div class="loading">Memuat…</div>`;
-      else if (pool.locked) h += `<div class="card empty"><div class="big">⏳</div>Pool terbuka setelah minimal ${pool.need} orang submit (sekarang ${pool.submitted}). Ini supaya isi resolusi tidak bisa ditebak penulisnya.</div>`;
+      if (!pool) h += `<div class="loading">${T("Memuat…", "Loading…")}</div>`;
+      else if (pool.locked) h += `<div class="card empty"><div class="big">⏳</div>${T(`Pool terbuka setelah minimal ${pool.need} orang submit (sekarang ${pool.submitted}). Ini supaya isi resolusi tidak bisa ditebak penulisnya.`, `The pool opens once at least ${pool.need} people submit (now ${pool.submitted}), so nobody can guess who wrote what.`)}</div>`;
       else {
-        h += `<div class="meta" style="margin:0 4px 12px">Resolusi teman-teman yang sudah submit, tanpa nama. ${pool.can_adopt ? "Ambil yang menginspirasi ke daftarmu, nanti masih bisa kamu ubah." : "Tekan 'Ubah lagi' di Punyaku kalau mau mengambil lagi."}</div>`;
-        if (!pool.items.length) h += `<div class="card empty">Belum ada resolusi lain di pool.</div>`;
+        h += `<div class="meta" style="margin:0 4px 12px">${T("Resolusi teman-teman yang sudah submit, tanpa nama.", "Submitted resolutions from friends, without names.")} ${pool.can_adopt ? T("Ambil yang menginspirasi ke daftarmu, nanti masih bisa kamu ubah.", "Add the ones that inspire you; you can edit them later.") : T("Tekan 'Ubah lagi' di Punyaku kalau mau mengambil lagi.", "Tap 'Edit again' under Mine to add more.")}</div>`;
+        if (!pool.items.length) h += `<div class="card empty">${T("Belum ada resolusi lain di pool.", "No other resolutions in the pool yet.")}</div>`;
         h += CATS.map((c) => {
           const items = pool.items.filter((r) => r.category === c.key);
           if (!items.length) return "";
           return `<div class="card"><div class="cat-head"><span class="ico">${c.ico}</span>${c.label}<span class="meta" style="margin-left:auto">${items.length}</span></div>
             ${items.map((r) => `<div class="res-item"><div class="grow"><div class="pre">${esc(r.content)}</div>
-                ${r.adopt_count ? `<div class="meta">diambil ${r.adopt_count} orang</div>` : ""}</div>
-                ${r.adopted_by_me ? `<span class="pill ok">Sudah diambil</span>` : pool.can_adopt ? `<button class="btn sm" data-act="res-adopt" data-id="${r.id}" data-fx="jelly">+ Ambil</button>` : ""}</div>`).join("")}</div>`;
+                ${r.adopt_count ? `<div class="meta">${T(`diambil ${r.adopt_count} orang`, `taken by ${r.adopt_count}`)}</div>` : ""}</div>
+                ${r.adopted_by_me ? `<span class="pill ok">${T("Sudah diambil", "Taken")}</span>` : pool.can_adopt ? `<button class="btn sm" data-act="res-adopt" data-id="${r.id}" data-fx="jelly">${T("+ Ambil", "+ Take")}</button>` : ""}</div>`).join("")}</div>`;
         }).join("");
       }
     } else {
       const order = ["final", "submitted", "draft", "none"];
       h += `<div class="card flat">${[...d.board].sort((a, b) => order.indexOf(a.stage) - order.indexOf(b.stage) || a.name.localeCompare(b.name))
-        .map((m) => `<div class="li row between"><div class="title">${esc(m.name)}${m.id === me().id ? " (kamu)" : ""}</div><span class="pill ${RES_STAGE[m.stage].cls}">${RES_STAGE[m.stage].label}</span></div>`).join("")}</div>
-        <div class="meta" style="margin:0 4px">Yang terlihat hanya tahapnya. Isi resolusi tetap pribadi.</div>`;
-      if (d.can_nudge && d.counts.none + d.counts.draft > 0) h += `<button class="btn block" data-act="res-nudge" style="margin-top:16px">🔔 Ingatkan ${d.counts.none + d.counts.draft} yang belum submit</button>`;
+        .map((m) => `<div class="li row between"><div class="title">${esc(m.name)}${m.id === me().id ? T(" (kamu)", " (you)") : ""}</div><span class="pill ${RES_STAGE[m.stage].cls}">${RES_STAGE[m.stage].label}</span></div>`).join("")}</div>
+        <div class="meta" style="margin:0 4px">${T("Yang terlihat hanya tahapnya. Isi resolusi tetap pribadi.", "Only the stage is visible. The content stays private.")}</div>`;
+      if (d.can_nudge && d.counts.none + d.counts.draft > 0) h += `<button class="btn block" data-act="res-nudge" style="margin-top:16px">${T(`🔔 Ingatkan ${d.counts.none + d.counts.draft} yang belum submit`, `🔔 Remind ${d.counts.none + d.counts.draft} who haven't submitted`)}</button>`;
     }
     return h;
   };
-
-  // =====================================================================
-  // NOTES (privat)
-  // =====================================================================
-  RENDER.notes = () => {
-    const q = state.noteQuery.toLowerCase();
-    const notes = state.notes.filter((n) => !q || (n.title + " " + n.body).toLowerCase().includes(q));
-    let h = `<input type="search" id="note-q" placeholder="Cari catatan…" value="${esc(state.noteQuery)}" style="margin:6px 0 8px" aria-label="Cari catatan"/>
-      <div class="meta" style="margin:0 4px 10px">Catatan pribadi. Hanya kamu yang bisa melihat, termasuk DL dan CT tidak bisa.</div>`;
-    h += notes.length ? notes.map((n) => `<div class="card clickable" data-act="open-note" data-id="${n.id}" data-fx="shine">
-      <div class="row between"><div class="title ellipsis grow">${n.pinned ? "📌 " : ""}${esc(n.title || "Tanpa judul")}</div>
-        <span class="meta">${new Date(n.updated_at).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</span></div>
-      ${n.body ? `<div class="meta" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(n.body)}</div>` : ""}</div>`).join("")
-      : `<div class="card empty">${q ? "Tidak ada yang cocok." : "Belum ada catatan. Buat lewat tombol + di kanan bawah."}</div>`;
-    return h;
-  };
-  function noteSheet(note) {
-    openSheet(note ? "Catatan" : "Catatan baru", `
-      <label class="field"><span>Judul</span><input type="text" id="n-title" maxlength="200" value="${esc(note ? note.title : "")}"/></label>
-      <label class="field"><span>Isi</span><textarea id="n-body" style="min-height:220px">${esc(note ? note.body : "")}</textarea></label>
-      <label class="check"><input type="checkbox" id="n-pin" ${note && note.pinned ? "checked" : ""}/><span>Sematkan di atas</span></label>
-      <button class="btn primary block" id="n-save">Simpan</button>
-      ${note ? `<button class="btn danger block" id="n-del" style="margin-top:10px">Hapus</button>` : ""}`, (el) => {
-      $("#n-save", el).onclick = () => act(async () => {
-        await api("notes.save", { id: note && note.id, title: $("#n-title", el).value, body: $("#n-body", el).value, pinned: $("#n-pin", el).checked });
-        closeSheet(); toast("Tersimpan"); await reloadAll("notes");
-      });
-      if (note) $("#n-del", el).onclick = async () => {
-        if (!(await confirmBox("Hapus catatan ini?"))) return;
-        act(async () => { await api("notes.delete", { id: note.id }); closeSheet(); await reloadAll("notes"); });
-      };
-    });
-  }
 
   // =====================================================================
   // TIM (DL & CT)
@@ -1701,24 +1653,23 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const order = ["probation", "dm", "ct", "dl"];
     const label = { probation: "Probation", dm: "Date Member", ct: "Core Team", dl: "Date Leader" };
     const row = (m) => `<div class="li row clickable" data-act="member" data-id="${m.id}" data-fx="shine">
-        <div class="grow"><div class="title ellipsis">${esc(m.name)}${m.id === me().id ? " (kamu)" : ""}</div>
-          <div class="meta">${m.username ? "@" + esc(m.username) + " · " : ""}${m.bot_started ? "notifikasi aktif" : '<span class="late">belum /start bot</span>'}</div></div>
+        <div class="grow"><div class="title ellipsis">${esc(m.name)}${m.id === me().id ? T(" (kamu)", " (you)") : ""}</div>
+          <div class="meta">${m.username ? "@" + esc(m.username) + " · " : ""}${m.bot_started ? T("notifikasi aktif", "notifications on") : '<span class="late">' + T("belum /start bot", "hasn't started the bot") + '</span>'}</div></div>
         <span class="meta">›</span></div>`;
-    let h = `<button class="btn block" data-act="send-reminders" style="margin-bottom:14px">🔔 Kirim pengingat sekarang</button>
-      <div class="meta" style="margin:2px 2px 8px">DL & CT melihat semua aktivitas. DM & Probation hanya melihat data miliknya.
-      ${me().role === "ct" ? " Core Team bisa mengatur DM dan Probation." : ""} Ketuk nama untuk detail.</div>`;
+    let h = `<button class="btn block" data-act="send-reminders" style="margin-bottom:14px">${T("🔔 Kirim pengingat sekarang", "🔔 Send reminders now")}</button>
+      <div class="meta" style="margin:2px 2px 8px">${T("DL & CT melihat semua aktivitas. DM & Probation hanya melihat data miliknya.", "DL & CT see all activity. DM & Probation only see their own.")} ${me().role === "ct" ? T(" Core Team bisa mengatur DM dan Probation.", " Core Team can manage DM and Probation.") : ""} ${T("Ketuk nama untuk detail.", "Tap a name for details.")}</div>`;
     if (pending.length) {
-      h += `<div class="group-title">Menunggu persetujuan <span class="pill warn">${pending.length}</span></div><div class="card flat">${pending.map((m) => `<div class="li">
-        <div class="title">${esc(m.name)}</div><div class="meta">${m.username ? "@" + esc(m.username) : "tanpa username"} · Telegram ID ${m.telegram_id}</div>
-        <div class="actions"><button class="btn primary sm" data-act="approve" data-id="${m.id}" data-accept="1" data-fx="stamp">✅ Terima (Probation)</button>
-          <button class="btn sm" data-act="approve" data-id="${m.id}" data-accept="0" data-fx="shake">Tolak</button></div></div>`).join("")}</div>`;
+      h += `<div class="group-title">${T("Menunggu persetujuan", "Awaiting approval")} <span class="pill warn">${pending.length}</span></div><div class="card flat">${pending.map((m) => `<div class="li">
+        <div class="title">${esc(m.name)}</div><div class="meta">${m.username ? "@" + esc(m.username) : T("tanpa username", "no username")} · Telegram ID ${m.telegram_id}</div>
+        <div class="actions"><button class="btn primary sm" data-act="approve" data-id="${m.id}" data-accept="1" data-fx="stamp">${T("✅ Terima (Probation)", "✅ Accept (Probation)")}</button>
+          <button class="btn sm" data-act="approve" data-id="${m.id}" data-accept="0" data-fx="shake">${T("Tolak", "Decline")}</button></div></div>`).join("")}</div>`;
     }
     h += order.map((r) => {
       const list = active.filter((m) => m.role === r);
       if (!list.length) return "";
       return `<div class="group-title">${label[r]} <span class="pill">${list.length}</span></div><div class="card flat">${list.map(row).join("")}</div>`;
     }).join("");
-    if (inactive.length) h += `<div class="group-title">Nonaktif <span class="pill">${inactive.length}</span></div><div class="card flat">${inactive.map(row).join("")}</div>`;
+    if (inactive.length) h += `<div class="group-title">${T("Nonaktif", "Inactive")} <span class="pill">${inactive.length}</span></div><div class="card flat">${inactive.map(row).join("")}</div>`;
     return h;
   };
   async function memberSheet(id) {
@@ -1730,31 +1681,31 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const unpaid = d.outstanding.filter((i) => i.status === "unpaid");
     const hadir = d.attendance.filter((a) => a.status === "hadir").length;
     openSheet(m.name, `
-      <div class="pills"><span class="pill accent">${esc(ROLE[m.role])}</span>${m.status !== "active" ? `<span class="pill danger">${m.status === "pending" ? "Menunggu persetujuan" : "Nonaktif"}</span>` : ""}
-        ${m.bot_started ? '<span class="pill ok">Notifikasi aktif</span>' : '<span class="pill warn">Belum /start bot</span>'}</div>
+      <div class="pills"><span class="pill accent">${esc(ROLE[m.role])}</span>${m.status !== "active" ? `<span class="pill danger">${m.status === "pending" ? T("Menunggu persetujuan", "Awaiting approval") : T("Nonaktif", "Inactive")}</span>` : ""}
+        ${m.bot_started ? '<span class="pill ok">' + T("Notifikasi aktif", "Notifications on") + '</span>' : '<span class="pill warn">' + T("Belum /start bot", "Hasn't started the bot") + '</span>'}</div>
       <div class="metrics" style="margin:12px 0">
-        <div class="metric" style="cursor:default"><div class="k">Belum ditransfer</div><div class="v">${rp(unpaid.reduce((a, i) => a + Number(i.amount), 0))}</div></div>
-        <div class="metric" style="cursor:default"><div class="k">Hadir ${d.attendance.length} acara terakhir</div><div class="v">${hadir}/${d.attendance.length}</div></div>
+        <div class="metric" style="cursor:default"><div class="k">${T("Belum ditransfer", "Not paid yet")}</div><div class="v">${rp(unpaid.reduce((a, i) => a + Number(i.amount), 0))}</div></div>
+        <div class="metric" style="cursor:default"><div class="k">${T(`Hadir ${d.attendance.length} acara terakhir`, `Attended, last ${d.attendance.length} events`)}</div><div class="v">${hadir}/${d.attendance.length}</div></div>
       </div>
-      ${d.outstanding.length ? `<div class="group-title">Outstanding</div>${d.outstanding.map((i) => `<div class="row between" style="padding:4px 0"><span class="ellipsis">${esc(i.title)}</span><span><b>${rp(i.amount)}</b> ${i.status === "submitted" ? '<span class="pill warn">cek bukti</span>' : ""}</span></div>`).join("")}` : ""}
-      ${d.duties.length ? `<div class="group-title">Tugas mendatang</div>${d.duties.map((t) => `<div class="row between" style="padding:4px 0"><span>${esc(t.role)} · ${esc(t.event)}</span>${dutyPill(t.status)}</div>`).join("")}` : ""}
-      ${d.attendance.length ? `<div class="group-title">Kehadiran</div><div class="meta">${d.attendance.map((a) => `${a.status === "hadir" ? "✅" : a.status === "tidak" ? "❌" : "·"} ${fmt(a.starts_at, false)}`).join(" &nbsp; ")}</div>` : ""}
-      ${canManage && m.status === "active" ? `<div class="group-title">Peran</div><div class="chips">${["dl", "ct", "dm", "probation"].map((r) =>
+      ${d.outstanding.length ? `<div class="group-title">Outstanding</div>${d.outstanding.map((i) => `<div class="row between" style="padding:4px 0"><span class="ellipsis">${esc(i.title)}</span><span><b>${rp(i.amount)}</b> ${i.status === "submitted" ? '<span class="pill warn">' + T("cek bukti", "check proof") + '</span>' : ""}</span></div>`).join("")}` : ""}
+      ${d.duties.length ? `<div class="group-title">${T("Tugas mendatang", "Upcoming duties")}</div>${d.duties.map((t) => `<div class="row between" style="padding:4px 0"><span>${esc(dutyName(t.role))} · ${esc(t.event)}</span>${dutyPill(t.status)}</div>`).join("")}` : ""}
+      ${d.attendance.length ? `<div class="group-title">${T("Kehadiran", "Attendance")}</div><div class="meta">${d.attendance.map((a) => `${a.status === "hadir" ? "✅" : a.status === "tidak" ? "❌" : "·"} ${fmt(a.starts_at, false)}`).join(" &nbsp; ")}</div>` : ""}
+      ${canManage && m.status === "active" ? `${T(`<div class="group-title">Peran</div>`, `<div class="group-title">Role</div>`)}<div class="chips">${["dl", "ct", "dm", "probation"].map((r) =>
         `<button class="chip" data-role="${r}" aria-pressed="${m.role === r}" ${allowed.includes(r) ? "" : "disabled"}>${ROLE[r]}</button>`).join("")}</div>` : ""}
-      ${me().role === "ct" && ["dl", "ct"].includes(m.role) && !isMe ? `<div class="meta" style="margin-top:10px">Peran DL/CT hanya bisa diubah oleh Date Leader.</div>` : ""}
-      ${canManage && m.status === "active" ? `<button class="btn danger block" id="m-off" style="margin-top:18px">Nonaktifkan (riwayat tetap tersimpan)</button>` : ""}
-      ${canManage && m.status === "inactive" ? `<button class="btn block" id="m-on" style="margin-top:18px">Aktifkan lagi</button>` : ""}`, (el) => {
+      ${me().role === "ct" && ["dl", "ct"].includes(m.role) && !isMe ? `<div class="meta" style="margin-top:10px">${T("Peran DL/CT hanya bisa diubah oleh Date Leader.", "Only the Date Leader can change DL/CT roles.")}</div>` : ""}
+      ${canManage && m.status === "active" ? `<button class="btn danger block" id="m-off" style="margin-top:18px">${T("Nonaktifkan (riwayat tetap tersimpan)", "Deactivate (history is kept)")}</button>` : ""}
+      ${canManage && m.status === "inactive" ? `<button class="btn block" id="m-on" style="margin-top:18px">${T("Aktifkan lagi", "Reactivate")}</button>` : ""}`, (el) => {
       $$("[data-role]", el).forEach((b) => (b.onclick = () => act(async () => {
         await api("members.set_role", { id, role: b.dataset.role });
-        hapticN("success"); closeSheet(); toast("Peran diperbarui"); await reloadAll("team");
+        hapticN("success"); closeSheet(); toast(T("Peran diperbarui", "Role updated")); await reloadAll("team");
       })));
       const off = $("#m-off", el);
       if (off) off.onclick = async () => {
-        if (!(await confirmBox(`Nonaktifkan ${m.name}? Dia tidak bisa membuka app dan tidak dapat pengingat. Tagihan & riwayatnya tetap tersimpan.`))) return;
-        act(async () => { await api("members.set_status", { id, status: "inactive" }); closeSheet(); toast("Dinonaktifkan"); await reloadAll("team"); });
+        if (!(await confirmBox(T(`Nonaktifkan ${m.name}? Dia tidak bisa membuka app dan tidak dapat pengingat. Tagihan & riwayatnya tetap tersimpan.`, `Deactivate ${m.name}? They won't be able to open the app or get reminders. Their bills & history are kept.`)))) return;
+        act(async () => { await api("members.set_status", { id, status: "inactive" }); closeSheet(); toast(T("Dinonaktifkan", "Deactivated")); await reloadAll("team"); });
       };
       const on = $("#m-on", el);
-      if (on) on.onclick = () => act(async () => { await api("members.set_status", { id, status: "active" }); closeSheet(); toast("Aktif lagi"); await reloadAll("team"); });
+      if (on) on.onclick = () => act(async () => { await api("members.set_status", { id, status: "active" }); closeSheet(); toast(T("Aktif lagi", "Active again")); await reloadAll("team"); });
     });
   }
 
@@ -1775,7 +1726,6 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     const rseg = e.target.closest("[data-rseg]");
     if (rseg) { state.resSeg = rseg.dataset.rseg; return rerender(); }
 
-    if (e.target.closest("a.lnk")) e.preventDefault();
     const el = e.target.closest("[data-act]");
     if (!el || el.tagName === "INPUT" || (el.tagName === "LABEL")) return;
     if (act.busy) return;
@@ -1787,11 +1737,12 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
         applyTheme(el.dataset.key);
         $$("#menu [data-act=theme]").forEach((c) => c.setAttribute("aria-pressed", c === el));
         return act(() => api("profile.update", { theme: el.dataset.key }), () => { me().theme = el.dataset.key; });
+      case "lang": return setLang(el.dataset.key);
       case "enable-notif":
         return act(async () => {
           await new Promise((res) => { try { TG.requestWriteAccess(() => res()); } catch (_) { res(); } });
           const r = await api("bot.ping");
-          toast(r.ok ? "Notifikasi aktif. Cek chat bot." : "Belum bisa kirim. Buka chat bot lalu ketik /start.");
+          toast(r.ok ? T("Notifikasi aktif. Cek chat bot.", "Notifications are on. Check the bot chat.") : T("Belum bisa kirim. Buka chat bot lalu ketik /start.", "Can't message you yet. Open the bot chat and type /start."));
           await reloadAll("home"); closeMenu();
         });
       case "birthdays": return act(birthdaySheet);
@@ -1799,7 +1750,7 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
       case "rsvp": {
         let reason = null;
         if (el.dataset.status === "tidak" && el.dataset.ask) {
-          reason = await promptBox("Alasan tidak bisa hadir (opsional, hanya terlihat DL/CT):", { title: "Tidak bisa hadir", ok: "Kirim" });
+          reason = await promptBox(T("Alasan tidak bisa hadir (opsional, hanya terlihat DL/CT):", "Why can't you come? (optional, only DL/CT see it)"), { title: T("Tidak bisa hadir", "Can't make it"), ok: T("Kirim", "Send") });
           if (reason === null) return;
         }
         return act(async () => {
@@ -1807,39 +1758,34 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
           hapticN("success");
           await reloadAll("home", ...(state.tab === "events" ? ["events"] : []));
           const link = r.absen_url || CFG.myjpccUrl;
-          if (el.dataset.status === "hadir" && link && (await confirmBox("Tercatat hadir ✅\nLanjut isi absen di myJPCC sekarang?"))) openLink(link);
-          else toast(el.dataset.status === "hadir" ? "Tercatat hadir ✅" : "Tercatat tidak hadir");
+          if (el.dataset.status === "hadir" && link && (await confirmBox(T("Tercatat hadir ✅\nLanjut isi absen di myJPCC sekarang?", "You're marked as going ✅\nCheck in on myJPCC now?")))) openLink(link);
+          else toast(el.dataset.status === "hadir" ? T("Tercatat hadir ✅", "You're marked as going ✅") : T("Tercatat tidak hadir", "You're marked as not going"));
         });
       }
       case "duty-yes":
         return act(async () => {
           await api("duties.respond", { duty_id: id, status: "confirmed" });
-          hapticN("success"); toast("Siap, tugas dikonfirmasi 👍");
+          hapticN("success"); toast(T("Siap, tugas dikonfirmasi 👍", "Duty confirmed 👍"));
           await reloadAll("home", "duties");
         });
       case "duty-no": {
-        const reason = await promptBox("Kenapa tidak bisa? (opsional, untuk DL/CT supaya bisa cari pengganti)", { title: "Tidak bisa bertugas", ok: "Kirim" });
+        const reason = await promptBox(T("Kenapa tidak bisa? (opsional, untuk DL/CT supaya bisa cari pengganti)", "Why not? (optional, helps DL/CT find a replacement)"), { title: T("Tidak bisa bertugas", "Can't do the duty"), ok: T("Kirim", "Send") });
         if (reason === null) return;
         return act(async () => {
           await api("duties.respond", { duty_id: id, status: "declined", reason });
-          toast("Tercatat. DL/CT dikabari untuk cari pengganti."); await reloadAll("home", "duties");
+          toast(T("Tercatat. DL/CT dikabari untuk cari pengganti.", "Noted. DL/CT have been told to find a replacement.")); await reloadAll("home", "duties");
         });
       }
       case "chat": return act(() => chatSheet(id));
       case "swap": return act(() => swapSheet(id));
       case "swap-cancel":
-        if (!(await confirmBox("Batalkan permintaan pengganti ini?"))) return;
-        return act(async () => { const r = await api("duties.swap_cancel", { id }); toast(r.changed ? "Permintaan dibatalkan" : "Permintaan sudah diproses"); await reloadAll("duties", "home"); });
+        if (!(await confirmBox(T("Batalkan permintaan pengganti ini?", "Cancel this replacement request?")))) return;
+        return act(async () => { const r = await api("duties.swap_cancel", { id }); toast(r.changed ? T("Permintaan dibatalkan", "Request cancelled") : T("Permintaan sudah diproses", "Request already handled")); await reloadAll("duties", "home"); });
       case "faq": return faqSheet();
-      case "event-notes": return act(() => eventNotesSheet(id));
-      case "enote-edit": return act(() => eventNotesSheet(el.dataset.event, id));
-      case "enote-del":
-        if (!(await confirmBox("Hapus notes ini?"))) return;
-        return act(async () => { await api("event_notes.delete", { id }); toast("Notes dihapus"); await eventNotesSheet(el.dataset.event); });
       case "new-duty": return act(() => dutySheet(null, el.dataset.event));
       case "edit-duty": return act(() => dutySheet(state.duties.duties.find((d) => d.id === id)));
       case "delete-duty":
-        if (!(await confirmBox("Hapus jadwal tugas ini beserta chat-nya?"))) return;
+        if (!(await confirmBox(T("Hapus jadwal tugas ini beserta chat-nya?", "Delete this duty and its chat?")))) return;
         return act(async () => { await api("duties.delete", { id }); await reloadAll("duties", "home"); });
       case "pay-toggle": {
         if (!state.paySel) state.paySel = new Set();
@@ -1851,29 +1797,30 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
       case "bill-detail": return act(() => billDetailSheet(id));
       case "decide": {
         const accept = el.dataset.accept === "1";
-        if (!accept && !(await confirmBox("Tandai belum masuk? Hutangnya dibuka lagi dan pengirim diminta cek ulang."))) return;
+        if (!accept && !(await confirmBox(T("Tandai belum masuk? Hutangnya dibuka lagi dan pengirim diminta cek ulang.", "Mark as not received? The debt reopens and the sender is asked to check.")))) return;
         return act(async () => {
           await api("payments.decide", { id, accept });
           hapticN(accept ? "success" : "warning");
-          closeSheet(); toast(accept ? "Approved. Hutangnya selesai." : "Hutang dibuka lagi");
+          closeSheet(); toast(accept ? T("Approved. Hutangnya selesai.", "Approved. The debt is settled.") : T("Hutang dibuka lagi", "Debt reopened"));
           await reloadAll("home", "bills");
         });
       }
       case "mark-paid":
-        if (!(await confirmBox("Tandai lunas karena dibayar tunai (tanpa bukti transfer)?"))) return;
-        return act(async () => { await api("items.mark_paid", { id }); hapticN("success"); toast("Tercatat lunas (tunai)"); await reloadAll("home", "bills"); });
+        if (!(await confirmBox(T("Tandai lunas karena dibayar tunai (tanpa bukti transfer)?", "Mark as paid in cash (no transfer proof)?")))) return;
+        return act(async () => { await api("items.mark_paid", { id }); hapticN("success"); toast(T("Tercatat lunas (tunai)", "Marked as paid (cash)")); await reloadAll("home", "bills"); });
       case "new-receipt": closeSheet(); return act(receiptSheet);
       case "delete-bill":
-        if (!(await confirmBox("Hapus tagihan ini? Semua yang ditagih akan hilang dari daftar."))) return;
+        if (!(await confirmBox(T("Hapus tagihan ini? Semua yang ditagih akan hilang dari daftar.", "Delete this bill? It disappears for everyone charged.")))) return;
         return act(async () => { await api("bills.delete", { id }); await reloadAll("bills", "home"); });
       case "new-bill": closeSheet(); return act(newBillSheet);
       case "new-split": closeSheet(); return act(() => splitSheet());
       case "draft-review": return act(async () => draftReviewSheet((await api("drafts.get", { id })).draft));
       case "draft-answer": return act(() => answerSheet(id));
       case "draft-cancel":
-        if (!(await confirmBox("Batalkan tagihan ini?"))) return;
-        return act(async () => { await api("drafts.cancel", { id }); toast("Dibatalkan"); await reloadAll("bills", "home"); });
+        if (!(await confirmBox(T("Batalkan tagihan ini?", "Cancel this bill?")))) return;
+        return act(async () => { await api("drafts.cancel", { id }); toast(T("Dibatalkan", "Cancelled")); await reloadAll("bills", "home"); });
       case "add": return addSheet();
+      case "add-bill": return billSheet();
       case "add-pay": closeSheet(); state.moneySeg = "pay"; return show("money");
       case "claim-new": return claimSheet();
       case "claim-edit": return claimSheet(state.kas.claims.find((c) => c.id === id));
@@ -1881,30 +1828,30 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
       case "claim-pay": return payClaimSheet(state.kas.claims.find((c) => c.id === id));
       case "claim-img": return act(() => claimImage(id, el.dataset.which));
       case "kas-report": return act(() => reportSheet(el.dataset.month));
-      case "claim-ok": return act(async () => { await api("claims.confirm", { id, accept: true }); hapticN("success"); toast("Klaim selesai"); await reloadAll("bills", "home"); });
+      case "claim-ok": return act(async () => { await api("claims.confirm", { id, accept: true }); hapticN("success"); toast(T("Klaim selesai", "Claim complete")); await reloadAll("bills", "home"); });
       case "claim-no":
-        if (!(await confirmBox("Uangnya belum masuk? Pemegang kas akan diminta mengecek ulang."))) return;
-        return act(async () => { await api("claims.confirm", { id, accept: false }); toast("Pemegang kas dikabari"); await reloadAll("bills", "home"); });
+        if (!(await confirmBox(T("Uangnya belum masuk? Pemegang kas akan diminta mengecek ulang.", "Money not received? The fund holder will be asked to check.")))) return;
+        return act(async () => { await api("claims.confirm", { id, accept: false }); toast(T("Pemegang kas dikabari", "The fund holder has been told")); await reloadAll("bills", "home"); });
       case "claim-cancel":
-        if (!(await confirmBox("Batalkan klaim ini?"))) return;
-        return act(async () => { await api("claims.cancel", { id }); toast("Klaim dibatalkan"); await reloadAll("bills", "home"); });
+        if (!(await confirmBox(T("Batalkan klaim ini?", "Cancel this claim?")))) return;
+        return act(async () => { await api("claims.cancel", { id }); toast(T("Klaim dibatalkan", "Claim cancelled")); await reloadAll("bills", "home"); });
       case "toggle-att": state.openEvent = state.openEvent === id ? null : id; return rerender();
       case "toggle-past": state.showPast = !state.showPast; return rerender();
       case "new-event": return eventSheet(null, el.dataset.date);
       case "settings": return settingsSheet();
       case "plan-skip":
-        if (!(await confirmBox("Tandai acara minggu ini libur? Pengingat perencanaan berhenti sampai minggu depan."))) return;
-        return act(async () => { await api("plan.skip", { target: el.dataset.date }); toast("Ditandai libur"); await reloadAll("home"); });
+        if (!(await confirmBox(T("Tandai acara minggu ini libur? Pengingat perencanaan berhenti sampai minggu depan.", "Mark this week as off? Planning reminders stop until next week.")))) return;
+        return act(async () => { await api("plan.skip", { target: el.dataset.date }); toast(T("Ditandai libur", "Marked as off")); await reloadAll("home"); });
       case "event-more": return eventMoreSheet(state.events.events.find((x) => x.id === id));
       case "edit-event": return eventSheet(state.events.events.find((x) => x.id === id));
       case "cancel-event": {
-        if (!(await confirmBox("Batalkan acara ini? Yang hadir dan yang bertugas akan dikabari."))) return;
-        const reason = await promptBox("Alasan pembatalan (opsional, ikut dikirim ke yang hadir & bertugas):", { title: "Batalkan acara", ok: "Batalkan acara" });
+        if (!(await confirmBox(T("Batalkan acara ini? Yang hadir dan yang bertugas akan dikabari.", "Cancel this event? Those going and on duty will be told.")))) return;
+        const reason = await promptBox(T("Alasan pembatalan (opsional, ikut dikirim ke yang hadir & bertugas):", "Reason (optional, sent to those going & on duty):"), { title: T("Batalkan acara", "Cancel event"), ok: T("Batalkan acara", "Cancel event") });
         if (reason === null) return;
         return act(async () => { await api("events.cancel", { id, reason }); await reloadAll("events", "home"); });
       }
       case "delete-event":
-        if (!(await confirmBox("Hapus acara ini permanen? Jadwal tugasnya ikut terhapus."))) return;
+        if (!(await confirmBox(T("Hapus acara ini permanen? Jadwal tugasnya ikut terhapus.", "Permanently delete this event? Its duties are deleted too.")))) return;
         return act(async () => { await api("events.delete", { id }); await reloadAll("events", "home"); });
       case "res-add": {
         const input = view.querySelector(`[data-newres="${el.dataset.cat}"]`);
@@ -1913,50 +1860,49 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
       }
       case "res-edit": {
         const r = state.resolutions.mine.find((x) => x.id === id);
-        return openSheet("Ubah resolusi", `<label class="field"><textarea id="r-text" maxlength="500" aria-label="Resolusi">${esc(r.content)}</textarea></label>
-          <button class="btn primary block" id="r-save">Simpan</button><button class="btn danger block" id="r-del" style="margin-top:10px">Hapus</button>`, (s) => {
+        return openSheet(T("Ubah resolusi", "Edit resolution"), `<label class="field"><textarea id="r-text" maxlength="500" ${T(`aria-label="Resolusi"`, `aria-label="Resolution"`)}>${esc(r.content)}</textarea></label>
+          <button class="btn primary block" id="r-save">${T("Simpan", "Save")}</button><button class="btn danger block" id="r-del" style="margin-top:10px">${T("Hapus", "Delete")}</button>`, (s) => {
           $("#r-save", s).onclick = () => act(async () => { await api("resolutions.save", { id, content: $("#r-text", s).value }); closeSheet(); await reloadAll("resolutions"); });
           $("#r-del", s).onclick = () => act(async () => { await api("resolutions.delete", { id }); closeSheet(); await reloadAll("resolutions"); });
         });
       }
       case "res-adopt":
-        return act(async () => { await api("resolutions.adopt", { id }); hapticN("success"); toast("Ditambahkan ke resolusimu"); await reloadAll("resolutions"); });
+        return act(async () => { await api("resolutions.adopt", { id }); hapticN("success"); toast(T("Ditambahkan ke resolusimu", "Added to your resolutions")); await reloadAll("resolutions"); });
       case "res-submit":
-        if (!(await confirmBox("Submit resolusimu? Setelah submit kamu bisa melihat pool resolusi teman-teman. Resolusimu masih bisa diubah sampai ditetapkan."))) return;
-        return act(async () => { await api("resolutions.submit", { year: state.resYear }); hapticN("success"); toast("Tersubmit. Pool terbuka 🎉"); state.resSeg = "pool"; await reloadAll("resolutions"); });
+        if (!(await confirmBox(T("Submit resolusimu? Setelah submit kamu bisa melihat pool resolusi teman-teman. Resolusimu masih bisa diubah sampai ditetapkan.", "Submit your resolutions? You can then browse the pool, and still edit yours until you finalise.")))) return;
+        return act(async () => { await api("resolutions.submit", { year: state.resYear }); hapticN("success"); toast(T("Tersubmit. Pool terbuka 🎉", "Submitted. The pool is open 🎉")); state.resSeg = "pool"; await reloadAll("resolutions"); });
       case "res-final":
-        if (!(await confirmBox(`Tetapkan ${state.resolutions.mine.length} resolusi ini untuk ${state.resYear}? Setelah ditetapkan, daftar dikunci (bisa dibuka lagi lewat 'Ubah lagi').`))) return;
-        return act(async () => { await api("resolutions.finalize", { year: state.resYear }); hapticN("success"); toast("Resolusi ditetapkan & disalin ke Notes 🙌"); state.resSeg = "mine"; await reloadAll("resolutions"); });
+        if (!(await confirmBox(T(`Tetapkan ${state.resolutions.mine.length} resolusi ini untuk ${state.resYear}? Setelah ditetapkan, daftar dikunci (bisa dibuka lagi lewat 'Ubah lagi').`, `Finalise these ${state.resolutions.mine.length} resolutions for ${state.resYear}? The list is then locked (reopen it with 'Edit again').`)))) return;
+        return act(async () => { await api("resolutions.finalize", { year: state.resYear }); hapticN("success"); toast(T("Resolusi ditetapkan 🙌", "Resolutions finalised 🙌")); state.resSeg = "mine"; await reloadAll("resolutions"); });
       case "res-reopen":
-        if (!(await confirmBox("Buka lagi resolusimu untuk diubah? Statusmu di papan kembali menjadi 'Sudah submit' sampai kamu tetapkan lagi."))) return;
+        if (!(await confirmBox(T("Buka lagi resolusimu untuk diubah? Statusmu di papan kembali menjadi 'Sudah submit' sampai kamu tetapkan lagi.", "Reopen your resolutions? Your status goes back to 'Submitted' until you finalise again.")))) return;
         return act(async () => { await api("resolutions.reopen", { year: state.resYear }); await reloadAll("resolutions"); });
       case "res-nudge":
-        return act(async () => { const r = await api("resolutions.nudge", { year: state.resYear }); toast(`Pengingat terkirim ke ${r.sent} dari ${r.total} orang`); });
-      case "open-note": return noteSheet(id ? state.notes.find((n) => n.id === id) : null);
+        return act(async () => { const r = await api("resolutions.nudge", { year: state.resYear }); toast(T(`Pengingat terkirim ke ${r.sent} dari ${r.total} orang`, `Reminder sent to ${r.sent} of ${r.total}`)); });
       case "member": return act(() => memberSheet(id));
       case "approve":
         return act(async () => {
           const accept = el.dataset.accept === "1";
           await api("members.approve", { id, accept });
-          hapticN(accept ? "success" : "warning"); toast(accept ? "Diterima sebagai Probation" : "Ditolak");
+          hapticN(accept ? "success" : "warning"); toast(accept ? T("Diterima sebagai Probation", "Accepted as Probation") : T("Ditolak", "Rejected"));
           await reloadAll("team", "home");
         });
       case "send-reminders":
-        return openSheet("Kirim pengingat sekarang", `
-          <div class="meta" style="margin-bottom:12px">Dikirim ke semua anggota aktif yang punya hal untuk ditindaklanjuti: acara belum dikonfirmasi, tugas belum dijawab, dan acara hari ini. Anggota yang sudah beres tidak dikirimi apa pun. Jeda minimal 5 menit antar pengiriman.</div>
-          <label class="mi check"><span>Sertakan hutang &amp; bukti transfer</span><input type="checkbox" id="rm-money"/></label>
-          <button class="btn primary block" id="rm-go" style="margin-top:14px">Kirim sekarang</button>`, (sh) => {
+        return openSheet(T("Kirim pengingat sekarang", "Send reminders now"), `
+          <div class="meta" style="margin-bottom:12px">${T("Dikirim ke semua anggota aktif yang punya hal untuk ditindaklanjuti: acara belum dikonfirmasi, tugas belum dijawab, dan acara hari ini. Anggota yang sudah beres tidak dikirimi apa pun. Jeda minimal 5 menit antar pengiriman.", "Sent to active members with something pending: unconfirmed events, unanswered duties and today's event. Everyone else gets nothing. Wait at least 5 minutes between sends.")}</div>
+          <label class="mi check"><span>${T("Sertakan hutang &amp; bukti transfer", "Include debts &amp; transfer proofs")}</span><input type="checkbox" id="rm-money"/></label>
+          <button class="btn primary block" id="rm-go" style="margin-top:14px">${T("Kirim sekarang", "Send now")}</button>`, (sh) => {
           $("#rm-go", sh).onclick = () => act(async () => {
             const r = await api("reminders.send", { money: $("#rm-money", sh).checked });
             hapticN("success"); closeSheet();
-            toast(`Terkirim ke ${r.sent} orang · ${r.nothing_pending} sudah beres${r.failed ? ` · ${r.failed} gagal` : ""}${r.muted ? ` · ${r.muted} mute` : ""}`);
+            toast(T(`Terkirim ke ${r.sent} orang · ${r.nothing_pending} sudah beres${r.failed ? ` · ${r.failed} gagal` : ""}${r.muted ? ` · ${r.muted} mute` : ""}`, `Sent to ${r.sent} · ${r.nothing_pending} all done${r.failed ? ` · ${r.failed} failed` : ""}${r.muted ? ` · ${r.muted} muted` : ""}`));
           });
         });
       case "nudge-event":
-        if (!(await confirmBox(`Kirim pengingat sekarang ke ${el.dataset.n} orang yang belum konfirmasi?`))) return;
-        return act(async () => { const r = await api("events.nudge", { id }); toast(`Pengingat terkirim ke ${r.sent} dari ${r.total} orang`); });
+        if (!(await confirmBox(T(`Kirim pengingat sekarang ke ${el.dataset.n} orang yang belum konfirmasi?`, `Send a reminder now to ${el.dataset.n} people who haven't confirmed?`)))) return;
+        return act(async () => { const r = await api("events.nudge", { id }); toast(T(`Pengingat terkirim ke ${r.sent} dari ${r.total} orang`, `Reminder sent to ${r.sent} of ${r.total}`)); });
       case "nudge-bill":
-        return act(async () => { const r = await api("bills.nudge", { id }); toast(`Pengingat terkirim ke ${r.sent} dari ${r.total} orang`); });
+        return act(async () => { const r = await api("bills.nudge", { id }); toast(T(`Pengingat terkirim ke ${r.sent} dari ${r.total} orang`, `Reminder sent to ${r.sent} of ${r.total}`)); });
       case "dup-bill": {
         const b = state.bills.managed.find((x) => x.id === id);
         state.billDraft = { ...b, items: b.items };
@@ -1970,7 +1916,7 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     if (t.id === "res-year") { state.resYear = Number(t.value); return act(async () => { await reloadAll("resolutions"); }); }
     if (t.dataset.act === "toggle-notif") {
       return act(async () => {
-        try { await api("profile.update", { notify_enabled: t.checked }); me().notify_enabled = t.checked; toast(t.checked ? "Pengingat aktif" : "Pengingat dimatikan"); }
+        try { await api("profile.update", { notify_enabled: t.checked }); me().notify_enabled = t.checked; toast(t.checked ? T("Pengingat aktif", "Reminders on") : T("Pengingat dimatikan", "Reminders off")); }
         catch (err) { t.checked = !t.checked; throw err; }
       });
     }
@@ -1980,14 +1926,6 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
         try { await api("resolutions.toggle", { id: t.dataset.id, done: t.checked }); if (t.checked) hapticN("success"); await reloadAll("resolutions"); }
         catch (err) { t.checked = !t.checked; throw err; }
       });
-    }
-  });
-  document.addEventListener("input", (e) => {
-    if (e.target.id === "note-q") {
-      state.noteQuery = e.target.value;
-      const pos = e.target.selectionStart;
-      view.innerHTML = RENDER.notes();
-      const q = $("#note-q"); q.focus(); q.setSelectionRange(pos, pos);
     }
   });
   document.addEventListener("keydown", (e) => {
@@ -2002,16 +1940,18 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
   // =====================================================================
   async function boot() {
     applyTheme("professional");
+    document.documentElement.lang = LANG;
+    $("#menu-btn").setAttribute("aria-label", "Menu"); $("#fab").setAttribute("aria-label", T("Tambah", "Add")); $("#tabs").setAttribute("aria-label", T("Halaman", "Pages")); $(".sheet-head [data-close]").setAttribute("aria-label", T("Tutup", "Close"));
     if (!TG || !TG.initData) {
       $("#who-name").textContent = "DATE-ssistant";
       $("#menu-btn").hidden = true;
-      view.innerHTML = `<div class="card empty"><div class="big">🔒</div><b>Buka lewat Telegram</b><br>
-        DATE-ssistant hanya bisa dibuka dari bot Telegram komunitas (tombol <i>Buka App</i>), supaya login otomatis pakai akun Telegram-mu.</div>`;
+      view.innerHTML = `<div class="card empty"><div class="big">🔒</div><b>${T("Buka lewat Telegram", "Open in Telegram")}</b><br>${T(`DATE-ssistant hanya bisa dibuka dari bot Telegram komunitas (tombol <i>Buka App</i>), supaya login otomatis pakai akun Telegram-mu.`, `DATE-ssistant only opens from the community's Telegram bot (the <i>Buka App</i> button), so you're signed in with your Telegram account.`)}</div>`;
       return;
     }
     TG.ready(); TG.expand();
+    if (!store.get("date_lang")) try { TG.CloudStorage.getItem("lang", (err, v) => { if (!err && v === "en" && !store.get("date_lang")) { store.set("date_lang", v); location.reload(); } }); } catch (_) { /* noop */ }
     try { TG.BackButton.onClick(() => { if (!$("#sheet").hidden) closeSheet(); }); } catch (_) { /* noop */ }
-    if (!CFG.apiUrl || CFG.apiUrl.includes("<PROJECT_REF>")) { view.innerHTML = `<div class="card empty">config.js belum diisi (apiUrl).</div>`; return; }
+    if (!CFG.apiUrl || CFG.apiUrl.includes("<PROJECT_REF>")) { view.innerHTML = `<div class="card empty">${T("config.js belum diisi (apiUrl).", "config.js is missing apiUrl.")}</div>`; return; }
     try {
       await load.home();
       applyTheme(me().theme);
@@ -2019,8 +1959,8 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
         $("#tabs").hidden = true; $("#menu-btn").hidden = true;
         $("#who-name").textContent = me().name; $("#who-role").textContent = "";
         view.innerHTML = state.home.gate === "pending"
-          ? `<div class="card empty"><div class="big">⏳</div><b>Menunggu persetujuan</b><br>Pendaftaranmu sudah masuk. Date Leader / Core Team akan menyetujui, lalu kamu dapat pesan di bot. Setelah itu buka app lagi.</div>`
-          : `<div class="card empty"><div class="big">🔒</div><b>Akun tidak aktif</b><br>Hubungi Date Leader kalau ini keliru.</div>`;
+          ? `<div class="card empty"><div class="big">⏳</div><b>${T("Menunggu persetujuan", "Awaiting approval")}</b><br>${T("Pendaftaranmu sudah masuk. Date Leader / Core Team akan menyetujui, lalu kamu dapat pesan di bot. Setelah itu buka app lagi.", "We've got your registration. Once the Date Leader / Core Team approves it, the bot messages you. Then open the app again.")}</div>`
+          : `<div class="card empty"><div class="big">🔒</div><b>${T("Akun tidak aktif", "Account inactive")}</b><br>${T("Hubungi Date Leader kalau ini keliru.", "Contact the Date Leader if this is a mistake.")}</div>`;
         return;
       }
       const start = TG.initDataUnsafe && TG.initDataUnsafe.start_param;

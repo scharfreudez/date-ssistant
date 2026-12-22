@@ -9,8 +9,8 @@
 ## Status terpasang
 | Komponen | Versi | Sejak |
 |---|---|---|
-| Edge Function `date` | v15, pembungkus @ c19ff71 | 22 Des 2026 |
-| Frontend (`docs/`) | app v21 (dua bahasa, ulang tahun, status absen di beranda) | 22 Des 2026 |
+| Edge Function `date` | v16, pembungkus @ c3824e6 | 22 Des 2026 |
+| Frontend (`docs/`) | app v23 (rencana dari Google Sheet di tab Acara & Jadwal) | 22 Des 2026 |
 | Migrasi terakhir | `20261222160000_date_birthdays` (di Supabase bernama `date_birthdays`) | 22 Des 2026 |
 | Cron | `date-notify-*` timeout 150 dtk + `date-warmup` 07.59/11.59/17.59 | 11 Des 2026 |
 | **Jeda notifikasi** | Semua pengingat terjadwal (`date-notify-*`, `date-warmup`) NONAKTIF atas permintaan Fer; aktif lagi otomatis oleh job `date-notify-resume` (3 Jan 2027 00.00 WIB). Tidak ada run pengingat selama jeda = normal, bukan masalah. Notifikasi langsung (tagihan baru, bukti, approve) tetap jalan. | 11 Des 2026 – 2 Jan 2027 |
@@ -27,6 +27,7 @@ Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jende
 | b0af918613c8d2c14acc93b5f15e61ab6c08fb40 | Tema tambahan "Motion / Halus" (frontend v18 sudah live via Pages; function hanya perlu `core.ts` THEMES + "motion"). Tema lama tidak diubah. | Terpasang 14 Des 2026 19.10 (function v12, disetujui Fer di chat) |
 | 6c5b5daf07d32495ce14f66fbb499d34c98d7482 | Uang kas (klaim, tagihan dari teks, laporan), 8 command bot, tombol +, webhook dijawab seketika | Terpasang 22 Des 2026 (function v14, disetujui Fer di chat) |
 | c19ff71ebee5e86eeaff0f553846ed1d11d8c0eb | App v21: pilihan English, tombol + diringkas, notes disembunyikan, daftar ulang tahun, status absen di beranda DL/CT | Terpasang 22 Des 2026 (function v15, disetujui Fer di chat) |
+| c3824e6e239660d0a9be09c3b1d3cba7fcceb1e0 | App v23: rencana dari Google Sheet di tab Acara & Jadwal; tahun dibaca dari seluruh tabel (sebelumnya 25 dari 48 tanggal 2027 terbaca 2026) | Terpasang 22 Des 2026 (function v16, diminta Fer di chat) |
 
 ## Cara deploy
 Setelah mengubah daftar command di `commands.ts`: panggil `/date/bot?setup=1` (header `x-cron-secret`, lihat `supabase/setup_cron.sql`).

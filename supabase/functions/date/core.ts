@@ -430,7 +430,7 @@ export async function suggestionFor(conf: Config, row: SheetRow, override?: Week
   if (kind === "date_online" && row.makan.length) notes.push(`Kolom MAKAN berisi ${row.makan.join(", ")}, diabaikan karena acara online hanya Firman`);
   if (kind !== "hangout") {
     if (row.firman.length !== 1) notes.push(`Firman/Sharing ${row.firman.length} orang (biasanya 1)`);
-    if (kind === "date" && row.makan.length !== 2) notes.push(`Konsumsi ${row.makan.length} orang (biasanya 2)`);
+    if (kind === "date" && row.makan.length !== 1) notes.push(`Konsumsi ${row.makan.length} orang (biasanya 1)`);
   }
   // Nama yang cocok dengan anggota pending/nonaktif: bukan soal alias, tapi status keanggotaannya.
   const unresolved = [...new Set(duties.flatMap((d) => d.people.filter((x) => !x.member).map((x) => x.raw)))];

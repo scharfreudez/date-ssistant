@@ -828,7 +828,7 @@
       <button class="btn primary block" id="d-save">${duty ? T("Simpan", "Save") : T("Buat jadwal", "Create duty")}</button>`, (el) => {
       const count = () => {
         const n = $$("#d-members input:checked", el).length;
-        const hint = /konsumsi/i.test(dutyKey($("#d-role", el).value)) ? T(" · konsumsi biasanya 2 orang", " · snacks usually need 2 people") : "";
+        const hint = /konsumsi/i.test(dutyKey($("#d-role", el).value)) ? T(" · konsumsi biasanya 1 orang", " · snacks usually need 1 person") : "";
         $("#d-count", el).textContent = `${T(`${n} dipilih`, `${n} selected`)}${hint}`;
       };
       count();

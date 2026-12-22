@@ -17,6 +17,7 @@ Anggota: Fer (DL), Sherli (CT), Sam, Lisda, Irene, Dedi, Agnes.
   │ • Konsumsi: Sam, ⚠️ Febe
   │ 
   │ ⚠️ Nama tidak dikenali: Febe. Tugas untuk nama itu belum dibuat. Minta Claude menambahkan alias namanya.
+  │ ℹ️ Konsumsi 2 orang (biasanya 1)
   │ 
   │ Pengingat ini muncul jam 08.00 & 18.00 sampai ada DL/CT yang konfirmasi atau menandai libur.
   │ Tombol: [✅ Sesuai jadwal] [Ganti jadi DATE online] [Ganti jadi Hangout] [✏️ Atur sendiri di app] [🚫 Libur minggu ini]

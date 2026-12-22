@@ -1,4 +1,4 @@
--- Uang kas: klaim pengeluaran, tagihan dari template (ditahan dulu untuk cek akhir), dan pengingatnya.
+-- Uang kas: klaim pengeluaran, tagihan dari teks (ditahan dulu untuk cek akhir), dan pengingatnya.
 -- Hanya menambah tabel/pengaturan; tidak mengubah data yang ada.
 
 -- Klaim ke kas. review = ditahan, menunggu pengaju menjalankan sendiri.
@@ -28,7 +28,10 @@ create index claims_event_idx on date.claims (event_id);
 create index claims_paid_by_idx on date.claims (paid_by);
 create index claims_status_idx on date.claims (status);
 
--- Tagihan dari Excel/teks. rows = JSON [{name, amount}] apa adanya, supaya bisa diperiksa ulang.
+-- Pesanan/item yang ditagihkan ke orang itu, mis. "Bakmi ayam, es teh". (kolom note sudah dipakai untuk "tunai")
+alter table date.bill_items add column detail text check (length(detail) <= 300);
+
+-- Tagihan dari teks. rows = JSON [{name, amount, detail}] apa adanya, supaya bisa diperiksa ulang.
 create table date.bill_drafts (
   id            uuid primary key default gen_random_uuid(),
   created_by    uuid not null references date.members(id),

@@ -1,4 +1,4 @@
-// Uang kas: klaim, tagihan dari template (ditahan sampai pengunggah menjalankan), dan laporan.
+// Uang kas: klaim, tagihan dari teks (ditahan sampai pengunggah menjalankan), dan laporan.
 import { BUCKET, sql, storage } from "./db.ts";
 import {
   bankLine, type Bill, db, type EventRow, HttpError, isActive, isLead, type Member, memberName, must, sendTo, todayWIB, wibDay,
@@ -102,7 +102,7 @@ export async function confirmClaim(id: string, me: Member, accept: boolean) {
 // ---------- draft tagihan ----------
 const parseRows = (text: string): RawRow[] => {
   let x: unknown; try { x = JSON.parse(text); } catch { x = null; }
-  return (Array.isArray(x) ? x : []).slice(0, 100).map((r) => ({ name: str(r?.name, 60), amount: money(r?.amount) })).filter((r) => r.name);
+  return (Array.isArray(x) ? x : []).slice(0, 100).map((r) => ({ name: str(r?.name, 60), amount: money(r?.amount), detail: str(r?.detail, 300) })).filter((r) => r.name);
 };
 async function draftReview(d: Draft) {
   const members = await everyone();
@@ -144,7 +144,7 @@ async function ledger() {
 
 type Deps = {
   pickCreditor: (me: Member, wanted: unknown) => Promise<string>;
-  notifyDebtors: (bill: Bill, debts: { debtor_id: string; total: number }[]) => Promise<void>;
+  notifyDebtors: (bill: Bill, debts: { debtor_id: string; total: number; detail?: string }[]) => Promise<void>;
 };
 // deno-lint-ignore no-explicit-any
 export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => Promise<unknown>> {
@@ -273,7 +273,7 @@ export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => 
       return { url: data.signedUrl };
     },
 
-    // ---------- tagihan dari template ----------
+    // ---------- tagihan dari teks ----------
     async "drafts.save"(me, b) {
       const g = reader(b);
       const old = str(g("id"), 64) ? await ownDraft(me, g("id")) : null;
@@ -315,8 +315,8 @@ export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => 
         const lock = await tx`update date.bill_drafts set status = 'sent', decided_at = now() where id = ${d.id} and status = 'review' returning id`;
         if (!lock.length) throw new HttpError(409, "Tagihan ini sudah dijalankan.");
         const [bill] = await tx`insert into date.bills ${tx({ kind: d.kind, title: d.title, creditor_id: d.creditor_id, due_date: d.due_date, created_by: me.id, receipt_path: d.shot_path })} returning *`;
-        const debts = r.rows.filter((x) => !x.own).map((x) => ({ debtor_id: x.member_id!, total: x.amount }));
-        await tx`insert into date.bill_items ${tx(debts.map((x) => ({ bill_id: bill.id, debtor_id: x.debtor_id, amount: x.total })))}`;
+        const debts = r.rows.filter((x) => !x.own).map((x) => ({ debtor_id: x.member_id!, total: x.amount, detail: x.detail }));
+        await tx`insert into date.bill_items ${tx(debts.map((x) => ({ bill_id: bill.id, debtor_id: x.debtor_id, amount: x.total, detail: x.detail || null })))}`;
         await tx`update date.bill_drafts set bill_id = ${bill.id} where id = ${d.id}`;
         return { bill: bill as unknown as Bill, debts };
       });

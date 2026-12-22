@@ -1,9 +1,9 @@
-// Pemeriksaan sebelum dijalankan: mencari yang dobel atau salah pada klaim dan tagihan dari template.
+// Pemeriksaan sebelum dijalankan: mencari yang dobel atau salah pada klaim dan tagihan dari teks.
 // Murni (tanpa database) supaya mudah diuji. error = tidak bisa dijalankan, warn = boleh setelah dicek.
 import { type NameMember, normName, resolveNames } from "./schedule.ts";
 
 export type Issue = { level: "error" | "warn"; text: string };
-export type RawRow = { name: string; amount: number };
+export type RawRow = { name: string; amount: number; detail?: string };
 export type RMember = NameMember & { bot_started?: boolean };
 export type PastBill = { title: string; kind: string; total: number; day: string; key: string };
 
@@ -24,7 +24,7 @@ export function reviewBill(x: {
   const found = resolveNames(x.rows.map((r) => r.name), x.members, x.aliases);
   const rows = x.rows.map((r) => {
     const m = found.get(r.name) ?? null;
-    return { name: r.name, amount: r.amount, member_id: m?.id ?? null, member: m ? label(m) : null, flag: "", own: m?.id === x.creditorId && x.kind !== "kas" };
+    return { name: r.name, amount: r.amount, detail: r.detail ?? "", member_id: m?.id ?? null, member: m ? label(m) : null, flag: "", own: m?.id === x.creditorId && x.kind !== "kas" };
   });
   if (!rows.length) err("Belum ada baris nama dan nominal yang terbaca.");
 
@@ -60,6 +60,11 @@ export function reviewBill(x: {
   if (x.shotUsed) warn(`Screenshot ini sudah dipakai di “${x.shotUsed}”.`);
 
   const ok = rows.filter((r) => r.amount > 0);
+  if (x.kind === "patungan") {
+    const no = rows.filter((r) => r.amount > 0 && !r.detail);
+    if (no.length && no.length === rows.length) warn("Belum ada keterangan pesanan. Orang tidak tahu apa yang ditagihkan.");
+    else if (no.length) warn(`Belum ada keterangan pesanan: ${names(no.map((r) => r.name))}.`);
+  }
   if (x.kind === "kas") {
     if (new Set(ok.map((r) => r.amount)).size > 1) warn("Nominal iuran tidak sama untuk semua orang.");
     const missing = x.members.filter((m) => m.status === "active" && !byMember.has(m.id)).map(label);

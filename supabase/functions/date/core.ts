@@ -40,6 +40,7 @@ export type Bill = {
   place?: string | null; bill_date?: string | null; grand_total?: number | null;
 };
 export type BillItem = {
+  detail?: string | null;
   id: string; bill_id: string; debtor_id: string; amount: number; status: "unpaid" | "submitted" | "paid";
   proof_path: string | null; note: string | null; submitted_at: string | null; paid_at: string | null; confirmed_by: string | null;
   payment_id?: string | null; items_amount?: number | null; charges_amount?: number | null; discount_amount?: number | null;

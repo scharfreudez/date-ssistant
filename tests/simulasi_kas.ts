@@ -77,7 +77,7 @@ r = await form("Fer", "claims.pay", { id: r.b.claim.id });
 ok("Klaim milik pemegang kas: setujui sendiri, langsung selesai", r.b.claim?.status === "done", r);
 
 console.log("— Tagihan dari template");
-const rows = (o: Record<string, number>) => JSON.stringify(Object.entries(o).map(([name, amount]) => ({ name, amount })));
+const rows = (o: Record<string, number>) => JSON.stringify(Object.entries(o).map(([name, amount]) => ({ name, amount, detail: "Pesanan " + name })));
 tg.length = 0;
 r = await form("Dewi", "drafts.save", { kind: "patungan", title: "Bakmi GM", total: 300000, hash: H("d"), rows: rows({ Dewi: 90000, Andi: 80000, Dedy: 70000, Budi: 50000 }) });
 let v = r.b.draft.review;
@@ -93,6 +93,8 @@ ok("Orang lain tidak bisa membuka draft", (await call("Fer", "drafts.get", { id:
 const [d1, d2] = await Promise.all([call("Dewi", "drafts.run", { id: did }), call("Dewi", "drafts.run", { id: did })]);
 ok("Jalankan ditekan dua kali → satu tagihan saja", [d1.s, d2.s].sort().join() === "200,409" && (await sql`select count(*)::int n from date.bills`)[0].n === 1, [d1, d2]);
 ok("Pembuat tidak ditagih; 2 orang dikabari", d1.b.count === 2 || d2.b.count === 2);
+ok("Pesan memuat pesanan masing-masing", /Pesanan: Pesanan Andi/.test(to("Andi")) && !/Pesanan Dedy/.test(to("Andi")));
+ok("Pesanan terlihat di daftar bayar", (await call("Andi", "bills.list")).b.toPay[0].detail === "Pesanan Andi");
 ok("Yang ditagih dapat pesan", /Bakmi GM/.test(to("Andi")) && /Bakmi GM/.test(to("Dedi")) && !/Outstanding baru/.test(to("Dewi")));
 r = await form("Dewi", "drafts.save", { kind: "patungan", title: "bakmi gm", total: 240000, hash: H("d"), rows: rows({ Dedi: 70000, Dewi: 90000, Andi: 80000 }) });
 ok("Tagihan sama diunggah lagi → peringatan judul & screenshot", has(r.b.draft.review, "warn", /sudah pernah dibuat/) && has(r.b.draft.review, "warn", /Screenshot ini/), r.b.draft.review);
@@ -102,6 +104,7 @@ ok("Judul beda tapi pembagian sama persis → peringatan", has(r.b.draft.review,
 await call("Dewi", "drafts.cancel", { id: r.b.draft.id });
 v = reviewBill({ kind: "patungan", title: "x", total: 1090000, rows: [["Fer", 80000], ["Dewi", 90000], ["Andi", 70000], ["Citra", 850000]].map(([name, amount]) => ({ name, amount } as any)), members: ms.map((m) => ({ id: m.id, first_name: m.name, last_name: null, username: null, status: "active" })), aliases: [], creditorId: id("Fer"), creditorHasBank: true, past: [], shotUsed: null });
 ok("Kelebihan nol (850.000) terdeteksi", has(v, "warn", /Citra Rp850\.000 jauh berbeda/), v);
+ok("Pesanan yang belum ditulis diberi peringatan", has(v, "warn", /Belum ada keterangan pesanan/), v);
 ok("DM tidak bisa membuat iuran kas", (await form("Dewi", "drafts.save", { kind: "kas", title: "x", total: 1, rows: rows({ Andi: 1 }) }, false)).s === 403);
 
 console.log("— Iuran, laporan, hak akses");

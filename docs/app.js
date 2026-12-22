@@ -864,7 +864,7 @@
   }
 
   // =====================================================================
-  // UANG KAS: klaim, tagihan dari template (ditahan untuk cek akhir), laporan
+  // UANG KAS: klaim, tagihan dari teks (ditahan untuk cek akhir), laporan
   // =====================================================================
   const CLAIM_ST = {
     review: ["Ditahan, belum dijalankan", "warn"], submitted: ["Menunggu dibayar", "warn"], needs_fix: ["Perlu diperbaiki", "danger"],
@@ -996,22 +996,21 @@
     d.onclick = () => d.remove(); document.body.appendChild(d); d.firstChild.focus();
   }
 
-  // ---------- tagihan dari Excel / teks ----------
-  const AI_PROMPT = "Hitung pembagian dari struk atau catatan yang saya kirim. Bagi diskon, service, dan pajak sebanding dengan pesanan tiap orang. Bulatkan ke rupiah penuh, dan pastikan jumlah semua orang sama persis dengan total yang dibayar. Kalau ada yang tidak jelas, tanya dulu. Jawab hanya dengan daftar polos tanpa penjelasan, satu orang per baris, format:\nNama: nominal\nBaris terakhir:\nTotal: nominal";
+  // ---------- tagihan dari teks ----------
+  const AI_PROMPT = "Hitung pembagian dari struk atau catatan yang saya kirim. Bagi diskon, service, dan pajak sebanding dengan pesanan tiap orang. Bulatkan ke rupiah penuh, dan pastikan jumlah semua orang sama persis dengan total yang dibayar. Kalau ada pesanan yang tidak jelas milik siapa, tanya dulu. Jawab hanya dengan teks polos tanpa penjelasan, satu orang satu baris, persis seperti format ini:\nNama: nominal (pesanan 1, pesanan 2)\n\nContoh:\nDewi: 85.000 (Bakmi ayam, es teh)\nAndi: 92.500 (Bakmi bakso, jus jeruk)\nTotal: 177.500";
   function bindMoney(i) { i.addEventListener("input", () => { const n = i.value.replace(/\D/g, ""); i.value = n ? Number(n).toLocaleString("id-ID") : ""; }); }
   const num = (i) => Number(i.value.replace(/\D/g, "")) || 0;
   async function splitSheet(d) {
     const members = (state.members || await load.members()).filter((x) => !x.status || x.status === "active");
     let kind = d ? d.kind : "patungan", shot = null;
-    const toText = (rows) => rows.map((r) => `${r.name}: ${Number(r.amount).toLocaleString("id-ID")}`).join("\n");
+    const { toText, fromText } = window.DATE_SPLIT;
     const m = me(), today = new Date(Date.now() + 7 * 3600e3), q = Math.floor(today.getUTCMonth() / 3), Q = ["Jan–Mar", "Apr–Jun", "Jul–Sep", "Okt–Des"];
-    openSheet(d ? "Ubah tagihan" : "Tagihan dari Excel atau AI", `
+    openSheet(d ? "Ubah tagihan" : "Tagihan dari teks", `
       ${lead() ? `<div class="chips" id="sp-kind" style="margin-bottom:14px"><button class="chip" data-k="patungan">Patungan</button><button class="chip" data-k="kas">Uang kas</button></div>` : ""}
       <label class="field"><span>Judul</span><input type="text" id="sp-title" maxlength="120" value="${d ? esc(d.title) : ""}" placeholder="mis. Makan malam Bakmi GM"/></label>
       <div id="sp-kas" hidden><div class="two" style="margin-bottom:14px"><input type="text" inputmode="numeric" id="sp-each" placeholder="Iuran per orang" aria-label="Iuran per orang"/><button class="btn" id="sp-fill">Isi semua anggota</button></div></div>
-      <div id="sp-tools"><div class="actions" style="margin:0 0 14px"><button class="btn sm" id="sp-tpl">Unduh template Excel</button><button class="btn sm" id="sp-ai">Salin perintah untuk AI</button></div>
-      <label class="field"><span>Unggah template yang sudah diisi</span><input type="file" id="sp-file" accept=".xlsx,.csv"/></label></div>
-      <label class="field"><span>Atau tempel di sini, satu baris: nama lalu nominal</span><textarea id="sp-text" style="min-height:150px" placeholder="Dewi: 85.000&#10;Andi: 92.500&#10;Total: 177.500">${d ? esc(toText(d.rows)) : ""}</textarea></label>
+      <label class="field"><span>Satu orang satu baris. Tulis pesanannya di dalam kurung.</span><textarea id="sp-text" style="min-height:170px" placeholder="Dewi: 85.000 (Bakmi ayam, es teh)&#10;Andi: 92.500 (Bakmi bakso, jus jeruk)&#10;Total: 177.500">${d ? esc(toText(d.rows)) : ""}</textarea></label>
+      <div class="actions" id="sp-tools" style="margin:0 0 14px"><button class="btn sm" id="sp-names">Isi nama anggota</button><button class="btn sm" id="sp-ai">Salin perintah untuk AI</button></div>
       <div class="two"><label class="field"><span>Total seharusnya (Rp)</span><input type="text" inputmode="numeric" id="sp-total" value="${d && d.total ? Number(d.total).toLocaleString("id-ID") : ""}"/></label>
         <label class="field"><span>Transfer sebelum</span><input type="date" id="sp-due" value="${d ? d.due_date || "" : ""}"/></label></div>
       ${lead() ? `<label class="field" id="sp-crw"><span>Transfer ke</span><select id="sp-cr">${members.map((x) => `<option value="${x.id}" ${x.id === (d ? d.creditor_id : m.id) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
@@ -1022,7 +1021,6 @@
         $$("[data-k]", el).forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === kind));
         $("#sp-kas", el).hidden = kind !== "kas"; $("#sp-tools", el).hidden = kind === "kas"; const c = $("#sp-crw", el); if (c) c.hidden = kind === "kas";
       };
-      const put = (r) => { if (!r.rows.length) throw new Error("Nama dan nominal belum terbaca. Pastikan ada kolom Nama dan Nominal."); t.value = toText(r.rows); if (r.total) total.value = r.total.toLocaleString("id-ID"); };
       draw(); bindMoney(total); bindMoney($("#sp-each", el)); bindPicker(el, (f) => { shot = f; });
       if ($("#sp-kind", el)) $("#sp-kind", el).onclick = (e) => {
         const b = e.target.closest("[data-k]"); if (!b) return; kind = b.dataset.k; draw();
@@ -1032,15 +1030,16 @@
         const v = num($("#sp-each", el)); if (!v) return toast("Isi iuran per orang dulu.");
         t.value = toText(members.map((x) => ({ name: x.name, amount: v }))); total.value = (v * members.length).toLocaleString("id-ID");
       };
-      $("#sp-tpl", el).onclick = () => openLink(new URL("template-tagihan.xlsx", location.href).href);
+      $("#sp-names", el).onclick = async () => {
+        if (t.value.trim() && !(await confirmBox("Ganti isi kotak dengan daftar nama anggota?"))) return;
+        t.value = members.map((x) => `${x.name}: `).join("\n"); t.focus();
+      };
       $("#sp-ai", el).onclick = () => copy(AI_PROMPT);
-      $("#sp-file", el).onchange = (e) => { const f = e.target.files[0]; if (f) act(async () => { try { put(await window.DATE_SPLIT.fromFile(f)); toast("Terbaca. Cek lalu lanjutkan."); } finally { e.target.value = ""; } }); };
-      t.addEventListener("paste", () => setTimeout(() => { const r = window.DATE_SPLIT.fromText(t.value); if (r.total && !num(total)) total.value = r.total.toLocaleString("id-ID"); }));
+      t.addEventListener("paste", () => setTimeout(() => { const r = fromText(t.value); if (r.total && !num(total)) total.value = r.total.toLocaleString("id-ID"); }));
       $("#sp-go", el).onclick = () => act(async () => {
-        const r = window.DATE_SPLIT.fromText(t.value), fd = new FormData();
+        const r = fromText(t.value), fd = new FormData();
         if (r.total && !num(total)) total.value = r.total.toLocaleString("id-ID");
-        const lines = t.value.split(/\n/).filter((x) => x.trim()).length, read = r.rows.length + (r.total === null ? 0 : 1);
-        if (r.rows.length && lines > read) throw new Error(`${lines - read} baris tidak terbaca. Tiap baris perlu nama dan nominal.`);
+        if (r.bad.length) throw new Error(`Baris ini tidak terbaca: “${r.bad[0].slice(0, 60)}”. Tulis nama, lalu nominal.`);
         Object.entries({ action: "drafts.save", id: d ? d.id : "", kind, title: $("#sp-title", el).value, total: num(total), due_date: $("#sp-due", el).value, creditor_id: $("#sp-cr", el) ? $("#sp-cr", el).value : "", rows: JSON.stringify(r.rows) })
           .forEach(([k, v]) => fd.append(k, v));
         if (shot) { fd.append("file", shot); fd.append("hash", shot.srcHash || ""); }
@@ -1052,7 +1051,7 @@
     const r = d.review, n = r.rows.filter((x) => !x.own).length;
     reviewSheet("Cek akhir tagihan", `<div class="card" style="box-shadow:none;background:var(--surface2)"><b>${esc(d.title)}</b><div class="meta">Transfer ke ${esc(d.creditor_name)}${d.due_date ? `, sebelum ${fmtD(d.due_date)}` : ""}</div>
       ${r.rows.map((x) => `<div class="row between split-row"><span class="grow">${esc(x.member || x.name)}${x.member && x.member.toLowerCase() !== x.name.toLowerCase() ? ` <span class="meta">(tertulis ${esc(x.name)})</span>` : ""}
-        ${x.flag ? `<span class="pill danger">${esc(x.flag)}</span>` : x.own ? `<span class="meta">tidak ditagih</span>` : ""}</span><b>${rp(x.amount)}</b></div>`).join("")}
+        ${x.flag ? `<span class="pill danger">${esc(x.flag)}</span>` : x.own ? `<span class="meta">tidak ditagih</span>` : ""}${x.detail ? `<div class="meta">${esc(x.detail)}</div>` : ""}</span><b>${rp(x.amount)}</b></div>`).join("")}
       <div class="row between split-row"><b>Jumlah</b><b>${rp(r.sum)}</b></div></div>`, r, `Jalankan, tagih ${n} orang`, {
       run: async (checked) => { const x = await api("drafts.run", { id: d.id, checked }); state.moneySeg = "managed"; return `${x.count} tagihan dibuat`; },
       edit: () => act(() => splitSheet(d)), cancel: () => api("drafts.cancel", { id: d.id }),
@@ -1112,7 +1111,7 @@
           <div style="margin-top:10px">${list.map((i) => `<label class="pay-row">
               <input type="checkbox" data-act="pay-toggle" data-id="${i.id}" ${state.paySel.has(i.id) ? "checked" : ""}/>
               <span class="grow"><span class="title">${billName(i.bill)}</span>
-                <span class="meta">${KIND[i.bill.kind]}${i.bill.due_date ? ` · <span class="${overdue(i.bill.due_date) ? "late" : ""}">sebelum ${fmtD(i.bill.due_date)}</span>` : ""}</span></span>
+                <span class="meta">${KIND[i.bill.kind]}${i.bill.due_date ? ` · <span class="${overdue(i.bill.due_date) ? "late" : ""}">sebelum ${fmtD(i.bill.due_date)}</span>` : ""}</span>${i.detail ? `<span class="meta">${esc(i.detail)}</span>` : ""}</span>
               <span class="amount">${rp(i.amount)}</span></label>
               <div class="pay-sub">${i.items_amount != null && i.items_amount !== i.amount ? `<span class="meta">${breakdown(i.items_amount, i.discount_amount, i.amount - i.items_amount + (i.discount_amount || 0))}</span>` : "<span></span>"}
                 <button class="btn link" data-act="bill-detail" data-id="${i.bill_id}">Rincian</button></div>`).join("")}</div>
@@ -1468,8 +1467,8 @@
     openSheet("Buat tagihan", `
       <button class="btn block primary" data-act="new-receipt">🧾 Bill dari struk (per item)</button>
       <div class="meta" style="margin:6px 4px 14px">Makan/main bareng: isi item struk, ketuk punya siapa, service &amp; pajak dibagi otomatis.</div>
-      <button class="btn block" data-act="new-split">📄 Dari Excel atau hasil hitungan AI</button>
-      <div class="meta" style="margin:6px 4px 14px">Unduh template, isi, lalu unggah. Sistem mengecek yang dobel atau salah sebelum dikirim.</div>
+      <button class="btn block" data-act="new-split">📋 Dari teks atau hasil hitungan AI</button>
+      <div class="meta" style="margin:6px 4px 14px">Tempel nama, nominal, dan pesanannya. Yang dobel atau salah dicek dulu sebelum dikirim.</div>
       <button class="btn block" data-act="new-bill">💸 Nominal per orang</button>
       <div class="meta" style="margin:6px 4px 0">Patungan kado atau piutang dengan nominal yang sudah jelas.</div>`);
   }

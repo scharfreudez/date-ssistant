@@ -662,7 +662,7 @@ const handlers: Record<string, Handler> = {
     const involved = bill.creditor_id === me.id || bill.created_by === me.id || isLead(me) || items.some((i) => i.debtor_id === me.id) || shares.some((s) => s.member_id === me.id);
     if (!involved) throw new HttpError(403, "Kamu tidak ikut dalam tagihan ini.");
     const byId = new Map((await everyone()).map((m) => [m.id, m]));
-    let people: { member_id: string; name: string; items_amount: number; discount_amount: number; extra_amount: number; charges_amount: number; total: number; status: string; is_creditor: boolean }[] = [];
+    let people: { detail?: string | null; member_id: string; name: string; items_amount: number; discount_amount: number; extra_amount: number; charges_amount: number; total: number; status: string; is_creditor: boolean }[] = [];
     if (lines.length) { // hitung ulang bagian penalang (tidak disimpan sebagai hutang)
       const calc = computeBill(lines.map((l) => ({ name: l.name, qty: l.qty, amount: Number(l.amount), shares: shares.filter((s) => s.line_id === l.id) })),
         { discount: Number(bill.discount), total: Number(bill.grand_total) });
@@ -677,7 +677,7 @@ const handlers: Record<string, Handler> = {
         };
       });
     } else {
-      people = items.map((i) => ({ member_id: i.debtor_id, name: memberName(byId.get(i.debtor_id)), items_amount: i.amount, discount_amount: 0, extra_amount: 0, charges_amount: 0, total: i.amount, status: i.status, is_creditor: false }));
+      people = items.map((i) => ({ member_id: i.debtor_id, name: memberName(byId.get(i.debtor_id)), items_amount: i.amount, discount_amount: 0, extra_amount: 0, charges_amount: 0, total: i.amount, status: i.status, is_creditor: false, detail: i.detail }));
     }
     // Status bayar iuran kas orang lain hanya untuk DL/CT, penerima, dan pembuat tagihan.
     if (bill.kind === "kas" && !isLead(me) && bill.creditor_id !== me.id && bill.created_by !== me.id) people = people.filter((p) => p.member_id === me.id);
@@ -1047,7 +1047,7 @@ function checkImage(file: unknown): File {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new HttpError(400, "Format gambar harus JPG, PNG, atau WebP.");
   return file;
 }
-async function notifyDebtors(bill: Bill, debts: { member_id?: string; debtor_id?: string; total: number; items_amount?: number; discount_amount?: number; extra_amount?: number; charges_amount?: number }[]) {
+async function notifyDebtors(bill: Bill, debts: { member_id?: string; debtor_id?: string; total: number; items_amount?: number; discount_amount?: number; extra_amount?: number; charges_amount?: number; detail?: string }[]) {
   const creditor = must(await db.from("members").select("*").eq("id", bill.creditor_id).single()) as Member;
   const bank = bill.bank_info || bankLine(creditor);
   const ids = debts.map((d) => (d.member_id ?? d.debtor_id)!);
@@ -1058,6 +1058,7 @@ async function notifyDebtors(bill: Bill, debts: { member_id?: string; debtor_id?
       `💸 <b>Outstanding baru yang perlu ditransfer</b>`,
       `${esc(bill.title)}${bill.bill_date ? ` (${fmtDate(bill.bill_date)})` : ""} — <b>${rupiah(d.total)}</b> ke ${esc(memberName(creditor))}`,
       d.items_amount !== undefined ? `Rincian: item ${rupiah(d.items_amount)}${d.discount_amount ? ` − diskon ${rupiah(d.discount_amount)}` : ""}${d.extra_amount ? ` ${d.extra_amount < 0 ? "−" : "+"} service/pajak ${rupiah(Math.abs(d.extra_amount))}` : ""}` : "",
+      d.detail ? `Pesanan: ${esc(d.detail)}` : "",
       bill.due_date ? `Sebelum: ${fmtDate(bill.due_date)}` : "",
       bank ? `Rekening: <code>${esc(bank)}</code>` : `Rekening ${esc(memberName(creditor))} belum diisi; tanyakan langsung ya.`,
       bill.description ? `\n${esc(bill.description)}` : "",

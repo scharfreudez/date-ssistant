@@ -2,6 +2,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 import os
 DOCS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs")
+LANG = os.environ.get("UJI_LANG", "id")  # UJI_LANG=en: audit tampilan bahasa Inggris
 SHOTS = os.environ.get("SHOTS_DIR", "/tmp/shots"); os.makedirs(SHOTS, exist_ok=True)
 
 MOCK = r"""
@@ -53,11 +54,7 @@ const DATA={
    board:[{id:'me',name:'Ferdinand',stage:window.__RSTAGE||'submitted'},{id:'m0',name:'Andi Wijaya',stage:'final'},{id:'m1',name:'Budi Santoso',stage:'submitted'},{id:'m2',name:'Citra Lestari',stage:'draft'},{id:'m3',name:'Dewi Anggraini',stage:'none'}],
    counts:{none:1,draft:1,submitted:2,final:1}},
  'resolutions.pool':{locked:false,submitted:3,can_adopt:(window.__RSTAGE||'submitted')==='submitted',items:[{id:'p1',category:'kesehatan',content:'Lari 5K tiap minggu',adopt_count:2,adopted_by_me:true},{id:'p2',category:'kesehatan',content:'Tidur sebelum jam 11',adopt_count:0,adopted_by_me:false},{id:'p3',category:'keuangan',content:'Dana darurat 6x pengeluaran bulanan',adopt_count:1,adopted_by_me:false}]},
- 'event_notes.list':{event:{id:'e1',title:'DATE Mingguan',starts_at:iso(50),location:'Kopi Tuku Cipete',status:'scheduled'},notes:[
-   {id:'en1',body:'Pertanyaan diskusi:\n1. Warisan iman apa yang kamu terima?\n2. Siapa yang sedang kamu muridkan?\nBacaan: https://alkitab.mobi/tb/2Ti/2/',created_at:iso(-3),edited:false,name:'Ferdinand',duty_roles:['Firman / Sharing'],mine:true,can_delete:true},
-   {id:'en2',body:'Aku bawa link video pendek: https://youtu.be/xyz123',created_at:iso(-2),edited:true,name:'Citra Lestari',duty_roles:[],mine:false,can_delete:LEAD}]},
  'kas.home':{holder:{id:'me',name:'Ferdinand',me:ROLE==='dl'},my_bank:'BCA 123',saldo:1015000,events:[{id:'e1',title:'DATE Mingguan',starts_at:iso(50)}],payees:[{id:'me',name:'Ferdinand',has_bank:true},{id:'m3',name:'Dewi Anggraini',has_bank:false}],approvals:[{id:'dr3',kind:'patungan',title:'Bowling',total:300000,by:'Eka Putra'}],drafts:[{id:'dr1',kind:'patungan',title:'Makan malam',total:240000,status:'review',reason:'Total salah'},{id:'dr2',kind:'patungan',title:'Bioskop',total:90000,status:'waiting',creditor_name:'Citra Lestari'}],claims:[{id:'c1',title:'Snack DATE Mingguan',amount:185000,budget:160000,status:'submitted',mine:false,payee_self:false,payee_other:true,payee_label:'Toko Kue Manis',claimant_name:'Dewi Anggraini',bank:'BCA 1'},{id:'c2',title:'Kue ulang tahun Andi',amount:200000,status:'paid',mine:true,payee_self:true,to_confirm:true,has_payout:true,claimant_name:'Ferdinand'},{id:'c3',title:'Tisu',amount:20000,status:'needs_fix',reason:'Struk tidak jelas',mine:true,payee_self:true,claimant_name:'Ferdinand'}]},
- 'notes.list':[{id:'n1',title:'Ide topik DATE Januari',body:'Resolusi rohani, disiplin doa pagi',pinned:true,updated_at:iso(-30)}],
 };
 window.fetch=async(u,o)=>{const b=typeof o.body==='string'?JSON.parse(o.body):{action:'upload'};window.__calls[b.action]=(window.__calls[b.action]||0)+1;
   await new Promise(r=>setTimeout(r,250));return new Response(JSON.stringify(DATA[b.action]||{ok:true}),{status:200});};
@@ -102,7 +99,7 @@ async def main():
                 pg.on("pageerror", lambda e: errors.append(str(e)))
                 await pg.route("**/telegram-web-app.js*", lambda r: r.fulfill(body="", content_type="text/javascript"))
                 await pg.route("**/config.js*", lambda r: r.fulfill(body="window.DATE_CONFIG={apiUrl:'https://x/api',myjpccUrl:''}", content_type="text/javascript"))
-                await pg.add_init_script(f"window.__ROLE='{role}';window.__THEME='{theme}';" + MOCK)
+                await pg.add_init_script(f"try{{localStorage.setItem('date_lang','{LANG}')}}catch(e){{}};window.__ROLE='{role}';window.__THEME='{theme}';" + MOCK)
                 await pg.goto(f"file://{DOCS}/index.html"); await pg.wait_for_timeout(700)
                 tabs = await pg.eval_on_selector_all(".tab", "els => els.map(e => e.dataset.tab)")
                 for t in tabs:
@@ -173,12 +170,10 @@ async def main():
                 if shots and vp[0]==390: await pg.screenshot(path=f"{SHOTS}/{theme}-{role}-faq.png")
                 await pg.evaluate("document.querySelector('#sheet .sheet-head [data-close]')?.click()"); await pg.wait_for_timeout(200)
                 await pg.click(".tab[data-tab=events]"); await pg.wait_for_timeout(400)
-                await pg.click('[data-act=event-more]'); await pg.wait_for_timeout(400)
-                for x in await pg.evaluate(AUDIT): problems.append((theme, role, vp[0], "event-more", x))
-                if shots and vp[0]==390: await pg.screenshot(path=f"{SHOTS}/{theme}-{role}-evmore.png")
-                await pg.click('#sheet [data-act=event-notes]'); await pg.wait_for_timeout(500)
-                for x in await pg.evaluate(AUDIT): problems.append((theme, role, vp[0], "event-notes", x))
-                if shots and vp[0]==390: await pg.screenshot(path=f"{SHOTS}/{theme}-{role}-enotes.png", full_page=False)
+                if await pg.query_selector('[data-act=event-more]'):
+                    await pg.click('[data-act=event-more]'); await pg.wait_for_timeout(400)
+                    for x in await pg.evaluate(AUDIT): problems.append((theme, role, vp[0], "event-more", x))
+                    if shots and vp[0]==390: await pg.screenshot(path=f"{SHOTS}/{theme}-{role}-evmore.png")
                 # ---- sheet keuangan (semua peran) ----
                 async def sh(name, *clicks, fill=None):
                     for c in clicks:
@@ -204,7 +199,7 @@ async def main():
                     await pg.fill('[data-line="1"] [data-f="unit"]', "10000"); await pg.wait_for_timeout(80)
                     await pg.click('[data-line="1"] [data-share="me"]'); await pg.click('[data-line="1"] [data-share="me"]'); await pg.wait_for_timeout(80)
                     await pg.fill("#r-sub", "150000"); await pg.fill("#r-disc", "15000"); await pg.fill("#r-total", "148500"); await pg.wait_for_timeout(150)
-                await sh("receipt-form", "#fab", '[data-act="new-receipt"]', fill=fill_receipt)
+                await sh("receipt-form", "#fab", '[data-act="add-bill"]', '[data-act="new-receipt"]', fill=fill_receipt)
                 await sh("profile", "#menu-btn", '#menu [data-act="edit-bank"]')
                 await ctx.close()
         # sticky + double tap

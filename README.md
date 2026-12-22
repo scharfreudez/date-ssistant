@@ -8,13 +8,13 @@ Asisten komunitas DATE (JPCC) berbentuk **Telegram Mini App** + bot.
 | Peran | **DL** (Date Leader), **CT** (Core Team), **DM** (Date Member), **Probation** (default anggota baru). DL & CT melihat semua aktivitas; DM & Probation hanya melihat data miliknya |
 | Acara DATE mingguan / hangout | Dibuat DL/CT. Undangan + tombol **Hadir / Tidak bisa** dikirim bot. Setelah pilih Hadir, muncul tombol lanjut **absen di myJPCC** |
 | Jadwal tugas | DL/CT membuat tugas per acara (Konsumsi biasanya 2 orang, Fasilitator, Worship, dll.). Yang ditugaskan dapat pesan bot + tombol **Siap / Tidak bisa**; yang menolak membuat DL/CT dikabari. Tiap tugas punya **chat** (mis. "aku bawa nasi kotak") yang hanya terlihat oleh sesama petugas + DL/CT; pesan baru diteruskan bot ke partner |
-| Notes acara | Di tiap acara, **semua anggota** bisa menulis notes dengan namanya (bahan pertanyaan, ayat, link — link otomatis bisa diklik). Petugas **Firman / Sharing** mendapat tombol langsung "Isi bahan di Notes acara" dan label tugasnya tampil di notes-nya. Edit hanya oleh penulis; hapus oleh penulis atau DL/CT |
 | Outstanding | Patungan, uang kas (admin), piutang antar anggota. Anggota upload foto bukti transfer → penerima dapat fotonya di Telegram + tombol **Sudah diterima / Belum masuk** |
 | Uang kas | Klaim (snack, kue, lainnya) dengan struk → pemegang kas transfer + unggah bukti → penerima menekan **Sudah masuk**. Uang bisa ke pengaju, anggota lain, atau rekening yang diketik. Tagihan patungan/iuran bisa dari teks `Nama: nominal (pesanan)`, ditulis sendiri atau hasil AI (tanpa API; dibaca `docs/split.js`). Keduanya **ditahan** dulu: `review.ts` mencari yang dobel/salah, lalu pengunggah menekan **Jalankan** (tagihan untuk orang lain: penerimanya menyetujui dulu). Laporan per bulan terbuka untuk semua anggota. Gambar dikecilkan otomatis di HP (≤ ±300 KB) |
 | Command bot | `/hadir` `/jadwal` `/absen_myjpcc` `/tagihan` `/klaim` `/bayar` `/saldo_kas` `/bantuan` (`commands.ts`). Aturan tetap, tanpa AI; menyimpan lewat handler yang sama dengan aplikasi. Percakapan berjalan disimpan di `date.bot_sessions` (1 jam) |
-| Tombol + | Kanan bawah di semua halaman: klaim, tagihan, bayar, catatan, dan (DL/CT) acara serta jadwal tugas |
+| Tombol + | Kanan bawah di semua halaman: klaim, tagihan (dari teks / struk / per orang di langkah kedua), bayar, dan (DL/CT) acara serta tugas |
 | Pengingat 08.00 & 18.00 WIB | Hanya terkirim jika ada outstanding belum ditransfer, acara atau jadwal tugas belum dikonfirmasi (14 hari ke depan), bukti transfer yang menunggu konfirmasimu, atau (pagi) acara hari ini yang kamu hadiri. Kalau tidak ada apa-apa, **tidak ada notifikasi** |
-| Personal notes | Privat per anggota, **termasuk dari DL/CT** |
+| Notes acara & catatan pribadi | **Dinonaktifkan di tampilan sejak v20.** Tabel `notes`/`event_notes` dan API-nya tetap ada, jadi bisa dihidupkan lagi |
+| Bahasa | Indonesia (default) atau English, dipilih di menu ⋯, disimpan di HP dan Telegram CloudStorage. Teks tampilan: `T("Indonesia", "English")` di `app.js`; pesan server: `docs/lang.js`. Pesan & command bot tetap bahasa Indonesia |
 | Resolusi tahunan | 6 kategori: Karier & Profesional, Keuangan & Investasi, Kesehatan, Pengembangan Diri & Hobi, Relasi & Keluarga, Gaya Hidup & Pengalaman. Semua bisa lihat (DM melihat resolusi orang lain **tanpa nama**; DL/CT melihat nama); tombol **+ Ambil** menyalin resolusi orang lain ke milikmu; bisa dicentang bila tercapai |
 
 ## Arsitektur
@@ -61,6 +61,8 @@ Mengikuti aturan UI tracker: 5 tema (Professional default, Clean, Dark, Cute, Cl
 `bash tests/run_all.sh` menjalankan semua simulasi di Postgres lokal (Telegram, Storage, Google Sheet di-mock) dan mencetak satu baris per simulasi + RINGKASAN. Sebagian: `bash tests/run_all.sh jadwal bill`. DB uji: `tests/reset_db_lokal.sh` (+ `tests/stub_supabase.sql`). Audit tampilan (Playwright, semua tema × HP/laptop × peran): `python3 tests/audit_ui.py [--shots]`, target 0 masalah. `tests/simulasi_apps_script.js` butuh server lokal berjalan terpisah.
 
 Uang kas: `bash tests/run_all.sh kas` (server), `node tests/uji_teks.mjs` (pembaca teks), dan `python3 tests/uji_tampilan_kas.py` (tampilan, lewat halaman demo `python3 demo/build.py`).
+
+Bahasa: `node tests/uji_bahasa.mjs` (kelengkapan terjemahan) dan `UJI_LANG=en python3 tests/audit_ui.py` (tampilan English).
 
 ## Keanggotaan
 - Siapa pun yang menekan **Start** di bot masuk status **menunggu persetujuan** dan tidak bisa melihat data apa pun. DL/CT dapat pesan dengan tombol **Terima / Tolak** (juga di menu ⋯ → Kelola tim).

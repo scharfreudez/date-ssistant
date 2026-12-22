@@ -10,6 +10,7 @@ import {
 } from "./core.ts";
 import { BillError, computeBill, type Line } from "./billing.ts";
 import { kasHandlers } from "./kas.ts";
+import { birthdayHandlers } from "./birthday.ts";
 import { invalidateSchedule, loadSchedule } from "./schedule.ts";
 import { esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, RUNTIME, tgPhoto, validateInitData } from "./telegram.ts";
 
@@ -1067,7 +1068,7 @@ async function notifyDebtors(bill: Bill, debts: { member_id?: string; debtor_id?
   }
 }
 
-Object.assign(handlers, kasHandlers({ notifyDebtors }));
+Object.assign(handlers, kasHandlers({ notifyDebtors }), birthdayHandlers);
 
 export async function handleApi(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });

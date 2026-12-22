@@ -328,9 +328,10 @@
     return `<div class="mh">Tema</div><div class="chips">${Object.entries(THEMES).map(([k, t]) =>
       `<button class="chip" data-act="theme" data-key="${k}" aria-pressed="${state.theme === k}">${esc(t.name)}</button>`).join("")}</div>
       <hr><button class="mi" data-act="edit-bank">Data diri &amp; rekening <span class="meta">${m.bank ? "Ubah" : "Belum diisi"}</span></button>
-      <label class="mi check"><span>Pengingat 08.00, 12.00 &amp; 18.00</span><input type="checkbox" data-act="toggle-notif" ${m.notify_enabled ? "checked" : ""}/></label>
+      <label class="mi check"><span>Pengingat rutin &amp; ulang tahun</span><input type="checkbox" data-act="toggle-notif" ${m.notify_enabled ? "checked" : ""}/></label>
       ${!m.bot_started ? `<button class="mi" data-act="enable-notif">Aktifkan notifikasi bot <span class="pill warn">Belum aktif</span></button>` : ""}
       <hr><button class="mi" data-act="faq">❓ FAQ &amp; bantuan</button>
+      <button class="mi" data-act="birthdays">🎂 Ulang tahun <span class="meta">Semua anggota</span></button>
       <button class="mi" data-goto="resolutions">✨ Resolusi tahunan <span class="meta">Fitur tambahan</span></button>
       <hr><button class="mi" data-act="copy" data-text="${m.telegram_id}">Telegram ID <span class="meta">${m.telegram_id}</span></button>
       <div class="mi" style="cursor:default">Peran <span class="meta">${esc(ROLE[m.role])}</span></div>
@@ -749,6 +750,20 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
     });
   }
 
+  /** Daftar ulang tahun, mulai dari yang terdekat. */
+  async function birthdaySheet() {
+    const { items } = await api("birthdays.list");
+    const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+    const when = (n) => n === 0 ? `<span class="pill ok">Hari ini 🎉</span>` : n === 1 ? `<span class="pill warn">Besok</span>` : `<span class="meta">${n} hari lagi</span>`;
+    let h = "", last = 0;
+    for (const b of items) {
+      if (b.month !== last) h += `${last ? "</div>" : ""}<div class="group-title">${BULAN[b.month - 1]}</div><div class="card flat">`;
+      last = b.month;
+      h += `<div class="li row between"><div class="grow"><b>${esc(b.name)}</b>${b.me ? ` <span class="pill accent">Kamu</span>` : ""}<div class="meta">${b.day} ${BULAN[b.month - 1]}</div></div>${when(b.in_days)}</div>`;
+    }
+    openSheet("Ulang tahun", items.length ? h + "</div>" : `<div class="card empty">Belum ada data ulang tahun.</div>`);
+  }
+
   function faqSheet() {
     const Q = [
       ["Tombol Absen myJPCC cuma membuka myjpcc.org, bukan aplikasinya", "Nyalakan <b>In-App Browser</b> di pengaturan Telegram, lalu ketuk tombol Absen lagi: link akan langsung membuka aplikasi myJPCC. Kalau tetap tidak, ketuk <b>📋 Salin link</b>, tempel di WhatsApp atau browser, lalu buka dari sana."],
@@ -757,7 +772,7 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
       ["Saya tidak bisa bertugas", "Buka tab Jadwal → <b>🔄 Cari pengganti</b> → pilih orang yang sudah kamu mintai tolong. Dia dapat pesan di bot dan tugasnya pindah setelah dia menekan <b>Saya ambil</b>. Kalau cuma mau memberi tahu DL/CT, tekan <b>Tidak bisa</b>."],
       ["Bot tidak mengirim pesan ke saya", "Buka bot DATE-ssistant di Telegram dan tekan <b>Start</b>, lalu di menu ⋯ pastikan <b>Pengingat</b> menyala dan notifikasi bot sudah aktif. Cek juga chat bot tidak di-mute."],
       ["Bisa lewat chat bot saja?", "Bisa. Di chat bot ketik <b>/</b> untuk melihat daftar command, misalnya /hadir, /jadwal, /bayar, /klaim, dan /tagihan. Ketik /bantuan untuk caranya."],
-      ["Kapan saya dapat pengingat?", "Jam 08.00, 12.00 dan 18.00 WIB, tetapi hanya kalau ada yang perlu kamu tindak lanjuti (konfirmasi hadir, tugas, outstanding). Pengingat tagihan hanya tanggal 25 dan 1. Klaim kas dan yang masih menunggu keputusanmu diingatkan tiap 08.00."],
+      ["Kapan saya dapat pengingat?", "Jam 08.00, 12.00 dan 18.00 WIB, tetapi hanya kalau ada yang perlu kamu tindak lanjuti (konfirmasi hadir, tugas, outstanding). Pengingat tagihan hanya tanggal 25 dan 1. Klaim kas dan yang masih menunggu keputusanmu diingatkan tiap 08.00. Kalau ada yang berulang tahun, semua anggota dikabari jam 00.00."],
       ["Nama saya tidak dikenali di jadwal", "Nama di Google Sheet dicocokkan dengan nama Telegram-mu. Kalau salah atau tidak cocok, kabari DL/CT supaya alias namanya ditambahkan."],
       ["Resolusi tahunan itu apa?", "Fitur tambahan di menu ⋯. Resolusi yang sudah kamu tetapkan otomatis disalin ke Notes pribadimu dan tidak terhapus."],
     ];
@@ -1779,6 +1794,7 @@ $("#fab").hidden = !m || !!(state.home && state.home.gate);
           toast(r.ok ? "Notifikasi aktif. Cek chat bot." : "Belum bisa kirim. Buka chat bot lalu ketik /start.");
           await reloadAll("home"); closeMenu();
         });
+      case "birthdays": return act(birthdaySheet);
       case "edit-bank": return profileSheet();
       case "rsvp": {
         let reason = null;

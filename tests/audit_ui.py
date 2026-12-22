@@ -57,6 +57,7 @@ const DATA={
    {id:'en1',body:'Pertanyaan diskusi:\n1. Warisan iman apa yang kamu terima?\n2. Siapa yang sedang kamu muridkan?\nBacaan: https://alkitab.mobi/tb/2Ti/2/',created_at:iso(-3),edited:false,name:'Ferdinand',duty_roles:['Firman / Sharing'],mine:true,can_delete:true},
    {id:'en2',body:'Aku bawa link video pendek: https://youtu.be/xyz123',created_at:iso(-2),edited:true,name:'Citra Lestari',duty_roles:[],mine:false,can_delete:LEAD}]},
  'kas.home':{holder:{id:'me',name:'Ferdinand',me:ROLE==='dl'},my_bank:'BCA 123',saldo:1015000,events:[{id:'e1',title:'DATE Mingguan',starts_at:iso(50)}],payees:[{id:'me',name:'Ferdinand',has_bank:true},{id:'m3',name:'Dewi Anggraini',has_bank:false}],approvals:[{id:'dr3',kind:'patungan',title:'Bowling',total:300000,by:'Eka Putra'}],drafts:[{id:'dr1',kind:'patungan',title:'Makan malam',total:240000,status:'review',reason:'Total salah'},{id:'dr2',kind:'patungan',title:'Bioskop',total:90000,status:'waiting',creditor_name:'Citra Lestari'}],claims:[{id:'c1',title:'Snack DATE Mingguan',amount:185000,budget:160000,status:'submitted',mine:false,payee_self:false,payee_other:true,payee_label:'Toko Kue Manis',claimant_name:'Dewi Anggraini',bank:'BCA 1'},{id:'c2',title:'Kue ulang tahun Andi',amount:200000,status:'paid',mine:true,payee_self:true,to_confirm:true,has_payout:true,claimant_name:'Ferdinand'},{id:'c3',title:'Tisu',amount:20000,status:'needs_fix',reason:'Struk tidak jelas',mine:true,payee_self:true,claimant_name:'Ferdinand'}]},
+ 'birthdays.list':{items:[{name:'Contoh Hari Ini',month:12,day:22,in_days:0,me:false},{name:'Contoh Besok dengan Nama yang Cukup Panjang',month:12,day:23,in_days:1,me:false},{name:'Ferdinand',month:7,day:13,in_days:203,me:true}]},
  'notes.list':[{id:'n1',title:'Ide topik DATE Januari',body:'Resolusi rohani, disiplin doa pagi',pinned:true,updated_at:iso(-30)}],
 };
 window.fetch=async(u,o)=>{const b=typeof o.body==='string'?JSON.parse(o.body):{action:'upload'};window.__calls[b.action]=(window.__calls[b.action]||0)+1;
@@ -205,6 +206,7 @@ async def main():
                     await pg.click('[data-line="1"] [data-share="me"]'); await pg.click('[data-line="1"] [data-share="me"]'); await pg.wait_for_timeout(80)
                     await pg.fill("#r-sub", "150000"); await pg.fill("#r-disc", "15000"); await pg.fill("#r-total", "148500"); await pg.wait_for_timeout(150)
                 await sh("receipt-form", "#fab", '[data-act="new-receipt"]', fill=fill_receipt)
+                await sh("birthdays", "#menu-btn", '#menu [data-act="birthdays"]')
                 await sh("profile", "#menu-btn", '#menu [data-act="edit-bank"]')
                 await ctx.close()
         # sticky + double tap

@@ -14,6 +14,7 @@ Asisten komunitas DATE (JPCC) berbentuk **Telegram Mini App** + bot.
 | Command bot | `/hadir` `/jadwal` `/absen_myjpcc` `/tagihan` `/klaim` `/bayar` `/saldo_kas` `/bantuan` (`commands.ts`). Aturan tetap, tanpa AI; menyimpan lewat handler yang sama dengan aplikasi. Percakapan berjalan disimpan di `date.bot_sessions` (1 jam) |
 | Tombol + | Kanan bawah di semua halaman: klaim, tagihan, bayar, catatan, dan (DL/CT) acara serta jadwal tugas |
 | Pengingat 08.00 & 18.00 WIB | Hanya terkirim jika ada outstanding belum ditransfer, acara atau jadwal tugas belum dikonfirmasi (14 hari ke depan), bukti transfer yang menunggu konfirmasimu, atau (pagi) acara hari ini yang kamu hadiri. Kalau tidak ada apa-apa, **tidak ada notifikasi** |
+| Ulang tahun | Menu ⋯ → **Ulang tahun**: daftar semua anggota, terdekat dulu. Jam 00.00 WIB bot mengabari semua anggota aktif (yang ultah dapat ucapan). Data di tabel `date.birthdays` (hari & bulan saja, tanpa tahun); **jangan ditulis di repo ini karena publik** |
 | Personal notes | Privat per anggota, **termasuk dari DL/CT** |
 | Resolusi tahunan | 6 kategori: Karier & Profesional, Keuangan & Investasi, Kesehatan, Pengembangan Diri & Hobi, Relasi & Keluarga, Gaya Hidup & Pengalaman. Semua bisa lihat (DM melihat resolusi orang lain **tanpa nama**; DL/CT melihat nama); tombol **+ Ambil** menyalin resolusi orang lain ke milikmu; bisa dicentang bila tercapai |
 

@@ -406,6 +406,28 @@ export async function planningStatus(conf: Config, today = todayWIB(), sheet: Sc
   return { target, targetLabel: dayLabel(target), inWindow, events: evs, skipped, libur, row, sheet, needed: inWindow && !evs.length && !skipped && !libur };
 }
 
+export type PlanRow = { date: string; kind: SheetRow["kind"]; raw: string; firman: string[]; makan: string[]; mine: string[] };
+/**
+ * Rencana ke depan langsung dari Google Sheet, untuk tanggal yang acaranya belum dibuat (tab Acara & Jadwal; hanya tampilan).
+ * DL/CT melihat semua nama; anggota lain hanya jenis acara dan tugasnya sendiri.
+ */
+export async function sheetPlan(me: Member): Promise<{ plan: PlanRow[]; plan_error: boolean }> {
+  const conf = await config(), today = todayWIB(), sheet = await loadSchedule(conf, today);
+  if (sheet.state !== "ok") return { plan: [], plan_error: sheet.state === "error" && isLead(me) };
+  const evs = must(await db.from("events").select("starts_at").eq("status", "scheduled").gte("starts_at", new Date(`${today}T00:00:00+07:00`).toISOString())) as { starts_at: string }[];
+  const made = new Set(evs.map((e) => new Date(new Date(e.starts_at).getTime() + 7 * 3600e3).toISOString().slice(0, 10)));
+  const rows = sheet.rows.filter((r) => r.date >= today && !made.has(r.date)).sort((a, b) => a.date.localeCompare(b.date));
+  const members = must(await db.from("members").select("id,first_name,last_name,username,status")) as NameMember[];
+  const aliases = must(await db.from("member_aliases").select("alias,member_id")) as { alias: string; member_id: string }[];
+  const res = resolveNames([...new Set(rows.flatMap((r) => [...r.firman, ...r.makan]))], members, aliases);
+  const has = (names: string[]) => names.some((n) => res.get(n)?.id === me.id);
+  return { plan_error: false, plan: rows.map((r) => {
+    const duty = r.kind === "offline" || r.kind === "online", firman = duty ? r.firman : [], makan = r.kind === "offline" ? r.makan : [];
+    return { date: r.date, kind: r.kind, raw: r.kindRaw, firman: isLead(me) ? firman : [], makan: isLead(me) ? makan : [],
+      mine: [has(firman) ? "Firman / Sharing" : "", has(makan) ? "Konsumsi" : ""].filter(Boolean) };
+  }) };
+}
+
 export type Suggestion = {
   kind: WeeklyKind; time: string;
   duties: { role: string; people: { raw: string; member: Member | null }[] }[];

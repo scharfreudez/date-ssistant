@@ -4,7 +4,7 @@ import { BUCKET, config, invalidateConfig, storage } from "./db.ts";
 import {
   activeLeads, activeMembers, approveMember, bankLine, broadcastEvent, buildReminder, cancelSwap, decidePayment, db, loadRuntime, dutyAccess, HttpError, isActive, isLead,
   memberName, must, notifyDutyAssigned, planningStatus, rsvpButtons,
-  pendingFor, requestSwap, respondDuty, ROLE_LABEL, sendTo, setRsvp, snapshot, swapOptions, THEMES, todayWIB, upsertMember,
+  pendingFor, requestSwap, respondDuty, sheetPlan, ROLE_LABEL, sendTo, setRsvp, snapshot, swapOptions, THEMES, todayWIB, upsertMember,
   type DutySwap,
   type Bill, type BillItem, type Duty, type DutyAssignee, type EventRow, type Member, type Payment, type Role,
 } from "./core.ts";
@@ -295,6 +295,7 @@ export const handlers: Record<string, Handler> = {
     const byId = new Map(members.map((m) => [m.id, m]));
     const lead = isLead(me);
     return {
+      ...await sheetPlan(me),
       events: events.map((e) => {
         const rs = rsvps.filter((r) => r.event_id === e.id);
         const hadir = rs.filter((r) => r.status === "hadir");
@@ -421,7 +422,8 @@ export const handlers: Record<string, Handler> = {
   async "duties.list"(me) {
     const since = new Date(Date.now() - 14 * 86400e3).toISOString();
     const events = must(await db.from("events").select("*").gte("starts_at", since).order("starts_at")) as EventRow[];
-    if (!events.length) return { events: [], duties: [] };
+    const plan = await sheetPlan(me);
+    if (!events.length) return { events: [], duties: [], ...plan };
     let duties = must(await db.from("duties").select("*").in("event_id", events.map((e) => e.id)).order("created_at")) as Duty[];
     let assignees = duties.length
       ? must(await db.from("duty_assignees").select("*").in("duty_id", duties.map((d) => d.id))) as DutyAssignee[]
@@ -439,6 +441,7 @@ export const handlers: Record<string, Handler> = {
       ? must(await db.from("duty_swaps").select("*").in("duty_id", duties.map((d) => d.id)).eq("status", "pending")) as DutySwap[] : [];
     const usedEvents = isLead(me) ? events : events.filter((e) => duties.some((d) => d.event_id === e.id));
     return {
+      ...plan,
       events: usedEvents.map((e) => ({ id: e.id, title: e.title, kind: e.kind, starts_at: e.starts_at, status: e.status, location: e.location })),
       duties: duties.map((d) => ({
         ...d,

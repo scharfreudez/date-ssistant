@@ -583,12 +583,30 @@
     }
     openSheet(e.title, h + `</div>`);
   }
+  /** Rencana dari Google Sheet (hanya tampilan). people = tab Jadwal: baris yang punya petugas; tanpa itu = tab Acara: semua tanggal. */
+  const SHEET_KIND = { offline: ["DATE offline", "accent"], online: ["DATE online", "ok"], hangout: ["Hangout", "warn"], libur: [T("Libur", "Off"), "danger"] };
+  function planHtml(d, people) {
+    if (d.plan_error) return `<div class="group-title">${T("Rencana dari Google Sheet", "Plan from Google Sheet")}</div><div class="card empty">${T("Google Sheet tidak bisa dibaca. Cek link di Pengaturan acara.", "Can't read the Google Sheet. Check the link in Event settings.")}</div>`;
+    const rows = (d.plan || []).filter((r) => !people || (lead() ? r.firman.length + r.makan.length : r.mine.length));
+    if (!rows.length) return "";
+    let h = `<div class="group-title">${T("Rencana dari Google Sheet", "Plan from Google Sheet")} (${rows.length})</div>
+      <div class="meta" style="margin:0 2px 8px">${T("Otomatis mengikuti sheet. Konfirmasi hadir dan tugas dibuka setelah acaranya dibuat.", "Follows the sheet automatically. Attendance and duties open once the event is created.")}</div>`, last = "";
+    for (const r of rows) {
+      const m = r.date.slice(0, 7), [name, tone] = SHEET_KIND[r.kind] || [r.raw || T("Belum diisi", "Not filled in"), ""];
+      if (m !== last) h += `${last ? "</div>" : ""}<div class="group-title">${BULAN[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}</div><div class="card flat">`;
+      last = m;
+      const who = lead() ? [["Firman / Sharing", r.firman], ["Konsumsi", r.makan]].filter((x) => x[1].length).map(([k, v]) => `${esc(dutyName(k))}: <b>${v.map(esc).join(", ")}</b>`) : r.mine.map((k) => `<b>${esc(dutyName(k))}</b>`);
+      h += `<div class="li row between"><div class="grow"><b>${fmt(r.date + "T12:00:00+07:00", false)}</b>${people ? who.map((w) => `<div class="meta">${w}</div>`).join("") : ""}</div><span class="pill ${tone}">${esc(name)}</span></div>`;
+    }
+    return h + "</div>";
+  }
   RENDER.events = () => {
     const evs = state.events.events;
     const upcoming = evs.filter((e) => !isPast(e));
     const past = evs.filter(isPast).reverse();
     let h = `<div class="group-title">${T("Akan datang", "Upcoming")}</div>`;
     h += upcoming.length ? upcoming.map(eventCard).join("") : `<div class="card empty">${T("Belum ada acara terjadwal.", "No events scheduled.")}${lead() ? T(" Buat lewat tombol + di kanan bawah.", " Create one with the + button at the bottom right.") : ""}</div>`;
+    h += planHtml(state.events, false);
     if (past.length) {
       h += `<div class="group-title">${T("30 hari terakhir", "Last 30 days")} <button class="btn link" data-act="toggle-past">${state.showPast ? T("Sembunyikan", "Hide") : T("Tampilkan", "Show")}</button></div>`;
       if (state.showPast) h += past.map(eventCard).join("");
@@ -737,6 +755,7 @@
         : `<div class="card empty">${T("Belum ada jadwal tugas untukmu.", "You have no duties yet.")}</div>`;
       if (done.length) h += `<div class="group-title">${T("Sudah lewat", "Past")}</div>` + done.map((x) => `<div class="card"><div class="title">${esc(dutyName(x.d.role))}</div><div class="meta">${esc(x.e.title)} · ${fmt(x.e.starts_at)}</div></div>`).join("");
     }
+    h += planHtml(state.duties, true);
     if (lead() && past.length) h += `<div class="meta" style="text-align:center;margin-top:8px">${T(`${past.length} acara 14 hari terakhir disembunyikan.`, `${past.length} events from the last 14 days are hidden.`)}</div>`;
     return h;
   };

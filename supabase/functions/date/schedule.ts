@@ -56,6 +56,32 @@ export function parseSheetDate(raw: string, today: string): string | null {
   return best;
 }
 
+/**
+ * Sheet yang menampilkan "14 Jan" tanpa tahun: tahunnya dibaca dari seluruh tabel, bukan ditebak per tanggal
+ * ("9 Dec 2027" yang dibaca pada Desember 2026 akan dikira 2026). Bulan mundur ≥ 6 = ganti tahun. Tahun dasar = yang
+ * paling banyak jatuh di hari acara mingguan; seri → rentang yang paling dekat dengan hari ini.
+ */
+export function tableDates(raws: string[], today: string, weeklyDay?: number): (string | null)[] {
+  let add = 0, prev = 0;
+  const parts = raws.map((raw) => {
+    const s = raw.trim(), m = /\d{4}/.test(s) ? null : s.match(/(\d{1,2})[\s.\-]*([A-Za-z]{3,9})/), mon = m ? MON[m[2].slice(0, 3).toLowerCase()] : 0;
+    if (!m || !mon) return null;
+    if (prev - mon >= 6) add++; else if (mon - prev >= 6 && prev && add) add--;
+    prev = mon;
+    return { add, mon, d: +m[1] };
+  });
+  const t = Date.parse(today + "T00:00:00Z"), y0 = +today.slice(0, 4);
+  let base = y0, best = [-1, -Infinity];
+  for (const y of [y0, y0 + 1, y0 - 1]) {
+    const ds = parts.flatMap((p) => { const x = p && valid(y + p.add, p.mon, p.d); return x ? [Date.parse(x + "T00:00:00Z")] : []; });
+    if (!ds.length) break;
+    const hit = weeklyDay === undefined ? 0 : ds.filter((x) => new Date(x).getUTCDay() === weeklyDay).length;
+    const gap = -Math.max(0, Math.min(...ds) - t, t - Math.max(...ds));
+    if (hit > best[0] || (hit === best[0] && gap > best[1])) { best = [hit, gap]; base = y; }
+  }
+  return raws.map((raw, i) => { const p = parts[i]; return p ? valid(base + p.add, p.mon, p.d) : parseSheetDate(raw, today); });
+}
+
 export function parseKind(raw: string): SheetKind | null {
   const k = raw.trim().toLowerCase();
   if (k.startsWith("off")) return "offline";
@@ -71,7 +97,7 @@ export function splitNames(raw: string): string[] {
 }
 
 /** Parse CSV jadwal. Kolom: Date, Online/Offline, Sharing Firman, MAKAN 1, MAKAN 2 (kolom lain, mis. rekap di sebelah kanan, diabaikan). */
-export function parseSchedule(csv: string, today: string): { rows: SheetRow[] } | { error: string } {
+export function parseSchedule(csv: string, today: string, weeklyDay?: number): { rows: SheetRow[] } | { error: string } {
   const grid = parseCsv(csv);
   let hi = -1;
   let cols = { date: 0, kind: 0, firman: -1, makan: [] as number[] };
@@ -94,8 +120,9 @@ export function parseSchedule(csv: string, today: string): { rows: SheetRow[] } 
   if (hi < 0) return { error: "header kolom tidak ditemukan (dibutuhkan kolom Date dan Online/Offline)" };
   const rows: SheetRow[] = [];
   const seen = new Set<string>();
-  for (const r of grid.slice(hi + 1)) {
-    const date = parseSheetDate(r[cols.date] ?? "", today);
+  const body = grid.slice(hi + 1), dates = tableDates(body.map((r) => r[cols.date] ?? ""), today, weeklyDay);
+  for (const [i, r] of body.entries()) {
+    const date = dates[i];
     if (!date || seen.has(date)) continue;
     seen.add(date);
     const kindRaw = (r[cols.kind] ?? "").trim();
@@ -120,7 +147,7 @@ let cache: { url: string; at: number; load: ScheduleLoad } | null = null;
 export function invalidateSchedule() { cache = null; }
 
 /** Unduh & parse sheet (cache 3 menit). Tidak pernah melempar error: kegagalan dikembalikan sebagai {state:"error"}. */
-export async function loadSchedule(conf: Pick<Config, "scheduleSheetUrl">, today: string): Promise<ScheduleLoad> {
+export async function loadSchedule(conf: Pick<Config, "scheduleSheetUrl"> & { weeklyDay?: number }, today: string): Promise<ScheduleLoad> {
   const url = (conf.scheduleSheetUrl ?? "").trim();
   if (!url) return { state: "off" };
   if (cache && cache.url === url && Date.now() - cache.at < 3 * 60e3) return cache.load;
@@ -134,7 +161,7 @@ export async function loadSchedule(conf: Pick<Config, "scheduleSheetUrl">, today
     if ((r.headers.get("content-type") ?? "").includes("text/html") || /^\s*<(!doctype|html)/i.test(text.slice(0, 200))) {
       return done({ state: "error", error: "sheet belum dibagikan sebagai 'siapa pun dengan link'" });
     }
-    const p = parseSchedule(text, today);
+    const p = parseSchedule(text, today, conf.weeklyDay);
     return done("error" in p ? { state: "error", error: p.error } : { state: "ok", rows: p.rows });
   } catch (e) {
     return done({ state: "error", error: (e as Error).name === "TimeoutError" ? "Google tidak menjawab (timeout)" : "gagal mengunduh sheet" });

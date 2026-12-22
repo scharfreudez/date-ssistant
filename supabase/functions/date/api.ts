@@ -9,7 +9,7 @@ import {
   type Bill, type BillItem, type Duty, type DutyAssignee, type EventRow, type Member, type Payment, type Role,
 } from "./core.ts";
 import { BillError, computeBill, type Line } from "./billing.ts";
-import { kasHandlers } from "./kas.ts";
+import { kasHandlers, kasHolder } from "./kas.ts";
 import { birthdayHandlers, birthdaysSoon } from "./birthday.ts";
 import { invalidateSchedule, loadSchedule } from "./schedule.ts";
 import { esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, RUNTIME, tgPhoto, validateInitData } from "./telegram.ts";
@@ -583,7 +583,8 @@ export const handlers: Record<string, Handler> = {
     if (kind === "kas") requireLead(me);
     const title = str(b.title, 120);
     if (!title) throw new HttpError(400, "Judul tagihan wajib diisi.");
-    const creditorId = await pickCreditor(me, b.creditor_id);
+    // Uang kas selalu masuk ke pemegang kas (sama dengan drafts.save); kalau tidak, saldo kas mencatat uang yang dipegang orang lain.
+    const creditorId = kind === "kas" ? (await kasHolder()).id : await pickCreditor(me, b.creditor_id);
     const items = (Array.isArray(b.items) ? b.items : [])
       .map((i: Body) => ({ debtor_id: str(i.debtor_id, 64), amount: Math.round(Number(i.amount)) }))
       .filter((i: { debtor_id: string; amount: number }) => i.debtor_id && (kind === "kas" || i.debtor_id !== creditorId) && i.amount > 0);
@@ -592,7 +593,7 @@ export const handlers: Record<string, Handler> = {
     const due = str(b.due_date, 10);
     const bill = must(await db.from("bills").insert({
       kind, title, description: optStr(b.description, 1000), creditor_id: creditorId,
-      bank_info: optStr(b.bank_info, 300), due_date: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null, created_by: me.id,
+      bank_info: kind === "kas" ? null : optStr(b.bank_info, 300), due_date: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null, created_by: me.id,
     }).select("*").single()) as Bill;
     const ins = await db.from("bill_items").insert(items.map((i: object) => ({ ...i, bill_id: bill.id })));
     if (ins.error) {

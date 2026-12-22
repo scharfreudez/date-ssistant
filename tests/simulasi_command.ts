@@ -99,5 +99,14 @@ const rp = (await call("Citra", "kas.report")).b.expenses; ok("Laporan menyebut 
 ok("Rekening anggota kosong tidak bisa dijalankan", (await form("Dewi", "claims.save", { category: "lain", title: "x", amount: 1000, payee: id("Citra") })).b.review.can_run === false);
 await start("Dewi", "Kue"); ok("/batal menghentikan", /dibatalkan/.test((await say("Dewi", "/batal")).t) && /\/bantuan/.test((await say("Dewi", "Citra")).t));
 await start("Dewi", "Kue"); await sql`update date.bot_sessions set updated_at = now() - interval '2 hours'`; ok("Sesi lebih dari 1 jam kedaluwarsa", /\/bantuan/.test((await say("Dewi", "Citra")).t));
+{ // mode produksi: dijawab seketika, dikerjakan di latar belakang, update yang dikirim ulang dilewati
+  const jobs: Promise<unknown>[] = []; (globalThis as any).EdgeRuntime = { waitUntil: (p: Promise<unknown>) => jobs.push(p) };
+  const upd = { update_id: 77, message: { chat: { id: U.Dewi.id, type: "private" }, from: U.Dewi, text: "/saldo_kas" } };
+  tg.length = 0; const a1 = await bot(upd); await bot(upd); await Promise.all(jobs);
+  ok("Update dikirim ulang Telegram hanya dikerjakan sekali", a1.status === 200 && tg.filter((x) => x.method === "sendMessage").length === 1);
+  jobs.length = 0; tg.length = 0;
+  await realFetch("http://localhost:8000/date/bot", { method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "salah" }, body: JSON.stringify({ ...upd, update_id: 78 }) }); await Promise.all(jobs);
+  ok("Secret webhook salah tidak dikerjakan", tg.length === 0); delete (globalThis as any).EdgeRuntime;
+}
 ok("Isi callback tombol ≤ 64 byte", tg.flatMap((x) => (x.body?.reply_markup?.inline_keyboard ?? []).flat()).every((b: any) => !b.callback_data || b.callback_data.length <= 64));
 console.log(`\n${pass} lulus, ${fail} gagal`); await sql.end(); Deno.exit(0);

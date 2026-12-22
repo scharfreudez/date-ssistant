@@ -160,8 +160,40 @@ async function handleCallback(cq: any) {
   }
 }
 
+// Telegram mengirim ulang update yang sama kalau tidak dijawab dalam ±60 detik. Update dijawab 200 seketika dan dikerjakan
+// di latar belakang; update_id yang sudah diterima instance ini dilewati.
+const seen = new Set<number>();
+// deno-lint-ignore no-explicit-any
+async function work(update: any) {
+  if (typeof update.update_id === "number") {
+    if (seen.has(update.update_id)) return;
+    seen.add(update.update_id);
+    if (seen.size > 500) seen.delete(seen.values().next().value!);
+  }
+  try {
+    if (update.message) await handleMessage(update.message);
+    else if (update.callback_query) await handleCallback(update.callback_query);
+  } catch (e) {
+    console.error(e);
+  }
+}
+
 export async function handleBot(req: Request): Promise<Response> {
   const url = new URL(req.url);
+  if (req.method === "POST") {
+    const update = await req.json().catch(() => ({})), secret = req.headers.get("x-telegram-bot-api-secret-token");
+    const allowed = async () => { const c = await loadRuntime(); return !!c.webhookSecret && secret === c.webhookSecret; };
+    // deno-lint-ignore no-explicit-any
+    const bg = (globalThis as any).EdgeRuntime?.waitUntil;
+    if (bg && secret) { // produksi
+      // deno-lint-ignore no-explicit-any
+      (globalThis as any).EdgeRuntime.waitUntil(allowed().then((ok) => ok ? work(update) : undefined).catch((e: unknown) => console.error(e)));
+      return new Response("ok");
+    }
+    if (!(await allowed())) return new Response("unauthorized", { status: 401 });
+    await work(update);
+    return new Response("ok"); // selalu 200 agar Telegram tidak mengulang update
+  }
   const conf = await loadRuntime();
   if (url.searchParams.has("setup")) {
     // Dipicu dari SQL (pg_net) dengan secret cron dari vault — tidak perlu ada yang mengetik secret.
@@ -169,16 +201,5 @@ export async function handleBot(req: Request): Promise<Response> {
     if (!hasBotToken()) return new Response(JSON.stringify({ ok: false, error: "Secret DATE_BOT_TOKEN belum diisi" }), { status: 400 });
     return new Response(JSON.stringify(await setup(conf.projectUrl, conf.webhookSecret), null, 2), { headers: { "content-type": "application/json" } });
   }
-  if (req.method === "GET") return new Response("DATE-ssistant bot", { status: 200 });
-  if (!conf.webhookSecret || req.headers.get("x-telegram-bot-api-secret-token") !== conf.webhookSecret) {
-    return new Response("unauthorized", { status: 401 });
-  }
-  const update = await req.json().catch(() => ({}));
-  try {
-    if (update.message) await handleMessage(update.message);
-    else if (update.callback_query) await handleCallback(update.callback_query);
-  } catch (e) {
-    console.error(e);
-  }
-  return new Response("ok"); // selalu 200 agar Telegram tidak mengulang update
+  return new Response("DATE-ssistant bot", { status: 200 });
 }

@@ -343,7 +343,7 @@
       <div class="mh">Bahasa / Language</div><div class="chips">${[["id", "Indonesia"], ["en", "English"]].map(([k, l]) =>
       `<button class="chip" data-act="lang" data-key="${k}" lang="${k}" aria-pressed="${LANG === k}">${l}</button>`).join("")}</div>
       <hr><button class="mi" data-act="edit-bank">${T("Data diri &amp; rekening", "Profile &amp; bank account")} <span class="meta">${m.bank ? T("Ubah", "Edit") : T("Belum diisi", "Not filled in")}</span></button>
-      <label class="mi check"><span>${T("Pengingat rutin &amp; ulang tahun", "Routine &amp; birthday reminders")}</span><input type="checkbox" data-act="toggle-notif" ${m.notify_enabled ? "checked" : ""}/></label>
+      <label class="mi check"><span>${T("Pengingat 08.00, 12.00 &amp; 18.00", "Reminders at 08.00, 12.00 &amp; 18.00")}</span><input type="checkbox" data-act="toggle-notif" ${m.notify_enabled ? "checked" : ""}/></label>
       ${!m.bot_started ? `<button class="mi" data-act="enable-notif">${T("Aktifkan notifikasi bot", "Turn on bot notifications")} <span class="pill warn">${T("Belum aktif", "Off")}</span></button>` : ""}
       <hr><button class="mi" data-act="faq">${T("❓ FAQ &amp; bantuan", "❓ FAQ &amp; help")}</button>
       <button class="mi" data-act="birthdays">${T("🎂 Ulang tahun", "🎂 Birthdays")} <span class="meta">${T("Semua anggota", "Everyone")}</span></button>
@@ -491,6 +491,10 @@
       <button class="metric ${unpaid.length ? "hot" : ""}" data-goto="money"><div class="k">Outstanding</div><div class="v">${rp(p.outstandingUnpaidTotal)}</div></button>
       <button class="metric ${p.toVerify.length ? "hot" : ""}" data-goto="money" data-seg-to="approve"><div class="k">${T("Bukti menunggu approve-ku", "Proofs for me to approve")}</div><div class="v">${p.toVerify.length}</div></button>
     </div>`;
+    if (L && L.attendance && L.attendance.length) {
+      h += `<div class="group-title">${T("Siapa sudah absen", "Who has replied")}</div>` + L.attendance.map((e) => `<div class="card"><div class="title">${esc(e.title)}</div><div class="meta">${fmt(e.starts_at)}</div>
+        <div class="actions">${Object.keys(ATT).map((k) => `<button class="btn sm" data-act="attendance" data-id="${e.id}" data-group="${k}">${ATT[k]}: ${e[k].length}</button>`).join("")}</div></div>`).join("");
+    }
     if (nothing) h += `<div class="card empty"><div class="big">🎉</div>${T("Semua beres. Tidak ada yang perlu ditindaklanjuti.", "All done. Nothing needs your attention.")}</div>`;
 
     if (p.todayHadir.length || p.dutiesToday.length) {
@@ -529,6 +533,9 @@
         <button class="btn sm" data-goto="money" data-seg-to="approve">${T("Cek", "Check")}</button></div>`).join("");
       h += `</div>`;
     }
+    const bd = state.home.birthdays || [];
+    h += `<div class="group-title">${T("Ulang tahun 30 hari ke depan", "Birthdays in the next 30 days")} <button class="btn link" data-act="birthdays">${T("Lihat semua", "See all")}</button></div>
+      <div class="card flat">${bd.map(bdayRow).join("") || `<div class="li meta">${T("Tidak ada yang berulang tahun.", "No birthdays.")}</div>`}</div>`;
     return h;
   };
 
@@ -764,18 +771,25 @@
     });
   }
 
-  /** Daftar ulang tahun, mulai dari yang terdekat. */
+  const BULAN = T("Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember", "January February March April May June July August September October November December").split(" ");
+  const bdayRow = (b) => `<div class="li row between"><div class="grow"><b>${esc(b.name)}</b>${b.me ? ` <span class="pill accent">${T("Kamu", "You")}</span>` : ""}<div class="meta">${b.day} ${BULAN[b.month - 1]}</div></div>${
+    b.in_days === 0 ? `<span class="pill ok">${T("Hari ini 🎉", "Today 🎉")}</span>` : b.in_days === 1 ? `<span class="pill warn">${T("Besok", "Tomorrow")}</span>` : `<span class="meta">${b.in_days} ${T("hari lagi", "days left")}</span>`}</div>`;
+  /** Daftar ulang tahun lengkap, mulai dari yang terdekat. */
   async function birthdaySheet() {
     const { items } = await api("birthdays.list");
-    const BULAN = T("Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember", "January February March April May June July August September October November December").split(" ");
-    const when = (n) => n === 0 ? `<span class="pill ok">${T("Hari ini 🎉", "Today 🎉")}</span>` : n === 1 ? `<span class="pill warn">${T("Besok", "Tomorrow")}</span>` : `<span class="meta">${n} ${T("hari lagi", "days left")}</span>`;
     let h = "", last = 0;
     for (const b of items) {
       if (b.month !== last) h += `${last ? "</div>" : ""}<div class="group-title">${BULAN[b.month - 1]}</div><div class="card flat">`;
-      last = b.month;
-      h += `<div class="li row between"><div class="grow"><b>${esc(b.name)}</b>${b.me ? ` <span class="pill accent">${T("Kamu", "You")}</span>` : ""}<div class="meta">${b.day} ${BULAN[b.month - 1]}</div></div>${when(b.in_days)}</div>`;
+      last = b.month; h += bdayRow(b);
     }
     openSheet(T("Ulang tahun", "Birthdays"), items.length ? h + "</div>" : `<div class="card empty">${T("Belum ada data ulang tahun.", "No birthdays yet.")}</div>`);
+  }
+  /** DL/CT: siapa yang hadir, tidak bisa, dan belum menjawab. Kelompok yang diketuk tampil paling atas. */
+  const ATT = { belum: T("Belum menjawab", "No reply"), hadir: T("Hadir", "Going"), tidak: T("Tidak bisa", "Can't make it") };
+  function attendanceSheet(id, first) {
+    const e = state.home.lead.attendance.find((x) => x.id === id);
+    openSheet(e.title, `<div class="meta">${fmt(e.starts_at)}</div>` + [first, ...Object.keys(ATT).filter((k) => k !== first)].map((k) =>
+      `<div class="group-title">${ATT[k]} (${e[k].length})</div><div class="card flat">${e[k].map((p) => `<div class="li"><b>${esc(p.name)}</b>${p.reason ? `<div class="meta">${esc(p.reason)}</div>` : ""}</div>`).join("") || `<div class="li meta">${T("Tidak ada", "None")}</div>`}</div>`).join(""));
   }
 
   function faqSheet() {
@@ -786,7 +800,7 @@
       [T("Saya tidak bisa bertugas", "I can't do my duty"), T(`Buka tab Jadwal → <b>🔄 Cari pengganti</b> → pilih orang yang sudah kamu mintai tolong. Dia dapat pesan di bot dan tugasnya pindah setelah dia menekan <b>Saya ambil</b>. Kalau cuma mau memberi tahu DL/CT, tekan <b>Tidak bisa</b>.`, `Open the Duties tab → <b>🔄 Find a replacement</b> → choose someone you've already asked. They get a bot message, and the duty moves once they tap <b>Saya ambil</b> (I'll take it). To only let DL/CT know, tap <b>Can't make it</b>.`)],
       [T("Bot tidak mengirim pesan ke saya", "The bot isn't messaging me"), T(`Buka bot DATE-ssistant di Telegram dan tekan <b>Start</b>, lalu di menu ⋯ pastikan <b>Pengingat</b> menyala dan notifikasi bot sudah aktif. Cek juga chat bot tidak di-mute.`, `Open the DATE-ssistant bot in Telegram and tap <b>Start</b>, then check in the ⋯ menu that <b>Reminders</b> and bot notifications are on. Also check that the bot chat isn't muted.`)],
       [T("Bisa lewat chat bot saja?", "Can I just use the bot chat?"), T(`Bisa. Di chat bot ketik <b>/</b> untuk melihat daftar command, misalnya /hadir, /jadwal, /bayar, /klaim, dan /tagihan. Ketik /bantuan untuk caranya.`, `Yes. Type <b>/</b> in the bot chat to see the commands, such as /hadir (attendance), /jadwal (duties), /bayar (pay), /klaim (claim) and /tagihan (bill). Type /bantuan for help. Bot messages are in Indonesian.`)],
-      [T("Kapan saya dapat pengingat?", "When do I get reminders?"), T("Jam 08.00, 12.00 dan 18.00 WIB, tetapi hanya kalau ada yang perlu kamu tindak lanjuti (konfirmasi hadir, tugas, outstanding). Pengingat tagihan hanya tanggal 25 dan 1. Klaim kas dan yang masih menunggu keputusanmu diingatkan tiap 08.00. Kalau ada yang berulang tahun, semua anggota dikabari jam 00.00.", "At 08.00, 12.00 and 18.00 WIB, but only when something needs you (attendance, duties, outstanding). Bill reminders go out only on the 25th and the 1st. Fund claims and anything awaiting your decision are reminded at 08.00 daily. On a birthday, everyone gets a message at 00.00.")],
+      [T("Kapan saya dapat pengingat?", "When do I get reminders?"), T("Jam 08.00, 12.00 dan 18.00 WIB, tetapi hanya kalau ada yang perlu kamu tindak lanjuti (konfirmasi hadir, tugas, outstanding). Pengingat tagihan hanya tanggal 25 dan 1. Klaim kas dan yang masih menunggu keputusanmu diingatkan tiap 08.00.", "At 08.00, 12.00 and 18.00 WIB, but only when something needs you (attendance, duties, outstanding). Bill reminders go out only on the 25th and the 1st. Fund claims and anything awaiting your decision are reminded at 08.00 daily.")],
       [T("Nama saya tidak dikenali di jadwal", "The schedule doesn't recognise my name"), T("Nama di Google Sheet dicocokkan dengan nama Telegram-mu. Kalau salah atau tidak cocok, kabari DL/CT supaya alias namanya ditambahkan.", "Names in the Google Sheet are matched to your Telegram name. If yours is wrong or unmatched, tell DL/CT so they can add an alias.")],
       [T("Resolusi tahunan itu apa?", "What are yearly resolutions?"), T("Fitur tambahan di menu ⋯. Tulis resolusimu, lihat inspirasi teman-teman tanpa nama, lalu tetapkan.", "An extra feature in the ⋯ menu. Write your own, browse friends' anonymous ones for inspiration, then finalise.")],
     ];
@@ -1746,6 +1760,7 @@
           await reloadAll("home"); closeMenu();
         });
       case "birthdays": return act(birthdaySheet);
+      case "attendance": return attendanceSheet(id, el.dataset.group);
       case "edit-bank": return profileSheet();
       case "rsvp": {
         let reason = null;

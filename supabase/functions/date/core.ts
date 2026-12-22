@@ -172,7 +172,7 @@ const REMINDER_WINDOW_DAYS = 7; // hanya acara 7 hari ke depan yang diingatkan (
 export type Snapshot = {
   members: Member[]; memberById: Map<string, Member>;
   bills: Map<string, Bill>; items: BillItem[]; events: EventRow[]; eventById: Map<string, EventRow>;
-  rsvps: { event_id: string; member_id: string; status: string }[];
+  rsvps: { event_id: string; member_id: string; status: string; reason: string | null }[];
   duties: Duty[]; assignees: DutyAssignee[];
 };
 
@@ -190,7 +190,7 @@ export async function snapshot(): Promise<Snapshot> {
   const eventIds = (events as EventRow[]).map((e) => e.id);
   const [items, rsvps, duties] = await Promise.all([
     billIds.length ? db.from("bill_items").select("*").in("bill_id", billIds).neq("status", "paid") : empty,
-    eventIds.length ? db.from("rsvps").select("event_id,member_id,status").in("event_id", eventIds) : empty,
+    eventIds.length ? db.from("rsvps").select("event_id,member_id,status,reason").in("event_id", eventIds) : empty,
     eventIds.length ? db.from("duties").select("*").in("event_id", eventIds) : empty,
   ]).then((rs) => rs.map(must));
   const dutyIds = (duties as Duty[]).map((d) => d.id);

@@ -24,7 +24,7 @@ const duties=[{id:'d1',event_id:'e1',role:'Konsumsi',notes:'Untuk ±15 orang',me
 const myDuties = LEAD?duties:duties.filter(d=>d.assignees.some(a=>a.me));
 const evMap=Object.fromEntries(events.map(e=>[e.id,e]));
 const DATA={
- home:{config:{weekly_day:4,weekly_time:'19:30',default_location:'Brokoli House',discord_url:'https://discord.gg/DhMPcA6JD',myjpcc_url:''},lead:LEAD?{pending_members:1,plan:{target:'2026-12-17',label:'Kamis, 17 Des'}}:null,me:{id:'me',name:'Ferdinand',role:ROLE,is_lead:LEAD,bot_started:ROLE!=='probation',telegram_id:123456789,bank_info:'BCA 1234567890 a.n. Ferdinand',notify_enabled:true,theme:THEME},
+ home:{config:{weekly_day:4,weekly_time:'19:30',default_location:'Brokoli House',discord_url:'https://discord.gg/DhMPcA6JD',myjpcc_url:''},lead:LEAD?{attendance:[{id:'e1',title:'DATE Mingguan',starts_at:iso(50),hadir:names.slice(0,5).map(name=>({name})),tidak:[{name:names[5],reason:'lembur'}],belum:names.slice(6).map(name=>({name}))}],pending_members:1,plan:{target:'2026-12-17',label:'Kamis, 17 Des'}}:null,birthdays:[{name:'Contoh Hari Ini',month:12,day:22,in_days:0,me:false},{name:'Ferdinand',month:1,day:16,in_days:25,me:true}],me:{id:'me',name:'Ferdinand',role:ROLE,is_lead:LEAD,bot_started:ROLE!=='probation',telegram_id:123456789,bank_info:'BCA 1234567890 a.n. Ferdinand',notify_enabled:true,theme:THEME},
   pending:{outstanding:[{id:'i1',amount:150000,status:'unpaid',title:'Patungan kado ultah Andi',kind:'patungan',due_date:'2026-12-05',creditor_name:'Budi',bank:'BCA 999'},{id:'i2',amount:50000,status:'submitted',title:'Uang kas Desember 2026',kind:'kas',due_date:null,creditor_name:'Citra',bank:null}],
   outstandingUnpaidTotal:150000,unconfirmed:[events[0]],todayHadir:[],
   dutiesPending:[{id:'d1',role:'Konsumsi',event:evMap.e1,partners:['Citra Lestari']}],dutiesToday:[],
@@ -201,6 +201,8 @@ async def main():
                     await pg.click('[data-line="1"] [data-share="me"]'); await pg.click('[data-line="1"] [data-share="me"]'); await pg.wait_for_timeout(80)
                     await pg.fill("#r-sub", "150000"); await pg.fill("#r-disc", "15000"); await pg.fill("#r-total", "148500"); await pg.wait_for_timeout(150)
                 await sh("receipt-form", "#fab", '[data-act="add-bill"]', '[data-act="new-receipt"]', fill=fill_receipt)
+                if role in ("dl","ct"):
+                    await pg.click(".tab[data-tab=home]"); await pg.wait_for_timeout(300); await sh("attendance", '[data-act="attendance"][data-group="belum"]')
                 await sh("birthdays", "#menu-btn", '#menu [data-act="birthdays"]')
                 await sh("profile", "#menu-btn", '#menu [data-act="edit-bank"]')
                 await ctx.close()

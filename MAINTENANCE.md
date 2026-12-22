@@ -5,7 +5,6 @@
 - **12.30**: jendela siang hanya bila ada perbaikan mendesak; Claude menjadwalkan run sekali jalan khusus untuk itu (tidak ada tugas harian).
 - **Senin 00.00** (Minggu tengah malam, tugas "DATE-ssistant: pemeriksaan mingguan"): antrean + pemeriksaan menyeluruh + saran ke Fer.
 - Hindari: 07.45–08.15, 11.45–12.15, 17.45–18.15 (pengingat) dan Kamis 18.30–21.30 (DATE).
-- **Hari ada yang berulang tahun** (`select * from date.birthdays_on((now() at time zone 'Asia/Jakarta')::date)`): jangan deploy 23.55–00.10. Tugas 00.00 menunggu sampai 00.10 dulu, karena deploy membuat start dingin ±75 dtk tepat saat pesan ulang tahun dikirim.
 
 ## Status terpasang
 | Komponen | Versi | Sejak |
@@ -32,7 +31,7 @@ Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jende
 Setelah mengubah daftar command di `commands.ts`: panggil `/date/bot?setup=1` (header `x-cron-secret`, lihat `supabase/setup_cron.sql`).
 
 1. Pastikan commit sudah ada di `main` dan semua simulasi lulus (`tests/`).
-2. Deploy function `date` (verify_jwt **false**) berisi satu `index.ts` pembungkus yang mengimpor `api.ts`, `bot.ts`, `notify.ts`, `health.ts`, `backup.ts`, `birthday.ts` (rute `/date/birthday`) dari `https://raw.githubusercontent.com/scharfreudez/date-ssistant/<sha>/supabase/functions/date/`.
+2. Deploy function `date` (verify_jwt **false**) berisi satu `index.ts` pembungkus yang mengimpor `api.ts`, `bot.ts`, `notify.ts`, `health.ts`, `backup.ts` dari `https://raw.githubusercontent.com/scharfreudez/date-ssistant/<sha>/supabase/functions/date/`.
 3. Panggil `/date/health` (header `x-cron-secret` dari vault `date_cron_secret`) sampai 200; panggilan pertama bisa >60 dtk.
 4. Panggil `/date/notify` dengan `{"slot":"pagi","dry_run":true}`: harus 200 dan tidak mengirim pesan.
 5. Gagal → deploy ulang sha sebelumnya (lihat isi function sebelum deploy) dan laporkan.

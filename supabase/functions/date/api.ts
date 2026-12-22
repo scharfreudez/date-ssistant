@@ -10,7 +10,7 @@ import {
 } from "./core.ts";
 import { BillError, computeBill, type Line } from "./billing.ts";
 import { kasHandlers } from "./kas.ts";
-import { birthdayHandlers } from "./birthday.ts";
+import { birthdayHandlers, birthdaysSoon } from "./birthday.ts";
 import { invalidateSchedule, loadSchedule } from "./schedule.ts";
 import { esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, RUNTIME, tgPhoto, validateInitData } from "./telegram.ts";
 
@@ -81,8 +81,14 @@ export const handlers: Record<string, Handler> = {
       },
       lead: isLead(me) ? {
         pending_members: pendingMembers,
+        // Siapa yang sudah/belum menjawab kehadiran, untuk acara terdekat. Nama hanya untuk DL/CT.
+        attendance: s.events.filter((e) => new Date(e.starts_at).getTime() > Date.now() - 4 * 3600e3).map((e) => {
+          const rs = s.rsvps.filter((r) => r.event_id === e.id), of = (st: string) => rs.filter((r) => r.status === st).map((r) => ({ name: memberName(s.memberById.get(r.member_id)), reason: r.reason }));
+          return { id: e.id, title: e.title, starts_at: e.starts_at, hadir: of("hadir"), tidak: of("tidak"), belum: s.members.filter((m) => !rs.some((r) => r.member_id === m.id)).map((m) => ({ name: memberName(m) })) };
+        }),
         plan: plan && plan.needed ? { target: plan.target, label: plan.targetLabel } : null,
       } : null,
+      birthdays: await birthdaysSoon(me),
       me: {
         ...fullMember(me), bank_info: me.bank_info, theme: me.theme, is_lead: isLead(me), bank: bankLine(me),
         full_name: me.full_name, phone: me.phone, bank_name: me.bank_name, bank_account: me.bank_account, bank_holder: me.bank_holder, ewallet: me.ewallet,

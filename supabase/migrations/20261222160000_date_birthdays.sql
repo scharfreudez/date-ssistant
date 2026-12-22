@@ -1,4 +1,4 @@
--- Daftar ulang tahun anggota + pengingat jam 00.00 WIB. Hanya menambah tabel/fungsi; tidak mengubah data yang ada.
+-- Daftar ulang tahun anggota. Hanya menambah tabel; tidak mengubah data yang ada. Tidak ada pengingat bot (sudah ada di myJPCC).
 -- Repo ini publik: JANGAN menulis nama atau tanggal lahir asli di sini. Datanya diisi langsung di database.
 create table date.birthdays (
   id         uuid primary key default gen_random_uuid(),
@@ -13,17 +13,3 @@ create table date.birthdays (
 );
 alter table date.birthdays enable row level security;
 revoke all on date.birthdays from anon, authenticated;
-
--- Siapa yang berulang tahun pada tanggal d. Lahir 29 Feb dirayakan 28 Feb di tahun bukan kabisat.
-create function date.birthdays_on(d date) returns setof date.birthdays
-language sql stable set search_path = '' as $$
-  select b.* from date.birthdays b
-  where (b.month = extract(month from d) and b.day = extract(day from d))
-     or (b.month = 2 and b.day = 29 and extract(month from d) = 2 and extract(day from d) = 28 and extract(month from d + 1) = 3)
-  order by b.name;
-$$;
-revoke all on function date.birthdays_on(date) from public, anon, authenticated;
-
-alter table date.notification_log drop constraint notification_log_slot_check;
-alter table date.notification_log add constraint notification_log_slot_check
-  check (slot in ('pagi','siang','sore','plan','plan_sore','klaim','ultah'));

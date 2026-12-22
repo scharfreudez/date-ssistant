@@ -393,19 +393,25 @@
     const sel = $(`#tabs [data-tab="${state.tab}"]`);
     if (sel) sel.scrollIntoView({ block: "nearest", inline: "center" });
   }
-  const HDR_ACTION = {
-    events: () => lead() && ["+ Acara", "new-event"],
-    duties: () => lead() && ["+ Jadwal", "new-duty"],
-    money: () => ["+ Tagihan", "new-money"],
-    notes: () => ["+ Catatan", "open-note"],
-  };
+  /** Tombol + di kanan bawah: semua yang bisa ditambah, dari halaman mana pun. */
+  function addSheet() {
+    const it = [
+      state.kas && ["claim-new", "Klaim ke kas", "Snack, kue, atau belanja lain yang sudah kamu bayar"],
+      ["new-split", "Tagihan dari teks", "Tempel nama, nominal, dan pesanannya"],
+      ["new-receipt", "Tagihan dari struk", "Isi item satu per satu, lalu pilih punya siapa"],
+      ["new-bill", "Tagihan nominal per orang", "Patungan kado atau piutang"],
+      ["add-pay", "Bayar tagihan", "Pilih tagihan, lalu kirim bukti transfer"],
+      ["open-note", "Catatan pribadi", "Hanya kamu yang bisa melihat"],
+      lead() && ["new-event", "Acara", "DATE offline, online, atau hangout"],
+      lead() && ["new-duty", "Jadwal tugas", "Firman dan konsumsi"],
+    ].filter(Boolean);
+    openSheet("Tambah", `<div class="menu-list">${it.map(([a, t, d]) => `<button class="mi" data-act="${a}"><span>${t}<br><span class="meta">${d}</span></span><span aria-hidden="true">›</span></button>`).join("<hr>")}</div>`);
+  }
   function renderHeader() {
     const m = me();
     $("#who-name").textContent = m ? m.name : "";
     $("#who-role").textContent = m ? ROLE[m.role] : "";
-    const a = HDR_ACTION[state.tab] && HDR_ACTION[state.tab]();
-    const b = $("#hdr-action");
-    if (a) { b.hidden = false; b.textContent = a[0]; b.dataset.act = a[1]; } else b.hidden = true;
+$("#fab").hidden = !m || !!(state.home && state.home.gate);
   }
 
   async function show(tab, { reload = true } = {}) {
@@ -558,7 +564,7 @@
     const upcoming = evs.filter((e) => !isPast(e));
     const past = evs.filter(isPast).reverse();
     let h = `<div class="group-title">Akan datang</div>`;
-    h += upcoming.length ? upcoming.map(eventCard).join("") : `<div class="card empty">Belum ada acara terjadwal.${lead() ? " Buat lewat tombol + Acara." : ""}</div>`;
+    h += upcoming.length ? upcoming.map(eventCard).join("") : `<div class="card empty">Belum ada acara terjadwal.${lead() ? " Buat lewat tombol + di kanan bawah." : ""}</div>`;
     if (past.length) {
       h += `<div class="group-title">30 hari terakhir <button class="btn link" data-act="toggle-past">${state.showPast ? "Sembunyikan" : "Tampilkan"}</button></div>`;
       if (state.showPast) h += past.map(eventCard).join("");
@@ -750,7 +756,8 @@
       ["Saya mau ubah kehadiran", "Tekan lagi <b>✅ Hadir</b> atau <b>Tidak bisa</b> di kartu acara. Bisa diubah kapan saja sebelum acara."],
       ["Saya tidak bisa bertugas", "Buka tab Jadwal → <b>🔄 Cari pengganti</b> → pilih orang yang sudah kamu mintai tolong. Dia dapat pesan di bot dan tugasnya pindah setelah dia menekan <b>Saya ambil</b>. Kalau cuma mau memberi tahu DL/CT, tekan <b>Tidak bisa</b>."],
       ["Bot tidak mengirim pesan ke saya", "Buka bot DATE-ssistant di Telegram dan tekan <b>Start</b>, lalu di menu ⋯ pastikan <b>Pengingat</b> menyala dan notifikasi bot sudah aktif. Cek juga chat bot tidak di-mute."],
-      ["Kapan saya dapat pengingat?", "Jam 08.00, 12.00 dan 18.00 WIB, tetapi hanya kalau ada yang perlu kamu tindak lanjuti (konfirmasi hadir, tugas, outstanding). Pengingat uang hanya tanggal 25 dan 1."],
+      ["Bisa lewat chat bot saja?", "Bisa. Di chat bot ketik <b>/</b> untuk melihat daftar command, misalnya /hadir, /jadwal, /bayar, /klaim, dan /tagihan. Ketik /bantuan untuk caranya."],
+      ["Kapan saya dapat pengingat?", "Jam 08.00, 12.00 dan 18.00 WIB, tetapi hanya kalau ada yang perlu kamu tindak lanjuti (konfirmasi hadir, tugas, outstanding). Pengingat tagihan hanya tanggal 25 dan 1. Klaim kas dan yang masih menunggu keputusanmu diingatkan tiap 08.00."],
       ["Nama saya tidak dikenali di jadwal", "Nama di Google Sheet dicocokkan dengan nama Telegram-mu. Kalau salah atau tidak cocok, kabari DL/CT supaya alias namanya ditambahkan."],
       ["Resolusi tahunan itu apa?", "Fitur tambahan di menu ⋯. Resolusi yang sudah kamu tetapkan otomatis disalin ke Notes pribadimu dan tidak terhapus."],
     ];
@@ -874,33 +881,38 @@
   /** Yang menunggu tindakan saya: bayar klaim, jawab transfer, perbaiki, atau jalankan yang masih ditahan. */
   function kasTodo() {
     const k = state.kas;
-    if (!k) return { pay: [], mine: [], drafts: [] };
+    if (!k) return { pay: [], mine: [], drafts: [], approvals: [] };
     return {
       pay: k.holder.me ? k.claims.filter((c) => c.status === "submitted" || c.status === "not_received") : [],
-      mine: k.claims.filter((c) => c.mine && ["review", "needs_fix", "paid"].includes(c.status)), drafts: k.drafts,
+      mine: k.claims.filter((c) => (c.mine && ["review", "needs_fix"].includes(c.status)) || c.to_confirm),
+      drafts: k.drafts.filter((d) => d.status !== "waiting"), approvals: k.approvals || [],
     };
   }
-  const kasTodoCount = () => { const t = kasTodo(); return t.pay.length + t.mine.length + t.drafts.length; };
+  const kasTodoCount = () => { const t = kasTodo(); return t.pay.length + t.mine.length + t.drafts.length + t.approvals.length; };
   function claimCard(c) {
     const todoPay = state.kas.holder.me && (c.status === "submitted" || c.status === "not_received");
     let a = "";
     if (c.mine && c.status === "review") a = `<button class="btn primary" data-act="claim-review" data-id="${c.id}">Cek dan jalankan</button>`;
     else if (c.mine && c.status === "needs_fix") a = `<button class="btn primary" data-act="claim-edit" data-id="${c.id}">Perbaiki klaim</button>`;
-    else if (c.mine && c.status === "paid") a = `<button class="btn primary" data-act="claim-ok" data-id="${c.id}" data-fx="stamp">Sudah masuk</button><button class="btn" data-act="claim-no" data-id="${c.id}" data-fx="shake">Belum masuk</button>`;
+    else if (c.to_confirm) a = `<button class="btn primary" data-act="claim-ok" data-id="${c.id}" data-fx="stamp">Sudah masuk</button><button class="btn" data-act="claim-no" data-id="${c.id}" data-fx="shake">Belum masuk</button>`;
     if (todoPay) a = `<button class="btn primary" data-act="claim-pay" data-id="${c.id}">Cek dan bayar</button>`;
     return `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills">${claimPill(c.status)}</div>
         <div class="title">${c.mine ? "" : esc(c.claimant_name) + ": "}${esc(c.title)}</div>
+        ${c.payee_self ? "" : `<div class="meta">Dibayarkan ke ${esc(c.payee_label)}</div>`}
         ${c.status === "needs_fix" && c.reason ? `<div class="meta late">“${esc(c.reason)}”</div>` : ""}</div><div class="amount">${rp(c.amount)}</div></div>
       <div class="actions">${a}<button class="btn link" data-act="claim-img" data-id="${c.id}">Struk</button>${c.has_payout ? `<button class="btn link" data-act="claim-img" data-id="${c.id}" data-which="payout">Bukti transfer</button>` : ""}
         ${c.mine && ["review", "needs_fix", "submitted"].includes(c.status) ? `<button class="btn link danger-text" data-act="claim-cancel" data-id="${c.id}">Batalkan</button>` : ""}</div></div>`;
   }
-  const draftCard = (d) => `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill warn">Ditahan, belum dijalankan</span></div>
-      <div class="title">${esc(d.title)}</div><div class="meta">${KIND[d.kind]}</div></div><div class="amount">${rp(d.total)}</div></div>
-    <div class="actions"><button class="btn primary" data-act="draft-review" data-id="${d.id}">Cek dan jalankan</button></div></div>`;
+  const draftCard = (d) => `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill warn">${d.status === "waiting" ? "Menunggu persetujuan penerima" : "Ditahan, belum dijalankan"}</span></div>
+      <div class="title">${esc(d.title)}</div><div class="meta">${KIND[d.kind]}${d.status === "waiting" ? `, menunggu ${esc(d.creditor_name)}` : ""}</div>${d.reason && d.status !== "waiting" ? `<div class="meta late">“${esc(d.reason)}”</div>` : ""}</div><div class="amount">${rp(d.total)}</div></div>
+    <div class="actions">${d.status === "waiting" ? `<button class="btn link danger-text" data-act="draft-cancel" data-id="${d.id}">Batalkan</button>` : `<button class="btn primary" data-act="draft-review" data-id="${d.id}">Cek dan jalankan</button>`}</div></div>`;
+  const approvalCard = (d) => `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill accent">Perlu persetujuanmu</span></div>
+      <div class="title">${esc(d.title)}</div><div class="meta">Dihitungkan ${esc(d.by)}, ditransfer ke kamu</div></div><div class="amount">${rp(d.total)}</div></div>
+    <div class="actions"><button class="btn primary" data-act="draft-answer" data-id="${d.id}">Cek dan setujui</button></div></div>`;
   function kasTodoHtml() {
     const t = kasTodo();
     return (t.pay.length ? `<div class="group-title">Klaim perlu kamu bayar</div>` + t.pay.map(claimCard).join("") : "")
-      + (t.mine.length || t.drafts.length ? `<div class="group-title">Perlu kamu selesaikan</div>` + t.mine.map(claimCard).join("") + t.drafts.map(draftCard).join("") : "");
+      + (t.approvals.length || t.mine.length || t.drafts.length ? `<div class="group-title">Perlu kamu selesaikan</div>` + t.approvals.map(approvalCard).join("") + t.mine.map(claimCard).join("") + t.drafts.map(draftCard).join("") : "");
   }
   function claimsHtml() {
     const k = state.kas, t = new Set([...kasTodo().pay, ...kasTodo().mine].map((c) => c.id)), rest = k.claims.filter((c) => !t.has(c.id));
@@ -932,7 +944,7 @@
   function claimReviewSheet({ claim: c, review: r }) {
     const self = state.kas.holder.me;
     reviewSheet("Cek akhir klaim", `<div class="card" style="box-shadow:none;background:var(--surface2)"><div class="row between"><b>${esc(c.title)}</b><b>${rp(c.amount)}</b></div>
-        ${c.budget ? `<div class="meta">Budget ${rp(c.budget)}</div>` : ""}<div class="meta">Diganti ke ${esc(state.kas.my_bank || "rekening belum diisi")}</div>
+        ${c.budget ? `<div class="meta">Budget ${rp(c.budget)}</div>` : ""}<div class="meta">Dibayarkan ke ${c.payee_self ? esc(state.kas.my_bank || "rekening belum diisi") : `${esc(c.payee_label)}${c.bank ? ` (${esc(c.bank)})` : ""}`}</div>
         <button class="btn link" data-act="claim-img" data-id="${c.id}">Lihat struk</button></div>`, r, `Jalankan klaim ${rp(c.amount)}`, {
       run: async (checked) => { await api("claims.run", { id: c.id, checked }); state.moneySeg = "claims"; return self ? "Klaim masuk ke daftar bayarmu" : `Terkirim ke ${state.kas.holder.name}`; },
       edit: () => claimSheet(c), cancel: () => api("claims.cancel", { id: c.id }),
@@ -948,20 +960,27 @@
       <label class="field" id="cl-ev"><span>Acara</span><select id="cl-event">${evs.map((e) => `<option value="${e.id}" ${c && c.event_id === e.id ? "selected" : ""}>${esc(e.title)}${e.starts_at ? `, ${fmt(e.starts_at, false)}` : ""}</option>`).join("")}</select></label>
       <label class="field" id="cl-ti"><span id="cl-tl"></span><input type="text" id="cl-title" maxlength="100" value="${c && c.category !== "snack" ? esc(c.title.replace(/^Kue ulang tahun /, "")) : ""}"/></label>
       <label class="field"><span>Total di struk (Rp)</span><input type="text" inputmode="numeric" id="cl-amt" value="${c ? Number(c.amount).toLocaleString("id-ID") : ""}" placeholder="0"/></label>
+      <label class="field"><span>Dibayarkan ke</span><select id="cl-payee"><option value="self">Rekening saya</option>
+        ${(state.kas.payees || []).filter((p) => p.id !== me().id).map((p) => `<option value="${p.id}" ${c && !c.payee_self && c.payee_id === p.id ? "selected" : ""}>${esc(p.name)}${p.has_bank ? "" : " (rekening belum diisi)"}</option>`).join("")}
+        <option value="other" ${c && c.payee_other ? "selected" : ""}>Rekening lain, ketik sendiri</option></select></label>
+      <div id="cl-other"><div class="two"><label class="field"><span>Bank</span><input type="text" id="cl-bank" maxlength="60" value="${c ? esc(c.payee_bank || "") : ""}"/></label>
+        <label class="field"><span>No. rekening</span><input type="text" inputmode="numeric" id="cl-acc" maxlength="40" value="${c ? esc(c.payee_account || "") : ""}"/></label></div>
+        <label class="field"><span>Atas nama</span><input type="text" id="cl-hold" maxlength="120" value="${c ? esc(c.payee_name || "") : ""}"/></label></div>
       ${imagePicker(null, c ? "Foto struk (kosongkan kalau tidak diganti)" : "Foto atau screenshot struk")}
       <label class="field" style="margin-top:12px"><span>Catatan (opsional)</span><input type="text" id="cl-note" maxlength="300" value="${c ? esc(c.note || "") : ""}"/></label>
       <button class="btn primary block" id="cl-go">Cek dulu</button>`, (el) => {
       const draw = () => {
         $$("[data-cat]", el).forEach((b) => b.setAttribute("aria-pressed", b.dataset.cat === cat));
-        $("#cl-ev", el).hidden = cat !== "snack"; $("#cl-ti", el).hidden = cat === "snack"; $("#cl-tl", el).textContent = LB[cat] || "";
+        $("#cl-ev", el).hidden = cat !== "snack"; $("#cl-ti", el).hidden = cat === "snack"; $("#cl-tl", el).textContent = LB[cat] || ""; $("#cl-other", el).hidden = $("#cl-payee", el).value !== "other";
       };
+      $("#cl-payee", el).onchange = draw;
       draw(); bindPicker(el, (f) => { file = f; }); bindMoney($("#cl-amt", el));
       el.querySelector(".chips").onclick = (e) => { const b = e.target.closest("[data-cat]"); if (b) { cat = b.dataset.cat; draw(); } };
       $("#cl-go", el).onclick = () => act(async () => {
         if (cat === "snack" && !evs.length) throw new Error("Belum ada acara yang bisa dipilih. Pakai pilihan Lainnya.");
         if (!file && !c) throw new Error("Lampirkan foto atau screenshot struk.");
         const fd = new FormData();
-        Object.entries({ action: "claims.save", id: c ? c.id : "", category: cat, event_id: $("#cl-event", el).value, title: $("#cl-title", el).value, amount: num($("#cl-amt", el)), note: $("#cl-note", el).value })
+        Object.entries({ action: "claims.save", id: c ? c.id : "", category: cat, event_id: $("#cl-event", el).value, title: $("#cl-title", el).value, amount: num($("#cl-amt", el)), payee: $("#cl-payee", el).value, payee_bank: $("#cl-bank", el).value, payee_account: $("#cl-acc", el).value, payee_name: $("#cl-hold", el).value, note: $("#cl-note", el).value })
           .forEach(([k, v]) => fd.append(k, v));
         if (file) { fd.append("file", file); fd.append("hash", file.srcHash || ""); }
         claimReviewSheet(await apiForm(fd)); load.kas().then(rerender).catch(() => {});
@@ -973,7 +992,7 @@
         ${c.budget && c.amount > c.budget ? `<div class="meta late">${rp(c.amount - c.budget)} di atas budget</div>` : ""}${c.note ? `<div class="meta">“${esc(c.note)}”</div>` : ""}
         <button class="btn link" data-act="claim-img" data-id="${c.id}">Lihat struk</button>
         <div class="row between" style="margin-top:8px"><span class="big-number">${rp(c.amount)}</span><button class="btn sm" data-act="copy" data-text="${c.amount}">Salin</button></div>
-        <div class="row between" style="margin-top:10px"><span class="grow">${esc(c.bank || "Rekening belum diisi")}</span>${c.bank ? `<button class="btn sm" data-act="copy" data-text="${esc(c.bank)}">Salin</button>` : ""}</div></div>
+        <div class="row between" style="margin-top:10px"><span class="grow">${esc(c.bank || "Rekening belum diisi")}${c.payee_self ? "" : `<br><span class="pill ${c.payee_other ? "warn" : "accent"}">${c.payee_other ? "Rekening diketik sendiri, cek nomornya" : "Bukan rekening pengaju"}</span>`}</span>${c.bank ? `<button class="btn sm" data-act="copy" data-text="${esc(c.bank)}">Salin</button>` : ""}</div></div>
       ${imagePicker(null, "Bukti transfer")}
       <button class="btn primary block" id="pc-go" disabled>Setujui dan kirim bukti</button>
       ${c.status === "submitted" ? `<label class="field" style="margin-top:20px"><span>Ada yang salah? Tulis alasannya</span><input type="text" id="pc-why" maxlength="300" placeholder="mis. struk tidak jelas"/></label>
@@ -982,7 +1001,7 @@
       bindPicker(el, (f) => { file = f; $("#pc-go", el).disabled = false; });
       $("#pc-go", el).onclick = () => act(async () => {
         const fd = new FormData(); fd.append("action", "claims.pay"); fd.append("id", c.id); fd.append("file", file);
-        await apiForm(fd); hapticN("success"); closeSheet(); toast(c.mine ? "Tercatat di laporan kas" : `Bukti terkirim ke ${c.claimant_name}`); await reloadAll("bills", "home");
+        await apiForm(fd); hapticN("success"); closeSheet(); toast(c.mine ? "Tercatat di laporan kas" : `Bukti terkirim ke ${c.payee_other ? c.claimant_name : c.payee_label}`); await reloadAll("bills", "home");
       });
       const back = $("#pc-back", el);
       if (back) back.onclick = () => act(async () => { await api("claims.return", { id: c.id, reason: $("#pc-why", el).value }); closeSheet(); toast("Dikembalikan untuk diperbaiki"); await reloadAll("bills", "home"); });
@@ -1013,7 +1032,7 @@
       <div class="actions" id="sp-tools" style="margin:0 0 14px"><button class="btn sm" id="sp-names">Isi nama anggota</button><button class="btn sm" id="sp-ai">Salin perintah untuk AI</button></div>
       <div class="two"><label class="field"><span>Total seharusnya (Rp)</span><input type="text" inputmode="numeric" id="sp-total" value="${d && d.total ? Number(d.total).toLocaleString("id-ID") : ""}"/></label>
         <label class="field"><span>Transfer sebelum</span><input type="date" id="sp-due" value="${d ? d.due_date || "" : ""}"/></label></div>
-      ${lead() ? `<label class="field" id="sp-crw"><span>Transfer ke</span><select id="sp-cr">${members.map((x) => `<option value="${x.id}" ${x.id === (d ? d.creditor_id : m.id) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
+      <label class="field" id="sp-crw"><span>Transfer ke</span><select id="sp-cr">${members.map((x) => `<option value="${x.id}" ${x.id === (d ? d.creditor_id : m.id) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
       ${imagePicker(null, "Struk atau screenshot hitungan (opsional)")}
       <button class="btn primary block" id="sp-go" style="margin-top:12px">Cek dulu</button>`, (el) => {
       const t = $("#sp-text", el), total = $("#sp-total", el);
@@ -1047,14 +1066,26 @@
       });
     });
   }
-  function draftReviewSheet(d) {
-    const r = d.review, n = r.rows.filter((x) => !x.own).length;
-    reviewSheet("Cek akhir tagihan", `<div class="card" style="box-shadow:none;background:var(--surface2)"><b>${esc(d.title)}</b><div class="meta">Transfer ke ${esc(d.creditor_name)}${d.due_date ? `, sebelum ${fmtD(d.due_date)}` : ""}</div>
+  const splitCard = (d, r) => `<div class="card" style="box-shadow:none;background:var(--surface2)"><b>${esc(d.title)}</b><div class="meta">Transfer ke ${esc(d.creditor_name)}${d.due_date ? `, sebelum ${fmtD(d.due_date)}` : ""}</div>
       ${r.rows.map((x) => `<div class="row between split-row"><span class="grow">${esc(x.member || x.name)}${x.member && x.member.toLowerCase() !== x.name.toLowerCase() ? ` <span class="meta">(tertulis ${esc(x.name)})</span>` : ""}
         ${x.flag ? `<span class="pill danger">${esc(x.flag)}</span>` : x.own ? `<span class="meta">tidak ditagih</span>` : ""}${x.detail ? `<div class="meta">${esc(x.detail)}</div>` : ""}</span><b>${rp(x.amount)}</b></div>`).join("")}
-      <div class="row between split-row"><b>Jumlah</b><b>${rp(r.sum)}</b></div></div>`, r, `Jalankan, tagih ${n} orang`, {
-      run: async (checked) => { const x = await api("drafts.run", { id: d.id, checked }); state.moneySeg = "managed"; return `${x.count} tagihan dibuat`; },
+      <div class="row between split-row"><b>Jumlah</b><b>${rp(r.sum)}</b></div></div>`;
+  function draftReviewSheet(d) {
+    const r = d.review, n = r.rows.filter((x) => !x.own).length;
+    reviewSheet("Cek akhir tagihan", splitCard(d, r), r, !lead() && d.creditor_id !== me().id ? `Minta persetujuan ${esc(d.creditor_name)}` : `Jalankan, tagih ${n} orang`, {
+      run: async (checked) => { const x = await api("drafts.run", { id: d.id, checked }); state.moneySeg = "managed"; return x.waiting ? `Menunggu persetujuan ${x.creditor_name}` : `${x.count} tagihan dibuat`; },
       edit: () => act(() => splitSheet(d)), cancel: () => api("drafts.cancel", { id: d.id }),
+    });
+  }
+
+  /** Penerima menyetujui tagihan yang dihitungkan orang lain. */
+  async function answerSheet(id) {
+    const { draft: d } = await api("drafts.peek", { id }), r = d.review;
+    openSheet("Setujui tagihan", `<div class="meta" style="margin-bottom:12px">Dihitungkan ${esc(d.by)}. Yang lain baru ditagih setelah kamu setuju.</div>${issuesHtml(r)}${splitCard(d, r)}
+      <button class="btn primary block" id="an-ok" ${r.can_run ? "" : "disabled"}>Setuju, kirim tagihannya</button>
+      <label class="field" style="margin-top:20px"><span>Belum benar? Tulis apa yang perlu diubah</span><input type="text" id="an-why" maxlength="300"/></label><button class="btn" id="an-no">Kembalikan ke ${esc(d.by)}</button>`, (el) => {
+      const go = (accept) => act(async () => { const x = await api("drafts.answer", { id, accept, reason: $("#an-why", el).value }); hapticN("success"); closeSheet(); toast(accept ? `${x.count} tagihan dibuat` : "Dikembalikan"); await reloadAll("bills", "home"); });
+      $("#an-ok", el).onclick = () => go(true); $("#an-no", el).onclick = () => go(false);
     });
   }
 
@@ -1067,7 +1098,7 @@
         <button class="btn sm" data-act="kas-report" data-month="${step(1)}" aria-label="Bulan berikutnya" ${r.month >= todayYMD().slice(0, 7) ? "disabled" : ""}>›</button></div>
       <div class="card"><div class="meta">Saldo akhir</div><div class="big-number">${rp(r.closing)}</div>${line("Saldo awal", rp(r.opening))}${line("Uang masuk", "+ " + rp(r.in))}${line("Uang keluar", "− " + rp(r.out))}</div>
       <div class="group-title">Uang masuk</div><div class="card">${r.income.map((i) => line(`${esc(i.title)}<div class="meta">${i.count} orang</div>`, rp(i.amount))).join("") || `<span class="meta">Belum ada.</span>`}</div>
-      <div class="group-title">Uang keluar</div><div class="card">${r.expenses.map((x) => `${line(`${esc(x.title)}<div class="meta">${fmtD(x.day)}, ${esc(x.who)}${x.over ? ` · <span class="late">${rp(x.over)} di atas budget</span>` : ""}</div>`, rp(x.amount))}
+      <div class="group-title">Uang keluar</div><div class="card">${r.expenses.map((x) => `${line(`${esc(x.title)}<div class="meta">${fmtD(x.day)}, ${esc(x.who)}${x.payee ? `, dibayarkan ke ${esc(x.payee)}` : ""}${x.over ? ` · <span class="late">${rp(x.over)} di atas budget</span>` : ""}</div>`, rp(x.amount))}
         <button class="btn link" data-act="claim-img" data-id="${x.id}">Lihat struk</button>`).join("") || `<span class="meta">Belum ada.</span>`}</div>
       ${r.dues.length ? `<div class="group-title">Iuran, status saat ini</div><div class="card">${r.dues.map((x) => line(`${esc(x.title)}${x.unpaid && x.unpaid.length ? `<div class="meta">Belum: ${esc(x.unpaid.join(", "))}</div>` : ""}`, `${x.paid} dari ${x.total}`)).join("")}</div>` : ""}
       <div class="meta">Dipegang ${esc(r.holder)}. Struk pengeluaran bisa dibuka semua anggota.</div>`);
@@ -1137,7 +1168,7 @@
         ${p.note ? `<div class="meta pre" style="margin-top:6px">“${esc(p.note)}”</div>` : ""}
         <div class="actions"><button class="btn primary" data-act="proof" data-pay="${p.id}">Cek bukti &amp; approve</button></div></div>`).join("");
     } else {
-      if (!b.managed.length) h += `<div class="card empty">Belum ada tagihan. Buat lewat tombol + Tagihan.</div>`;
+      if (!b.managed.length) h += `<div class="card empty">Belum ada tagihan. Buat lewat tombol + di kanan bawah.</div>`;
       h += b.managed.map((bill) => {
         const total = bill.items.reduce((a, i) => a + Number(i.amount), 0);
         const got = bill.items.filter((i) => i.status === "paid").reduce((a, i) => a + Number(i.amount), 0);
@@ -1462,16 +1493,6 @@
     });
   }
 
-  /** Pilih jenis tagihan baru. */
-  function newMoneySheet() {
-    openSheet("Buat tagihan", `
-      <button class="btn block primary" data-act="new-receipt">🧾 Bill dari struk (per item)</button>
-      <div class="meta" style="margin:6px 4px 14px">Makan/main bareng: isi item struk, ketuk punya siapa, service &amp; pajak dibagi otomatis.</div>
-      <button class="btn block" data-act="new-split">📋 Dari teks atau hasil hitungan AI</button>
-      <div class="meta" style="margin:6px 4px 14px">Tempel nama, nominal, dan pesanannya. Yang dobel atau salah dicek dulu sebelum dikirim.</div>
-      <button class="btn block" data-act="new-bill">💸 Nominal per orang</button>
-      <div class="meta" style="margin:6px 4px 0">Patungan kado atau piutang dengan nominal yang sudah jelas.</div>`);
-  }
 
   async function newBillSheet() {
     const members = state.members || await load.members();
@@ -1633,7 +1654,7 @@
       <div class="row between"><div class="title ellipsis grow">${n.pinned ? "📌 " : ""}${esc(n.title || "Tanpa judul")}</div>
         <span class="meta">${new Date(n.updated_at).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</span></div>
       ${n.body ? `<div class="meta" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(n.body)}</div>` : ""}</div>`).join("")
-      : `<div class="card empty">${q ? "Tidak ada yang cocok." : "Belum ada catatan. Buat lewat tombol + Catatan."}</div>`;
+      : `<div class="card empty">${q ? "Tidak ada yang cocok." : "Belum ada catatan. Buat lewat tombol + di kanan bawah."}</div>`;
     return h;
   };
   function noteSheet(note) {
@@ -1825,7 +1846,6 @@
       case "mark-paid":
         if (!(await confirmBox("Tandai lunas karena dibayar tunai (tanpa bukti transfer)?"))) return;
         return act(async () => { await api("items.mark_paid", { id }); hapticN("success"); toast("Tercatat lunas (tunai)"); await reloadAll("home", "bills"); });
-      case "new-money": return newMoneySheet();
       case "new-receipt": closeSheet(); return act(receiptSheet);
       case "delete-bill":
         if (!(await confirmBox("Hapus tagihan ini? Semua yang ditagih akan hilang dari daftar."))) return;
@@ -1833,6 +1853,12 @@
       case "new-bill": closeSheet(); return act(newBillSheet);
       case "new-split": closeSheet(); return act(() => splitSheet());
       case "draft-review": return act(async () => draftReviewSheet((await api("drafts.get", { id })).draft));
+      case "draft-answer": return act(() => answerSheet(id));
+      case "draft-cancel":
+        if (!(await confirmBox("Batalkan tagihan ini?"))) return;
+        return act(async () => { await api("drafts.cancel", { id }); toast("Dibatalkan"); await reloadAll("bills", "home"); });
+      case "add": return addSheet();
+      case "add-pay": closeSheet(); state.moneySeg = "pay"; return show("money");
       case "claim-new": return claimSheet();
       case "claim-edit": return claimSheet(state.kas.claims.find((c) => c.id === id));
       case "claim-review": return act(async () => claimReviewSheet(await api("claims.review", { id })));

@@ -62,7 +62,7 @@ async function parseEventInput(b: Body) {
   };
 }
 
-const handlers: Record<string, Handler> = {
+export const handlers: Record<string, Handler> = {
   // ---------- beranda / profil ----------
   async home(me) {
     const s = await snapshot();
@@ -1067,7 +1067,7 @@ async function notifyDebtors(bill: Bill, debts: { member_id?: string; debtor_id?
   }
 }
 
-Object.assign(handlers, kasHandlers({ pickCreditor, notifyDebtors }));
+Object.assign(handlers, kasHandlers({ notifyDebtors }));
 
 export async function handleApi(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });

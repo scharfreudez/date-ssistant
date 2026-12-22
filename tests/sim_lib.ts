@@ -2,11 +2,12 @@ export const realFetch = globalThis.fetch;
 export const tg: { method: string; body: any }[] = [];
 globalThis.fetch = (async (input: any, init?: any) => {
   const url = String(input instanceof Request ? input.url : input);
+  if (url.startsWith("https://api.telegram.org/file/")) return new Response(new TextEncoder().encode(url.split("/").pop()!)); // isi foto = nama file
   if (url.startsWith("https://api.telegram.org/")) {
     let body: any = {}; try { body = typeof init?.body === "string" ? JSON.parse(init.body) : {}; } catch { /**/ }
     tg.push({ method: url.split("/").pop()!, body });
     if ((globalThis as any).__tgFail?.has(body?.chat_id)) return new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }));
-    return new Response(JSON.stringify({ ok: true, result: { username: "date_test_bot" } }));
+    return new Response(JSON.stringify({ ok: true, result: { username: "date_test_bot", file_path: `photos/${body?.file_id ?? "x"}` } }));
   }
   if (url.startsWith("https://docs.google.com/spreadsheets/")) { // Google Sheet palsu: atur lewat globalThis.__sheet
     const sh = (globalThis as any).__sheet ?? { status: 200, body: "", type: "text/csv" };

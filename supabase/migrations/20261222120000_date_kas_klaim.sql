@@ -11,6 +11,11 @@ create table date.claims (
   amount        bigint not null check (amount > 0 and amount <= 100000000),
   budget        bigint check (budget >= 0),
   note          text check (length(note) <= 300),
+  -- Penerima uang: anggota (payee_id), atau rekening lain yang diketik (payee_id kosong).
+  payee_id      uuid references date.members(id),
+  payee_name    text check (length(payee_name) <= 120),
+  payee_bank    text check (length(payee_bank) <= 60),
+  payee_account text check (length(payee_account) <= 40),
   receipt_path  text not null,
   receipt_hash  text check (length(receipt_hash) <= 64),
   status        text not null default 'review'
@@ -21,8 +26,10 @@ create table date.claims (
   created_at    timestamptz not null default now(),
   submitted_at  timestamptz,
   paid_at       timestamptz,
-  closed_at     timestamptz
+  closed_at     timestamptz,
+  check (payee_id is not null or (payee_name is not null and payee_bank is not null and payee_account is not null))
 );
+create index claims_payee_idx on date.claims (payee_id);
 create index claims_claimant_idx on date.claims (claimant_id);
 create index claims_event_idx on date.claims (event_id);
 create index claims_paid_by_idx on date.claims (paid_by);
@@ -43,7 +50,8 @@ create table date.bill_drafts (
   rows          text not null,
   shot_path     text,
   shot_hash     text check (length(shot_hash) <= 64),
-  status        text not null default 'review' check (status in ('review','sent','cancelled')),
+  status        text not null default 'review' check (status in ('review','waiting','sent','cancelled')), -- waiting = menunggu persetujuan penerima
+  reason        text check (length(reason) <= 300),
   bill_id       uuid references date.bills(id) on delete set null,
   created_at    timestamptz not null default now(),
   decided_at    timestamptz
@@ -52,10 +60,19 @@ create index bill_drafts_created_by_idx on date.bill_drafts (created_by);
 create index bill_drafts_creditor_idx on date.bill_drafts (creditor_id);
 create index bill_drafts_bill_idx on date.bill_drafts (bill_id);
 
+-- Percakapan command bot yang sedang berjalan (satu per anggota, kedaluwarsa 1 jam).
+create table date.bot_sessions (
+  member_id   uuid primary key references date.members(id) on delete cascade,
+  flow        text not null check (flow in ('tagihan','klaim','bayar')),
+  step        text not null,
+  data        text not null default '{}',
+  updated_at  timestamptz not null default now()
+);
+
 do $$
 declare t text;
 begin
-  foreach t in array array['claims','bill_drafts'] loop
+  foreach t in array array['claims','bill_drafts','bot_sessions'] loop
     execute format('alter table date.%I enable row level security', t);
     execute format('revoke all on date.%I from anon, authenticated', t);
   end loop;

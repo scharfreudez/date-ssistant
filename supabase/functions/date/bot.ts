@@ -1,5 +1,6 @@
 // Webhook Telegram bot: /start, /status, tombol RSVP, tombol konfirmasi transfer.
 // GET ?setup=<CRON_SECRET> => daftarkan webhook, menu button, dan daftar perintah.
+import { COMMANDS, handleCommand, handleCommandButton, sendHelp } from "./commands.ts";
 import { confirmClaim } from "./kas.ts";
 import {
   activeLeads, approveMember, buildReminder, dayLabel, respondSwap, decidePayment, db, eventsOnDay, isActive, isLead, loadRuntime, memberName, quickCreateWeekly, getMemberByTelegram, HttpError, pendingFor, respondDuty, rsvpFollowUp, sendTo,
@@ -19,11 +20,7 @@ async function setup(projectUrl: string, webhookSecret: string) {
       ? await tg("setChatMenuButton", { menu_button: { type: "web_app", text: "Buka App", web_app: { url: WEBAPP_URL } } })
       : { ok: false, description: "WEBAPP_URL belum di-set" },
     commands: await tg("setMyCommands", {
-      commands: [
-        { command: "start", description: "Daftar & buka DATE-ssistant" },
-        { command: "status", description: "Cek outstanding & acara yang belum dikonfirmasi" },
-        { command: "app", description: "Buka aplikasi" },
-      ],
+      commands: COMMANDS,
     }),
   };
 }
@@ -51,14 +48,11 @@ async function handleMessage(msg: any) {
     return;
   }
   if (text.startsWith("/start") || text.startsWith("/app")) {
-    await sendTo(me,
-      `Halo ${esc(me.first_name || "teman")}! 👋 Selamat datang di <b>DATE-ssistant</b>.\n\n` +
-        `Di sini kamu bisa:\n• konfirmasi kehadiran DATE / hangout\n• konfirmasi jadwal tugas (mis. konsumsi) & chat dengan partner tugas\n• lihat & bayar outstanding (patungan, kas)\n` +
-        `• tulis resolusi tahunan & personal notes\n\nPengingat otomatis jam 08.00, 12.00 & 18.00 WIB, hanya kalau ada yang perlu ditindaklanjuti.`,
-      markup);
+    await sendHelp(me, `Halo ${esc(me.first_name || "teman")}! 👋 Selamat datang di <b>DATE-ssistant</b>.\nPengingat otomatis jam 08.00, 12.00 & 18.00 WIB, hanya kalau ada yang perlu ditindaklanjuti.\n\n`);
     return;
   }
-  await sendTo(me, "Ketik /status untuk cek pengingat, atau buka app 👇", markup);
+  if (await handleCommand(me, msg)) return;
+  await sendTo(me, "Ketik /bantuan untuk melihat yang bisa dilakukan, atau buka app 👇", markup);
 }
 
 // deno-lint-ignore no-explicit-any
@@ -155,7 +149,10 @@ async function handleCallback(cq: any) {
       await answer(!res.changed ? "Sudah diproses sebelumnya" : accept ? "Tercatat sudah masuk ✅" : "Tercatat belum masuk");
       if (cq.message) await tg("editMessageReplyMarkup", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
     } else {
-      await answer("Tombol tidak dikenal");
+      const r = await handleCommandButton(me, type, id, val);
+      if (!r) return void await answer("Tombol tidak dikenal");
+      await answer(r.answer);
+      if (r.clear && cq.message) await tg("editMessageReplyMarkup", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
     }
   } catch (e) {
     await answer(e instanceof HttpError ? e.message : "Terjadi kesalahan", true);

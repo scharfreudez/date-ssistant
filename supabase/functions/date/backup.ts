@@ -7,7 +7,7 @@ import { loadRuntime } from "./core.ts";
 /** Urutan aman untuk restore (induk dulu). Harus memuat semua tabel di skema date. */
 export const BACKUP_TABLES = [
   "settings", "members", "events", "rsvps", "event_notes", "duties", "duty_assignees", "duty_messages",
-  "bills", "bill_lines", "bill_line_shares", "payments", "bill_items", "notes", "resolutions", "resolution_status", "notification_log", "member_aliases", "duty_swaps", "claims", "bill_drafts",
+  "bills", "bill_lines", "bill_line_shares", "payments", "bill_items", "notes", "resolutions", "resolution_status", "notification_log", "member_aliases", "duty_swaps", "claims", "bill_drafts", "bot_sessions",
 ];
 export const BACKUP_FORMAT = 1;
 
@@ -35,7 +35,7 @@ export async function handleBackup(req: Request): Promise<Response> {
     ...((tables.bill_items ?? []) as { proof_path: string | null }[]).map((i) => i.proof_path),
     ...((tables.payments ?? []) as { proof_path: string | null }[]).map((p) => p.proof_path),
     ...((tables.claims ?? []) as { receipt_path: string; payout_path: string | null }[]).flatMap((c) => [c.receipt_path, c.payout_path]),
-    ...((tables.bill_drafts ?? []) as { shot_path: string | null; status: string }[]).filter((x) => x.status === "review").map((x) => x.shot_path),
+    ...((tables.bill_drafts ?? []) as { shot_path: string | null; status: string }[]).filter((x) => (x.status === "review" || x.status === "waiting")).map((x) => x.shot_path),
     ...((tables.bills ?? []) as { receipt_path: string | null }[]).map((b) => b.receipt_path),
   ].filter(Boolean) as string[])];
   let proofs: { path: string; url: string | null }[] = [];

@@ -8,13 +8,13 @@ import { type PastBill, type PastClaim, type RawRow, reviewBill, reviewClaim, sp
 
 export type Claim = {
   id: string; claimant_id: string; category: "snack" | "kue" | "lain"; title: string; event_id: string | null; amount: number; budget: number | null;
-  note: string | null; receipt_path: string; receipt_hash: string | null; reason: string | null; payout_path: string | null; paid_by: string | null;
+  note: string | null; receipt_path: string; receipt_hash: string | null; payee_id: string | null; payee_name: string | null; payee_bank: string | null; payee_account: string | null; reason: string | null; payout_path: string | null; paid_by: string | null;
   status: "review" | "submitted" | "needs_fix" | "paid" | "not_received" | "done" | "cancelled";
   created_at: string; submitted_at: string | null; paid_at: string | null; closed_at: string | null;
 };
 type Draft = {
   id: string; created_by: string; kind: string; title: string; creditor_id: string; due_date: string | null; total: number; rows: string;
-  shot_path: string | null; shot_hash: string | null; status: "review" | "sent" | "cancelled"; bill_id: string | null; created_at: string;
+  shot_path: string | null; shot_hash: string | null; status: "review" | "waiting" | "sent" | "cancelled"; reason: string | null; bill_id: string | null; created_at: string;
 };
 const LIVE = ["submitted", "paid", "not_received", "done"]; // sudah dijalankan pengaju
 const OUT = ["paid", "not_received", "done"];               // uang sudah keluar dari kas
@@ -55,6 +55,10 @@ async function upload(file: unknown, folder: string): Promise<{ path: string; fi
 const drop = (path: string | null) => path ? storage.from(BUCKET).remove([path]).catch(() => {}) : null;
 
 // ---------- klaim ----------
+/** Yang menjawab "Sudah masuk": anggota penerima; untuk rekening lain, pengajunya. */
+const confirmerId = (c: Claim) => c.payee_id ?? c.claimant_id;
+const payeeText = (c: Claim, byId: Map<string, Member>) => c.payee_id ? bankLine(byId.get(c.payee_id)) : `${c.payee_bank} ${c.payee_account} a.n. ${c.payee_name}`;
+const payeeName = (c: Claim, byId: Map<string, Member>) => c.payee_id ? memberName(byId.get(c.payee_id)) : c.payee_name!;
 async function budgetFor(category: string, event: EventRow | null) {
   const c = await kasConf();
   if (category === "kue") return c.cake;
@@ -70,7 +74,8 @@ async function claimReview(c: Claim) {
     title: x.title, category: x.category, amount: x.amount, event_id: x.event_id, hash: x.receipt_hash, who: memberName(byId.get(x.claimant_id)),
     day: fmtDate(wibDay(x.created_at)), days_ago: (Date.now() - new Date(x.created_at).getTime()) / 864e5,
   }));
-  return reviewClaim({ category: c.category, amount: c.amount, event_id: c.event_id, hash: c.receipt_hash, budget: c.budget, hasBank: !!bankLine(byId.get(c.claimant_id)), others });
+  return reviewClaim({ category: c.category, amount: c.amount, event_id: c.event_id, hash: c.receipt_hash, budget: c.budget, others,
+    payee: { mode: !c.payee_id ? "other" : c.payee_id === c.claimant_id ? "self" : "member", name: payeeName(c, byId), text: payeeText(c, byId) ?? "", hasBank: !!payeeText(c, byId) } });
 }
 async function ownClaim(me: Member, id: unknown, status: string[]) {
   const c = must(await db.from("claims").select("*").eq("id", str(id, 64)).eq("claimant_id", me.id).maybeSingle()) as Claim | null;
@@ -87,7 +92,7 @@ async function move(id: string, from: string[], patch: Record<string, unknown>):
 export async function confirmClaim(id: string, me: Member, accept: boolean) {
   const c = must(await db.from("claims").select("*").eq("id", id).maybeSingle()) as Claim | null;
   if (!c) throw new HttpError(404, "Klaim tidak ditemukan.");
-  if (c.claimant_id !== me.id) throw new HttpError(403, "Hanya pengaju klaim yang bisa menjawab.");
+  if (confirmerId(c) !== me.id) throw new HttpError(403, "Hanya penerima uang yang bisa menjawab.");
   if (c.status !== "paid") return { claim: c, changed: false };
   const claim = await move(c.id, ["paid"], accept ? { status: "done", closed_at: new Date().toISOString() } : { status: "not_received" });
   const holder = await kasHolder();
@@ -95,6 +100,10 @@ export async function confirmClaim(id: string, me: Member, accept: boolean) {
     await sendTo(holder, accept
       ? `✅ ${esc(memberName(me))} sudah menerima <b>${rupiah(c.amount)}</b> untuk ${esc(c.title)}. Klaim selesai.`
       : `⚠️ ${esc(memberName(me))} belum menerima <b>${rupiah(c.amount)}</b> untuk ${esc(c.title)}. Cek lagi transfernya, lalu kirim ulang buktinya di app.`, accept ? undefined : btn("Cek klaim"));
+  }
+  if (c.claimant_id !== me.id && c.claimant_id !== holder.id) {
+    const who = must(await db.from("members").select("*").eq("id", c.claimant_id).single()) as Member;
+    await sendTo(who, `${accept ? "✅" : "⚠️"} ${esc(memberName(me))} ${accept ? "sudah" : "belum"} menerima <b>${rupiah(c.amount)}</b> untuk ${esc(c.title)}.`);
   }
   return { claim, changed: true };
 }
@@ -128,7 +137,7 @@ async function draftReview(d: Draft) {
 async function ownDraft(me: Member, id: unknown) {
   const d = must(await db.from("bill_drafts").select("*").eq("id", str(id, 64)).eq("created_by", me.id).maybeSingle()) as Draft | null;
   if (!d) throw new HttpError(404, "Tagihan yang ditahan tidak ditemukan.");
-  if (d.status !== "review") throw new HttpError(409, d.status === "sent" ? "Tagihan ini sudah dijalankan." : "Tagihan ini sudah dibatalkan.");
+  if (d.status !== "review") throw new HttpError(409, d.status === "sent" ? "Tagihan ini sudah dijalankan." : d.status === "waiting" ? "Tagihan ini sedang menunggu persetujuan penerima." : "Tagihan ini sudah dibatalkan.");
   return d;
 }
 const draftOut = async (d: Draft) => ({ ...d, rows: parseRows(d.rows), has_shot: !!d.shot_path, shot_path: undefined, creditor_name: memberName((await everyone()).find((m) => m.id === d.creditor_id)), review: await draftReview(d) });
@@ -143,22 +152,46 @@ async function ledger() {
 }
 
 type Deps = {
-  pickCreditor: (me: Member, wanted: unknown) => Promise<string>;
   notifyDebtors: (bill: Bill, debts: { debtor_id: string; total: number; detail?: string }[]) => Promise<void>;
 };
 // deno-lint-ignore no-explicit-any
 export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => Promise<unknown>> {
   const claimOut = (byId: Map<string, Member>, me: Member, holder: Member) => (c: Claim) => ({
-    ...c, receipt_path: undefined, payout_path: undefined, receipt_hash: undefined, has_payout: !!c.payout_path, mine: c.claimant_id === me.id,
+    ...c, receipt_path: undefined, payout_path: undefined, receipt_hash: undefined, has_payout: !!c.payout_path, mine: c.claimant_id === me.id, to_confirm: c.status === "paid" && confirmerId(c) === me.id,
+    payee_other: !c.payee_id, payee_self: c.payee_id === c.claimant_id, payee_label: payeeName(c, byId),
+    ...(c.claimant_id === me.id || holder.id === me.id ? {} : { payee_bank: null, payee_account: null }),
     claimant_name: memberName(byId.get(c.claimant_id)),
-    bank: c.claimant_id === me.id || holder.id === me.id ? bankLine(byId.get(c.claimant_id)) : null,
+    // Nomor rekening anggota lain hanya untuk pemegang kas.
+    bank: holder.id === me.id || !c.payee_id || c.payee_id === me.id ? (c.payee_id || c.claimant_id === me.id || holder.id === me.id ? payeeText(c, byId) : null) : null,
   });
+  async function runDraft(d: Draft, from: "review" | "waiting", by: Member, checked: boolean, quiet = by.id) {
+    const { bill, debts } = await sql.begin(async (tx) => {
+      // Satu kunci untuk semua "Jalankan": pemeriksaan dobel dan pembuatan tagihan tidak bisa disela.
+      await tx`select pg_advisory_xact_lock(hashtext('date-draft-run'))`;
+      const [cur] = await tx`select status from date.bill_drafts where id = ${d.id}`;
+      if (cur?.status !== from) throw new HttpError(409, "Tagihan ini sudah dijalankan.");
+      const r = await draftReview(d);
+      if (!r.can_run) throw new HttpError(400, r.issues.find((i) => i.level === "error")!.text);
+      if (r.issues.length && !checked) throw new HttpError(400, "Centang dulu bahwa peringatannya sudah kamu cek.");
+      const lock = await tx`update date.bill_drafts set status = 'sent', decided_at = now() where id = ${d.id} and status = ${from} returning id`;
+      if (!lock.length) throw new HttpError(409, "Tagihan ini sudah dijalankan.");
+      const [bill] = await tx`insert into date.bills ${tx({ kind: d.kind, title: d.title, creditor_id: d.creditor_id, due_date: d.due_date, created_by: by.id, receipt_path: d.shot_path })} returning *`;
+      const debts = r.rows.filter((x) => !x.own).map((x) => ({ debtor_id: x.member_id!, total: x.amount, detail: x.detail }));
+      await tx`insert into date.bill_items ${tx(debts.map((x) => ({ bill_id: bill.id, debtor_id: x.debtor_id, amount: x.total, detail: x.detail || null })))}`;
+      await tx`update date.bill_drafts set bill_id = ${bill.id} where id = ${d.id}`;
+      return { bill: bill as unknown as Bill, debts };
+    });
+    await deps.notifyDebtors(bill, debts.filter((x) => x.debtor_id !== quiet));
+    return { ok: true, count: debts.length };
+  }
+  const view = async (c: Claim, me: Member) => claimOut(new Map((await everyone()).map((m) => [m.id, m])), me, await kasHolder())(c);
   return {
     async "kas.home"(me) {
       const holder = await kasHolder(), byId = new Map((await everyone()).map((m) => [m.id, m]));
       const mineOrTodo = (must(await db.from("claims").select("*").neq("status", "cancelled").order("created_at", { ascending: false }).limit(200)) as Claim[])
-        .filter((c) => c.claimant_id === me.id || (LIVE.includes(c.status) && (holder.id === me.id || isLead(me))));
-      const drafts = must(await db.from("bill_drafts").select("*").eq("created_by", me.id).eq("status", "review").order("created_at", { ascending: false })) as Draft[];
+        .filter((c) => c.claimant_id === me.id || (OUT.includes(c.status) && c.payee_id === me.id) || (LIVE.includes(c.status) && (holder.id === me.id || isLead(me))));
+      const drafts = must(await db.from("bill_drafts").select("*").eq("created_by", me.id).in("status", ["review", "waiting"]).order("created_at", { ascending: false })) as Draft[];
+      const approvals = must(await db.from("bill_drafts").select("*").eq("creditor_id", me.id).eq("status", "waiting").order("created_at")) as Draft[];
       const from = new Date(Date.now() - 45 * 864e5).toISOString(), to = new Date(Date.now() + 8 * 864e5).toISOString();
       const events = must(await db.from("events").select("*").eq("status", "scheduled").gte("starts_at", from).lte("starts_at", to).order("starts_at", { ascending: false })) as EventRow[];
       const c = await kasConf(), l = await ledger();
@@ -166,7 +199,9 @@ export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => 
         holder: { id: holder.id, name: memberName(holder), me: holder.id === me.id }, my_bank: bankLine(me),
         saldo: c.opening + l.items.filter((i) => i.status === "paid").reduce((a, i) => a + i.amount, 0) - l.out.reduce((a, x) => a + x.amount, 0),
         claims: mineOrTodo.map(claimOut(byId, me, holder)),
-        drafts: drafts.map((d) => ({ id: d.id, kind: d.kind, title: d.title, total: d.total, created_at: d.created_at })),
+        drafts: drafts.map((d) => ({ id: d.id, kind: d.kind, title: d.title, total: d.total, created_at: d.created_at, status: d.status, reason: d.reason, creditor_name: memberName(byId.get(d.creditor_id)) })),
+        approvals: approvals.map((d) => ({ id: d.id, kind: d.kind, title: d.title, total: d.total, by: memberName(byId.get(d.created_by)) })),
+        payees: [...byId.values()].filter(isActive).map((m) => ({ id: m.id, name: memberName(m), has_bank: !!bankLine(m) })),
         events: events.filter((e) => e.kind === "date" || e.kind === "hangout").map((e) => ({ id: e.id, title: e.title, starts_at: e.starts_at })),
       };
     },
@@ -189,8 +224,18 @@ export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => 
       const file = g("file");
       const up = file instanceof File && file.size ? await upload(file, `claims/${me.id}`) : null;
       if (!up && !old) throw new HttpError(400, "Lampirkan foto atau screenshot struk.");
+      const mode = String(g("payee") ?? "self");
+      let payee: Record<string, string | null> = { payee_id: me.id, payee_name: null, payee_bank: null, payee_account: null };
+      if (mode === "other") {
+        payee = { payee_id: null, payee_name: str(g("payee_name"), 120), payee_bank: str(g("payee_bank"), 60), payee_account: str(g("payee_account"), 40) };
+        if (!payee.payee_name || !payee.payee_bank || !/\d{5,}/.test(String(payee.payee_account).replace(/[\s.-]/g, ""))) throw new HttpError(400, "Lengkapi bank, nomor rekening, dan nama penerima.");
+      } else if (mode !== "self" && mode !== me.id) {
+        const m = must(await db.from("members").select("*").eq("id", mode).maybeSingle()) as Member | null;
+        if (!m || !isActive(m)) throw new HttpError(400, "Penerima harus anggota aktif.");
+        payee.payee_id = m.id;
+      }
       const row = {
-        category, title, event_id: event?.id ?? null, amount, budget: await budgetFor(category, event), note: str(g("note"), 300) || null, status: "review",
+        ...payee, category, title, event_id: event?.id ?? null, amount, budget: await budgetFor(category, event), note: str(g("note"), 300) || null, status: "review",
         ...(up ? { receipt_path: up.path, receipt_hash: hashOf(g("hash")) } : {}),
       };
       let c: Claim;
@@ -198,11 +243,11 @@ export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => 
         c = old ? await move(old.id, ["review", "needs_fix"], row) : must(await db.from("claims").insert({ ...row, claimant_id: me.id }).select("*").single()) as Claim;
       } catch (e) { if (up) await drop(up.path); throw e; }
       if (up && old) await drop(old.receipt_path);
-      return { claim: c, review: await claimReview(c) };
+      return { claim: await view(c, me), review: await claimReview(c) };
     },
     async "claims.review"(me, b) {
       const c = await ownClaim(me, b.id, ["review", "needs_fix"]);
-      return { claim: c, review: await claimReview(c) };
+      return { claim: await view(c, me), review: await claimReview(c) };
     },
     async "claims.run"(me, b) {
       const c = await ownClaim(me, b.id, ["review"]);
@@ -212,8 +257,9 @@ export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => 
       const holder = await kasHolder();
       const claim = await move(c.id, ["review"], { status: "submitted", submitted_at: new Date().toISOString(), reason: null });
       if (holder.id !== me.id) {
+        const byId = new Map((await everyone()).map((m) => [m.id, m]));
         await sendTo(holder, [`🧾 <b>Klaim baru, perlu dibayar</b>`, `${esc(memberName(me))}: ${esc(c.title)}, <b>${rupiah(c.amount)}</b>`,
-          `Rekening: <code>${esc(bankLine(me))}</code>`, ...r.issues.map((i) => `⚠️ ${esc(i.text)}`), c.note ? `Catatan: ${esc(c.note)}` : ""].filter(Boolean).join("\n"), btn("Cek struk dan bayar"));
+          c.payee_id === me.id ? "" : `Dibayarkan ke: <b>${esc(payeeName(c, byId))}</b>`, `Rekening: <code>${esc(payeeText(c, byId))}</code>`, ...r.issues.map((i) => `⚠️ ${esc(i.text)}`), c.note ? `Catatan: ${esc(c.note)}` : ""].filter(Boolean).join("\n"), btn("Cek struk dan bayar"));
       }
       return { claim };
     },
@@ -229,18 +275,24 @@ export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => 
       const c = must(await db.from("claims").select("*").eq("id", str(g("id"), 64)).maybeSingle()) as Claim | null;
       if (!c) throw new HttpError(404, "Klaim tidak ditemukan.");
       if (!["submitted", "not_received"].includes(c.status)) throw new HttpError(409, "Klaim ini sudah diproses. Muat ulang app.");
-      const up = await upload(g("file"), `payouts/${c.claimant_id}`), now = new Date().toISOString(), self = c.claimant_id === me.id;
+      const up = await upload(g("file"), `payouts/${confirmerId(c)}`), now = new Date().toISOString(), self = confirmerId(c) === me.id;
       let claim: Claim;
       try {
         claim = await move(c.id, ["submitted", "not_received"], { status: self ? "done" : "paid", payout_path: up.path, paid_by: me.id, paid_at: c.paid_at ?? now, closed_at: self ? now : null });
       } catch (e) { await drop(up.path); throw e; }
       if (c.payout_path) await drop(c.payout_path);
       if (!self) {
-        const to = must(await db.from("members").select("*").eq("id", c.claimant_id).single()) as Member;
+        const to = must(await db.from("members").select("*").eq("id", confirmerId(c)).single()) as Member;
         const kb = { inline_keyboard: [[{ text: "✅ Sudah masuk", callback_data: `k:${c.id}:ok` }, { text: "❌ Belum masuk", callback_data: `k:${c.id}:no` }]] };
-        const text = `💸 Klaimmu <b>${esc(c.title)}</b> sudah ditransfer <b>${rupiah(c.amount)}</b> oleh ${esc(memberName(me))}.\nCek rekeningmu ya, sudah masuk?`;
+        const what = `<b>${esc(c.title)}</b> sudah ditransfer <b>${rupiah(c.amount)}</b> oleh ${esc(memberName(me))}`;
+        const text = c.payee_id ? `💸 Klaim ${what}.\nCek rekeningmu ya, sudah masuk?` : `💸 Klaimmu ${what} ke ${esc(c.payee_name)}.\nTanyakan ke penerimanya ya, sudah masuk?`;
         const r = await tgPhoto(to.telegram_id, up.file, text, kb);
         if (!r.ok) await sendTo(to, text, kb);
+      }
+      if (c.claimant_id !== confirmerId(c) && c.claimant_id !== me.id) { // pengaju ikut dapat buktinya
+        const by = must(await db.from("members").select("*").eq("id", c.claimant_id).single()) as Member;
+        const text = `💸 Klaim yang kamu ajukan, <b>${esc(c.title)}</b> <b>${rupiah(c.amount)}</b>, sudah ditransfer ke penerimanya.`;
+        if (!(await tgPhoto(by.telegram_id, up.file, text)).ok) await sendTo(by, text);
       }
       return { claim };
     },
@@ -263,7 +315,7 @@ export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => 
     async "claims.image"(me, b) {
       const c = must(await db.from("claims").select("*").eq("id", str(b.id, 64)).maybeSingle()) as Claim | null;
       if (!c) throw new HttpError(404, "Klaim tidak ditemukan.");
-      const part = c.claimant_id === me.id || (LIVE.includes(c.status) && (isLead(me) || (await kasHolder()).id === me.id));
+      const part = c.claimant_id === me.id || (c.payee_id === me.id && OUT.includes(c.status)) || (LIVE.includes(c.status) && (isLead(me) || (await kasHolder()).id === me.id));
       const payout = b.which === "payout";
       if (!part && (payout || !OUT.includes(c.status))) throw new HttpError(403, "Kamu tidak punya akses ke gambar ini.");
       const path = payout ? c.payout_path : c.receipt_path;
@@ -276,7 +328,8 @@ export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => 
     // ---------- tagihan dari teks ----------
     async "drafts.save"(me, b) {
       const g = reader(b);
-      const old = str(g("id"), 64) ? await ownDraft(me, g("id")) : null;
+      const old = str(g("id"), 64) ? await ownDraft(me, g("id")) : null, wanted = str(g("creditor_id"), 64) || me.id;
+      if (wanted !== me.id && !(await everyone()).some((m) => m.id === wanted && isActive(m))) throw new HttpError(400, "Penerima harus anggota aktif.");
       const kind = ["patungan", "kas", "piutang"].includes(String(g("kind"))) ? String(g("kind")) : "patungan";
       if (kind === "kas" && !isLead(me)) throw new HttpError(403, "Tagihan uang kas hanya bisa dibuat Date Leader dan Core Team.");
       const title = str(g("title"), 120);
@@ -286,7 +339,7 @@ export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => 
       const due = str(g("due_date"), 10);
       const file = g("file"), up = file instanceof File && file.size ? await upload(file, `drafts/${me.id}`) : null;
       const row = {
-        kind, title, creditor_id: kind === "kas" ? (await kasHolder()).id : await deps.pickCreditor(me, g("creditor_id")),
+        kind, title, creditor_id: kind === "kas" ? (await kasHolder()).id : wanted, reason: null,
         due_date: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null, total: money(g("total")), rows: JSON.stringify(rows),
         ...(up ? { shot_path: up.path, shot_hash: hashOf(g("hash")) } : {}),
       };
@@ -297,31 +350,48 @@ export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => 
     },
     async "drafts.get"(me, b) { return { draft: await draftOut(await ownDraft(me, b.id)) }; },
     async "drafts.cancel"(me, b) {
-      const d = await ownDraft(me, b.id);
-      must(await db.from("bill_drafts").update({ status: "cancelled", decided_at: new Date().toISOString(), shot_path: null }).eq("id", d.id).eq("status", "review"));
+      const d = must(await db.from("bill_drafts").select("*").eq("id", str(b.id, 64)).eq("created_by", me.id).in("status", ["review", "waiting"]).maybeSingle()) as Draft | null;
+      if (!d) throw new HttpError(409, "Tagihan ini sudah diproses.");
+      must(await db.from("bill_drafts").update({ status: "cancelled", decided_at: new Date().toISOString(), shot_path: null }).eq("id", d.id).in("status", ["review", "waiting"]));
       await drop(d.shot_path);
       return { ok: true };
     },
     async "drafts.run"(me, b) {
       const d = await ownDraft(me, b.id);
-      const { bill, debts } = await sql.begin(async (tx) => {
-        // Satu kunci untuk semua "Jalankan": pemeriksaan dobel dan pembuatan tagihan tidak bisa disela.
-        await tx`select pg_advisory_xact_lock(hashtext('date-draft-run'))`;
-        const [cur] = await tx`select status from date.bill_drafts where id = ${d.id}`;
-        if (cur?.status !== "review") throw new HttpError(409, "Tagihan ini sudah dijalankan.");
-        const r = await draftReview(d);
-        if (!r.can_run) throw new HttpError(400, r.issues.find((i) => i.level === "error")!.text);
-        if (r.issues.length && b.checked !== true) throw new HttpError(400, "Centang dulu bahwa peringatannya sudah kamu cek.");
-        const lock = await tx`update date.bill_drafts set status = 'sent', decided_at = now() where id = ${d.id} and status = 'review' returning id`;
-        if (!lock.length) throw new HttpError(409, "Tagihan ini sudah dijalankan.");
-        const [bill] = await tx`insert into date.bills ${tx({ kind: d.kind, title: d.title, creditor_id: d.creditor_id, due_date: d.due_date, created_by: me.id, receipt_path: d.shot_path })} returning *`;
-        const debts = r.rows.filter((x) => !x.own).map((x) => ({ debtor_id: x.member_id!, total: x.amount, detail: x.detail }));
-        await tx`insert into date.bill_items ${tx(debts.map((x) => ({ bill_id: bill.id, debtor_id: x.debtor_id, amount: x.total, detail: x.detail || null })))}`;
-        await tx`update date.bill_drafts set bill_id = ${bill.id} where id = ${d.id}`;
-        return { bill: bill as unknown as Bill, debts };
-      });
-      await deps.notifyDebtors(bill, debts.filter((x) => x.debtor_id !== me.id));
-      return { ok: true, count: debts.length };
+      if (d.creditor_id === me.id || isLead(me)) return await runDraft(d, "review", me, b.checked === true);
+      // Membantu menghitung untuk orang lain: penerima menyetujui dulu, baru yang lain ditagih.
+      const r = await draftReview(d);
+      if (!r.can_run) throw new HttpError(400, r.issues.find((i) => i.level === "error")!.text);
+      if (r.issues.length && b.checked !== true) throw new HttpError(400, "Centang dulu bahwa peringatannya sudah kamu cek.");
+      const up = must(await db.from("bill_drafts").update({ status: "waiting" }).eq("id", d.id).eq("status", "review").select("id")) as unknown[];
+      if (!up.length) throw new HttpError(409, "Tagihan ini sudah diproses.");
+      const cr = must(await db.from("members").select("*").eq("id", d.creditor_id).single()) as Member;
+      await sendTo(cr, [`🧮 <b>${esc(memberName(me))} menghitungkan tagihan untukmu</b>`, `${esc(d.title)}, total ${rupiah(d.total)}. Yang lain akan diminta transfer ke rekeningmu.`, "",
+        ...r.rows.map((x) => `• ${esc(x.member)}: ${rupiah(x.amount)}${x.detail ? ` (${esc(x.detail)})` : ""}${x.own ? " · bagianmu" : ""}`), ...r.issues.map((i) => `⚠️ ${esc(i.text)}`), "", "Kirim tagihannya?"].join("\n").slice(0, 4000),
+        { inline_keyboard: [[{ text: "✅ Setuju, kirim", callback_data: `p:${d.id}:ok` }, { text: "❌ Belum benar", callback_data: `p:${d.id}:no` }]] });
+      return { ok: true, waiting: true, creditor_name: memberName(cr) };
+    },
+    /** Penerima melihat tagihan yang menunggu persetujuannya. */
+    async "drafts.peek"(me, b) {
+      const d = must(await db.from("bill_drafts").select("*").eq("id", str(b.id, 64)).eq("creditor_id", me.id).eq("status", "waiting").maybeSingle()) as Draft | null;
+      if (!d) throw new HttpError(409, "Tagihan ini sudah diproses.");
+      return { draft: { ...await draftOut(d), by: memberName((await everyone()).find((m) => m.id === d.created_by)) } };
+    },
+    async "drafts.answer"(me, b) {
+      const d = must(await db.from("bill_drafts").select("*").eq("id", str(b.id, 64)).eq("creditor_id", me.id).maybeSingle()) as Draft | null;
+      if (!d) throw new HttpError(404, "Tagihan tidak ditemukan.");
+      if (d.status !== "waiting") throw new HttpError(409, "Tagihan ini sudah diproses.");
+      const by = must(await db.from("members").select("*").eq("id", d.created_by).single()) as Member;
+      if (b.accept !== false) {
+        const r = await runDraft(d, "waiting", by, true, me.id);
+        await sendTo(by, `✅ ${esc(memberName(me))} menyetujui <b>${esc(d.title)}</b>. Tagihan terkirim ke ${r.count} orang.`);
+        return r;
+      }
+      const reason = str(b.reason, 300) || null;
+      const up = must(await db.from("bill_drafts").update({ status: "review", reason: reason ?? "Belum disetujui penerima" }).eq("id", d.id).eq("status", "waiting").select("id")) as unknown[];
+      if (!up.length) throw new HttpError(409, "Tagihan ini sudah diproses.");
+      await sendTo(by, `✏️ ${esc(memberName(me))} belum menyetujui <b>${esc(d.title)}</b>.${reason ? `\n“${esc(reason)}”` : ""}\nPerbaiki, lalu jalankan lagi.`, btn("Perbaiki"));
+      return { ok: true, count: 0 };
     },
 
     /** Laporan kas per bulan, terbuka untuk semua anggota aktif. Nama yang belum bayar hanya untuk DL/CT dan pemegang kas. */
@@ -346,7 +416,7 @@ export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => 
         expenses: outNow.map((c) => {
           const k = c.event_id ? `${c.category}:${c.event_id}` : c.id, before = seen[k] ?? 0;
           seen[k] = before + c.amount;
-          return { id: c.id, title: c.title, amount: c.amount, day: wibDay(c.paid_at!), who: memberName(byId.get(c.claimant_id)), over: c.budget ? Math.max(0, seen[k] - Math.max(c.budget, before)) : 0 };
+          return { id: c.id, title: c.title, amount: c.amount, day: wibDay(c.paid_at!), who: memberName(byId.get(c.claimant_id)), payee: c.payee_id === c.claimant_id ? null : payeeName(c, byId), over: c.budget ? Math.max(0, seen[k] - Math.max(c.budget, before)) : 0 };
         }),
       };
     },
@@ -357,19 +427,20 @@ export function kasHandlers(deps: Deps): Record<string, (me: Member, b: any) => 
 export async function kasReminders(dryRun: boolean, day: string) {
   const act = (await everyone()).filter(isActive), byId = new Map(act.map((m) => [m.id, m]));
   const claims = must(await db.from("claims").select("*").in("status", ["review", "submitted", "needs_fix", "paid", "not_received"]).order("created_at")) as Claim[];
-  const drafts = must(await db.from("bill_drafts").select("*").eq("status", "review")) as Draft[];
+  const drafts = must(await db.from("bill_drafts").select("*").in("status", ["review", "waiting"])) as Draft[];
   const holder = claims.length || drafts.length ? await kasHolder() : null;
   const lines = new Map<string, string[]>();
   const add = (id: string, l: string) => lines.set(id, [...(lines.get(id) ?? []), l]);
   for (const c of claims) {
     const what = `${esc(c.title)}, ${rupiah(c.amount)}`;
     if (c.status === "submitted") add(holder!.id, `💸 Bayar klaim ${esc(memberName(byId.get(c.claimant_id)))}: ${what}`);
-    if (c.status === "not_received") add(holder!.id, `⚠️ ${esc(memberName(byId.get(c.claimant_id)))} belum menerima: ${what}`);
-    if (c.status === "paid") add(c.claimant_id, `💰 Sudah masuk belum? ${what}`);
+    if (c.status === "not_received") add(holder!.id, `⚠️ ${esc(payeeName(c, byId))} belum menerima: ${what}`);
+    if (c.status === "paid") add(confirmerId(c), `💰 Sudah masuk belum? ${what}`);
     if (c.status === "needs_fix") add(c.claimant_id, `✏️ Klaim perlu diperbaiki: ${what}`);
     if (c.status === "review") add(c.claimant_id, `⏸ Klaim masih ditahan, belum dijalankan: ${what}`);
   }
-  for (const d of drafts) add(d.created_by, `⏸ Tagihan masih ditahan, belum dijalankan: ${esc(d.title)}`);
+  for (const d of drafts) if (d.status === "waiting") add(d.creditor_id, `🧮 Setujui tagihan yang dihitungkan ${esc(memberName(byId.get(d.created_by)))}: ${esc(d.title)}`);
+  else add(d.created_by, `⏸ Tagihan masih ditahan, belum dijalankan: ${esc(d.title)}`);
   const res = { sent: 0, preview: [] as { to: string; text: string }[] };
   for (const [id, ls] of lines) {
     const m = byId.get(id);

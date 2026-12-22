@@ -42,6 +42,19 @@ export async function tgPhoto(
   return await r.json().catch(() => ({ ok: false })) as TgResult;
 }
 
+/** Unduh foto yang dikirim ke bot (Telegram sudah mengecilkannya). null = gagal. */
+export async function tgFile(fileId: string): Promise<File | null> {
+  const r = await tg("getFile", { file_id: fileId });
+  const path = (r.result as { file_path?: string } | undefined)?.file_path;
+  if (!r.ok || !path) return null;
+  try {
+    const f = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${path}`, { signal: AbortSignal.timeout(20_000) });
+    if (!f.ok) return null;
+    const b = await f.arrayBuffer();
+    return b.byteLength && b.byteLength <= 5 * 1024 * 1024 ? new File([b], "foto.jpg", { type: "image/jpeg" }) : null;
+  } catch { return null; }
+}
+
 export type TgUser = {
   id: number;
   first_name?: string;

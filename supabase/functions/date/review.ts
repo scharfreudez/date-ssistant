@@ -81,10 +81,11 @@ export function reviewBill(x: {
 
 export type PastClaim = { title: string; category: string; amount: number; event_id: string | null; who: string; day: string; hash: string | null; days_ago: number };
 export function reviewClaim(x: {
-  category: string; amount: number; event_id: string | null; hash: string | null; budget: number | null; hasBank: boolean; others: PastClaim[];
+  category: string; amount: number; event_id: string | null; hash: string | null; budget: number | null; payee: { mode: "self" | "member" | "other"; name: string; text: string; hasBank: boolean }; others: PastClaim[];
 }) {
   const issues: Issue[] = [];
-  if (!x.hasBank) issues.push({ level: "error", text: "Rekeningmu belum diisi. Isi dulu di menu ⋯, Data diri & rekening." });
+  if (!x.payee.hasBank) issues.push({ level: "error", text: x.payee.mode === "self" ? "Rekeningmu belum diisi. Isi dulu di menu ⋯, Data diri & rekening." : `Rekening ${x.payee.name} belum diisi di aplikasi. Minta dia mengisinya, atau pilih rekening lain.` });
+  if (x.payee.mode === "other") issues.push({ level: "warn", text: `Uang dikirim ke rekening yang diketik sendiri: ${x.payee.text}. Cek lagi nomornya.` });
   const same = x.hash ? x.others.find((c) => c.hash === x.hash) : undefined;
   if (same) issues.push({ level: "warn", text: `Struk ini sudah dipakai di klaim ${same.who}: ${same.title}, ${rp(same.amount)} (${same.day}).` });
   const twin = x.others.find((c) => c !== same && c.category === x.category && c.amount === x.amount && (x.event_id ? c.event_id === x.event_id : c.days_ago <= 14));

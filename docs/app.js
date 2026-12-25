@@ -698,6 +698,7 @@
   /** Cari pengganti: tampilkan SEMUA anggota aktif yang belum bertugas; hanya yang dipilih yang dikirimi permintaan. */
   async function swapSheet(dutyId) {
     const o = await api("duties.swap_options", { duty_id: dutyId });
+    if (!state.duties || !state.duties.duties.some((d) => d.id === dutyId)) await load.duties(); // dibuka dari Beranda: tab Tugas belum tentu sudah dimuat
     const duty = state.duties.duties.find((d) => d.id === dutyId);
     const ev = state.duties.events.find((e) => e.id === duty.event_id);
     const mine = o.assignees.find((a) => a.me);

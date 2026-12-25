@@ -10,7 +10,7 @@
 | Komponen | Versi | Sejak |
 |---|---|---|
 | Edge Function `date` | v16, pembungkus @ c3824e6 | 22 Des 2026 |
-| Frontend (`docs/`) | app v25 (5 aturan motion; rencana dari Google Sheet di tab Acara & Jadwal) | 26 Des 2026 |
+| Frontend (`docs/`) | app v26 (5 aturan motion; "Cari pengganti" di Beranda diperbaiki; rencana dari Google Sheet di tab Acara & Jadwal) | 26 Des 2026 |
 | Migrasi terakhir | `20261222160000_date_birthdays` (di Supabase bernama `date_birthdays`) | 22 Des 2026 |
 | Cron | `date-notify-*` timeout 150 dtk + `date-warmup` 07.59/11.59/17.59 | 11 Des 2026 |
 | **Jeda notifikasi** | Semua pengingat terjadwal (`date-notify-*`, `date-warmup`) NONAKTIF atas permintaan Fer; aktif lagi otomatis oleh job `date-notify-resume` (3 Jan 2027 00.00 WIB). Tidak ada run pengingat selama jeda = normal, bukan masalah. Notifikasi langsung (tagihan baru, bukti, approve) tetap jalan. | 11 Des 2026 – 2 Jan 2027 |
@@ -29,6 +29,7 @@ Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jende
 | c19ff71ebee5e86eeaff0f553846ed1d11d8c0eb | App v21: pilihan English, tombol + diringkas, notes disembunyikan, daftar ulang tahun, status absen di beranda DL/CT | Terpasang 22 Des 2026 (function v15, disetujui Fer di chat) |
 | c3824e6e239660d0a9be09c3b1d3cba7fcceb1e0 | App v23: rencana dari Google Sheet di tab Acara & Jadwal; tahun dibaca dari seluruh tabel (sebelumnya 25 dari 48 tanggal 2027 terbaca 2026) | Terpasang 22 Des 2026 (function v16, diminta Fer di chat) |
 | e97c039 | App v25: 5 aturan motion (frontend saja, function tidak berubah). Tema Motion / Halus tidak lagi memakai pegas. Nomor v24 tetap milik `beranda-tugasku`: saat digabung, pakai `?v=` lebih tinggi dari 25 | Terpasang 26 Des 2026 (Pages, diminta Fer di chat) |
+| (v26) | App v26: tombol "Cari pengganti" di Beranda gagal bila tab Tugas belum pernah dibuka (frontend saja). Cabang lain: pakai `?v=` lebih tinggi dari 26 | Terpasang 26 Des 2026 (Pages, audit mandiri diminta Fer) |
 
 ## Cara deploy
 Setelah mengubah daftar command di `commands.ts`: panggil `/date/bot?setup=1` (header `x-cron-secret`, lihat `supabase/setup_cron.sql`).

@@ -55,7 +55,7 @@
       c: ["#F6F0E3", "#FFFBF2", "#FBF5E8", "#1B2A41", "#55606F", "#1B2A41", "#1B2A41", "#F6F0E3", "#1B2A41", "#E6DCC6", "rgba(176,141,60,.35)",
         "#1B2A41", "#F6F0E3", "#D9C79A", "#B08D3C", "#B08D3C", "#1B2A41", "#FFFBF2", "#3A4558", "#F0E6CF", "#1B2A41", "#F6F0E3", "#9B2C1F"],
       p: ["#E1EFDD", "#2D5A27", "#F6E7C1", "#6A4A0C", "#F6DCD6", "#82261A", "#EFE3C4", "#5E4613", "#EDE6D6", "#3A4558"] },
-    // Gaya "UI motion": kartu putih lembut di latar hangat, satu blok gelap untuk kontras, gerak pegas (lihat MOTION di bawah).
+    // Gaya "UI motion": kartu putih lembut di latar hangat, satu blok gelap untuk kontras, bayangan halus, tanpa garis tinta.
     motion: { name: "Motion / Halus", font: "Inter", hfont: "Inter", hw: 700, r: 22, motion: true,
       c: ["#EFEDEA", "#FFFFFF", "#F7F6F3", "#161616", "#5E5B55", "#2F4FD8", "#161616", "#FFFFFF", "#E3E0DA", "#ECE9E4", "rgba(22,22,22,.16)",
         "#161616", "#FFFFFF", "#B5B1A9", "#3A3833", "#FFFFFF", "#161616", "#FFFFFF", "#3E3B36", "#F3F1ED", "#161616", "#FFFFFF", "#C2261C"],
@@ -150,7 +150,6 @@
   function toast(msg) {
     const el = $("#toast");
     el.textContent = msg; el.hidden = false;
-    if (MOTION.on()) { MOTION.to(el, "y", 0, "bouncy", { from: 24 }); MOTION.to(el, "o", 1, "stiff", { from: 0 }); }
     clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2800);
   }
   const confirmBox = (msg) => new Promise((res) => { try { TG.showConfirm(msg, (ok) => res(!!ok)); } catch (_) { res(window.confirm(msg)); } });
@@ -181,7 +180,7 @@
       const r = el.getBoundingClientRect(); const s = Math.max(r.width, r.height);
       const d = document.createElement("span"); d.className = "fx-ripple";
       d.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - r.left - s / 2}px;top:${e.clientY - r.top - s / 2}px`;
-      el.appendChild(d); setTimeout(() => d.remove(), 550);
+      el.appendChild(d); setTimeout(() => d.remove(), 320);
     },
     cls(el, c, ms = 500) { if (reduceMotion || !el) return; el.classList.remove(c); void el.offsetWidth; el.classList.add(c); setTimeout(() => el.classList.remove(c), ms); },
     stamp(el) {
@@ -204,91 +203,29 @@
     },
   };
   // =====================================================================
-  // MOTION (hanya tema bertanda motion:true): pegas fisik closed-form, bisa diinterupsi tanpa loncat.
-  // Diadaptasi dari runtime ui-motion-video; di sini digerakkan jam nyata (rAF), bukan waktu video.
+  // GERAK (semua tema): ease-out, 200-300 ms; tekan = skala .96 lewat CSS (tanpa pegas).
   // =====================================================================
-  const MOTION = (() => {
-    const SPR = { stiff: [600, 45], snappy: [420, 30], bouncy: [320, 16], gentle: [140, 20], wobbly: [180, 9] };
-    const REST = { x: 0, y: 0, r: 0, s: 1, sx: 1, sy: 1, o: 1 };
-    function at(dt, x0, tg, v0, k, c) {
-      if (dt <= 0) return [x0, v0];
-      const w0 = Math.sqrt(k), z = c / (2 * w0), d0 = x0 - tg;
-      if (Math.abs(z - 1) < 1e-4) { const B = v0 + w0 * d0, e = Math.exp(-w0 * dt); return [tg + (d0 + B * dt) * e, (B - w0 * (d0 + B * dt)) * e]; }
-      if (z < 1) {
-        const wd = w0 * Math.sqrt(1 - z * z), B = (v0 + z * w0 * d0) / wd, e = Math.exp(-z * w0 * dt), cs = Math.cos(wd * dt), sn = Math.sin(wd * dt);
-        return [tg + e * (d0 * cs + B * sn), e * (-z * w0 * (d0 * cs + B * sn) + wd * (-d0 * sn + B * cs))];
-      }
-      const q = Math.sqrt(z * z - 1), r1 = -w0 * (z - q), r2 = -w0 * (z + q), C2 = (v0 - r1 * d0) / (r2 - r1), C1 = d0 - C2;
-      const e1 = Math.exp(r1 * dt), e2 = Math.exp(r2 * dt);
-      return [tg + C1 * e1 + C2 * e2, r1 * C1 * e1 + r2 * C2 * e2];
+  const EASE_OUT = "cubic-bezier(.23,1,.32,1)";
+  /** Masuk bertahap: isi yang terlihat naik 8 px + muncul, jeda 50 ms per item; item ke-10 dst. bersamaan. */
+  function enter(root) {
+    if (reduceMotion || !root || !root.animate) return;
+    const picked = [];
+    for (const el of $$(":scope > *, .metric, .li", root)) {
+      if (el.querySelector(".li, .metric")) continue; // wadah: isinya yang bergerak
+      if (picked.some((p) => p.contains(el))) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > 0 && r.top < innerHeight) picked.push(el);
     }
-    const live = new Map(); let raf = 0;
-    const now = () => performance.now() / 1000;
-    const on = () => !reduceMotion && !!(THEMES[state.theme] || {}).motion;
-    function cur(p, t) { return at(t - p.t0, p.x0, p.tg, p.v0, p.k, p.c); }
-    /** Arahkan properti el (x, y, r, s, sx, sy, o) ke target dengan pegas; velocity lama dibawa. */
-    function to(el, prop, tg, kind = "snappy", { delay = 0, from, kick = 0 } = {}) {
-      if (!el) return;
-      let st = live.get(el); if (!st) live.set(el, (st = {}));
-      const t = now(), [k, c] = SPR[kind] || SPR.snappy;
-      const p = st[prop];
-      let [x, v] = p ? cur(p, t) : [REST[prop], 0];
-      if (from !== undefined) { x = from; v = 0; }
-      st[prop] = { x0: x, v0: v + kick, tg, k, c, t0: t + delay };
-      paint(el, st, t);
-      if (!raf) raf = requestAnimationFrame(loop);
-    }
-    function paint(el, st, t) {
-      const v = {}; let busy = false;
-      for (const k in REST) {
-        const p = st[k]; if (!p) { v[k] = REST[k]; continue; }
-        const [x, vel] = cur(p, t);
-        if (t >= p.t0 && Math.abs(x - p.tg) < 1e-3 && Math.abs(vel) < 1e-2) { v[k] = p.tg; if (p.tg === REST[k]) delete st[k]; else busy = true; }
-        else { v[k] = x; busy = true; }
-      }
-      const id = v.x === 0 && v.y === 0 && v.r === 0 && v.s === 1 && v.sx === 1 && v.sy === 1;
-      el.style.transform = id ? "" : `translate(${v.x.toFixed(2)}px,${v.y.toFixed(2)}px) rotate(${v.r.toFixed(2)}deg) scale(${(v.s * v.sx).toFixed(4)},${(v.s * v.sy).toFixed(4)})`;
-      el.style.opacity = v.o >= 1 ? "" : Math.max(0, v.o).toFixed(3);
-      return busy;
-    }
-    function loop() {
-      const t = now();
-      for (const [el, st] of live) if (!el.isConnected || !paint(el, st, t)) live.delete(el);
-      raf = live.size ? requestAnimationFrame(loop) : 0;
-    }
-    /** Masuk bertahap: naik 16 px + muncul, jeda 55 ms; hanya yang terlihat di layar, maks 12. */
-    function enter(root) {
-      if (!on() || !root) return;
-      const els = $$(":scope > *:not(.metrics), :scope > .metrics > *", root).filter((e) => e.getBoundingClientRect().top < innerHeight).slice(0, 12);
-      els.forEach((e, i) => { to(e, "y", 0, "gentle", { from: 16, delay: i * 0.055 }); to(e, "o", 1, "stiff", { from: 0, delay: i * 0.055 }); });
-    }
-    const PRESS = ".btn, .metric, .chip, .tab, .icon-btn, .card.clickable, .li.clickable, .mi";
-    document.addEventListener("pointerdown", (e) => {
-      if (!on()) return; const el = e.target.closest(PRESS); if (!el || el.disabled) return;
-      to(el, "s", el.matches(".card, .li, .mi") ? 0.985 : 0.95, "stiff");
-      const up = () => { to(el, "s", 1, "bouncy"); ["pointerup", "pointercancel", "pointerleave"].forEach((n) => el.removeEventListener(n, up)); };
-      ["pointerup", "pointercancel", "pointerleave"].forEach((n) => el.addEventListener(n, up));
-    }, { passive: true });
-    /** Pengganti efek klik CSS: dorongan (impulse) ke pegas, bukan pose yang meloncat. */
-    function fx(kind, el) {
-      if (kind === "bounce") to(el, "y", 0, "bouncy", { kick: -260 });
-      else if (kind === "jelly") { to(el, "sx", 1, "wobbly", { kick: 2.2 }); to(el, "sy", 1, "wobbly", { kick: -1.6 }); }
-      else if (kind === "shake") to(el, "x", 0, "wobbly", { kick: 420 });
-      else if (kind === "spin") to(el, "r", 0, "snappy", { from: -90 });
-      else return false;
-      return true;
-    }
-    return { on, to, enter, fx };
-  })();
+    picked.forEach((el, i) => el.animate([{ opacity: 0, translate: "0 8px" }, { opacity: 1, translate: "0 0" }],
+      { duration: 240, delay: Math.min(i, 9) * 50, easing: EASE_OUT, fill: "backwards" }));
+  }
+  // iOS (termasuk webview Telegram) baru menerapkan :active kalau ada listener sentuh.
+  document.addEventListener("touchstart", () => {}, { passive: true });
   function playFx(el, e) {
-    const kind = el.dataset.fx || (el.classList.contains("tab") ? "bounce" : el.classList.contains("chip") ? "jelly" : el.classList.contains("btn") ? "ripple" : "");
-    if (MOTION.on() && (kind === "ripple" || MOTION.fx(kind, el))) return; // tema motion: tekan = pegas skala (lihat pointerdown)
+    const kind = el.dataset.fx || (el.classList.contains("btn") ? "ripple" : "");
     if (kind === "ripple") fx.ripple(el, e);
-    else if (kind === "bounce") fx.cls(el, "fx-bounce", 380);
-    else if (kind === "jelly") fx.cls(el, "fx-jelly", 480);
-    else if (kind === "shake") fx.cls(el, "fx-shake", 420);
-    else if (kind === "spin") fx.cls(el, "fx-spin", 420);
-    else if (kind === "shine") fx.cls(el, "fx-shine", 650);
+    else if (kind === "shake") fx.cls(el, "fx-shake", 300);
+    else if (kind === "shine") fx.cls(el, "fx-shine", 300);
     else if (kind === "stamp") fx.stamp(el);
     else if (kind === "confetti") fx.confetti(el);
   }
@@ -324,7 +261,6 @@
     $("#sheet-title").textContent = title;
     $("#sheet-body").innerHTML = html;
     $("#sheet").hidden = false;
-    if (MOTION.on()) { MOTION.to($(".sheet-panel"), "y", 0, "snappy", { from: 120 }); MOTION.to($(".sheet-backdrop"), "o", 1, "stiff", { from: 0 }); }
     state.onSheetClose = null;
     try { TG.BackButton.show(); } catch (_) { /* noop */ }
     if (mount) mount($("#sheet-body"));
@@ -357,7 +293,6 @@
     const el = $("#menu");
     if (!el.hidden) return closeMenu();
     el.innerHTML = renderMenu(); el.hidden = false;
-    if (MOTION.on()) { MOTION.to(el, "s", 1, "bouncy", { from: 0.9 }); MOTION.to(el, "o", 1, "stiff", { from: 0 }); } else fx.cls(el, "fx-in", 250);
   }
   function closeMenu() { $("#menu").hidden = true; }
   document.addEventListener("click", (e) => { if (!$("#menu").hidden && !e.target.closest("#menu, #menu-btn")) closeMenu(); }, true);
@@ -446,7 +381,7 @@
     if (state.tab !== tab) return;
     view.innerHTML = RENDER[tab]();
     window.scrollTo({ top: 0 });
-    MOTION.enter(view);
+    enter(view);
   }
   function rerender() {
     const y = window.scrollY;
@@ -1662,7 +1597,7 @@
           return `<div class="card"><div class="cat-head"><span class="ico">${c.ico}</span>${c.label}<span class="meta" style="margin-left:auto">${items.length}</span></div>
             ${items.map((r) => `<div class="res-item"><div class="grow"><div class="pre">${esc(r.content)}</div>
                 ${r.adopt_count ? `<div class="meta">${T(`diambil ${r.adopt_count} orang`, `taken by ${r.adopt_count}`)}</div>` : ""}</div>
-                ${r.adopted_by_me ? `<span class="pill ok">${T("Sudah diambil", "Taken")}</span>` : pool.can_adopt ? `<button class="btn sm" data-act="res-adopt" data-id="${r.id}" data-fx="jelly">${T("+ Ambil", "+ Take")}</button>` : ""}</div>`).join("")}</div>`;
+                ${r.adopted_by_me ? `<span class="pill ok">${T("Sudah diambil", "Taken")}</span>` : pool.can_adopt ? `<button class="btn sm" data-act="res-adopt" data-id="${r.id}">${T("+ Ambil", "+ Take")}</button>` : ""}</div>`).join("")}</div>`;
         }).join("");
       }
     } else {

@@ -81,6 +81,9 @@ r = await call("dewi", "event_notes.list", { event_id: ev.id });
 ok("Tugas", "Notes Firman dari Eka terlihat semua, berlabel tugasnya", r.body.notes[0]?.name === "Eka" && r.body.notes[0]?.duty_roles.includes("Firman / Sharing"));
 
 // ===== 5. Uang kas =====
+// Andi = pemegang kas; iuran selalu ke pemegang kas, siapa pun yang membuatnya.
+const { sql } = await import("../supabase/functions/date/db.ts");
+await sql`insert into date.settings values ('kas_holder_id', ${id("Andi")}) on conflict (key) do update set value = excluded.value`;
 tg.length = 0;
 r = await call("andi", "bills.create", { kind: "kas", title: "Kas Desember", bank_info: "BCA 111 a.n. Andi", items: ["Citra", "Dewi", "Eka"].map((n) => ({ debtor_id: id(n), amount: 50000 })) });
 const kas = r.body.bill;

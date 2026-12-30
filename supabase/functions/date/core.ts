@@ -731,19 +731,25 @@ export async function decidePayment(paymentId: string, actor: Member, accept: bo
   const pay = must(await db.from("payments").select("*").eq("id", paymentId).maybeSingle()) as Payment | null;
   if (!pay) throw new HttpError(404, "Pembayaran tidak ditemukan.");
   if (pay.creditor_id !== actor.id) throw new HttpError(403, "Hanya penalang (penerima transfer) yang bisa approve.");
-  if (pay.status !== "submitted") return { payment: pay, changed: false };
-  const now = new Date().toISOString();
   const items = must(await db.from("bill_items").select("*").eq("payment_id", pay.id)) as BillItem[];
-  must(await db.from("payments").update({ status: accept ? "approved" : "rejected", decided_at: now, decided_by: actor.id }).eq("id", pay.id));
-  if (accept) {
-    must(await db.from("bill_items").update({ status: "paid", paid_at: now, confirmed_by: actor.id }).eq("payment_id", pay.id));
-    for (const billId of [...new Set(items.map((i) => i.bill_id))]) {
-      const left = must(await db.from("bill_items").select("id").eq("bill_id", billId).neq("status", "paid")) as unknown[];
-      if (!left.length) await db.from("bills").update({ closed: true }).eq("id", billId);
+  // Satu transaksi dan hanya keputusan pertama yang berlaku: approve dan tolak yang ditekan bersamaan tidak bisa tercampur.
+  const billIds = [...new Set(items.map((i) => i.bill_id))], now = new Date().toISOString();
+  const won = await sql.begin(async (tx) => {
+    const u = await tx`update date.payments set status = ${accept ? "approved" : "rejected"}, decided_at = ${now}, decided_by = ${actor.id}
+      where id = ${pay.id} and status = 'submitted' returning id`;
+    if (!u.length) return false;
+    if (accept) {
+      // Kunci tagihannya dulu, supaya dua pembayaran terakhir yang di-approve bersamaan tetap menutup tagihan.
+      await tx`select id from date.bills where id = any(${billIds}) order by id for update`;
+      await tx`update date.bill_items set status = 'paid', paid_at = ${now}, confirmed_by = ${actor.id} where payment_id = ${pay.id}`;
+      await tx`update date.bills b set closed = true where b.id = any(${billIds})
+        and not exists (select 1 from date.bill_items i where i.bill_id = b.id and i.status <> 'paid')`;
+    } else {
+      await tx`update date.bill_items set status = 'unpaid', payment_id = null, submitted_at = null where payment_id = ${pay.id}`;
     }
-  } else {
-    must(await db.from("bill_items").update({ status: "unpaid", payment_id: null, submitted_at: null }).eq("payment_id", pay.id));
-  }
+    return true;
+  });
+  if (!won) return { payment: must(await db.from("payments").select("*").eq("id", pay.id).single()) as Payment, changed: false };
   const bills = items.length ? must(await db.from("bills").select("id,title").in("id", items.map((i) => i.bill_id))) as { id: string; title: string }[] : [];
   const what = bills.map((b) => esc(b.title)).join(", ");
   const debtor = must(await db.from("members").select("*").eq("id", pay.debtor_id).single()) as Member;

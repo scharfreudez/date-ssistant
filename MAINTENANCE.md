@@ -9,7 +9,7 @@
 ## Status terpasang
 | Komponen | Versi | Sejak |
 |---|---|---|
-| Edge Function `date` | v16, pembungkus @ c3824e6 | 22 Des 2026 |
+| Edge Function `date` | v17, pembungkus @ 8034cff | 30 Des 2026 |
 | Frontend (`docs/`) | app v26 (5 aturan motion; "Cari pengganti" di Beranda diperbaiki; rencana dari Google Sheet di tab Acara & Jadwal) | 26 Des 2026 |
 | Migrasi terakhir | `20261222160000_date_birthdays` (di Supabase bernama `date_birthdays`) | 22 Des 2026 |
 | Cron | `date-notify-*` timeout 150 dtk + `date-warmup` 07.59/11.59/17.59 | 11 Des 2026 |
@@ -30,6 +30,7 @@ Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jende
 | c3824e6e239660d0a9be09c3b1d3cba7fcceb1e0 | App v23: rencana dari Google Sheet di tab Acara & Jadwal; tahun dibaca dari seluruh tabel (sebelumnya 25 dari 48 tanggal 2027 terbaca 2026) | Terpasang 22 Des 2026 (function v16, diminta Fer di chat) |
 | e97c039 | App v25: 5 aturan motion (frontend saja, function tidak berubah). Tema Motion / Halus tidak lagi memakai pegas. Nomor v24 tetap milik `beranda-tugasku`: saat digabung, pakai `?v=` lebih tinggi dari 25 | Terpasang 26 Des 2026 (Pages, diminta Fer di chat) |
 | (v26) | App v26: tombol "Cari pengganti" di Beranda gagal bila tab Tugas belum pernah dibuka (frontend saja). Cabang lain: pakai `?v=` lebih tinggi dari 26 | Terpasang 26 Des 2026 (Pages, audit mandiri diminta Fer) |
+| 8034cfff3df0b2bf8bd2749e3367ca907eede1ee | Endpoint `/date/dashboard` (hanya baca, secret vault `date_dashboard_secret`). Bot dan Mini App tidak berubah | Terpasang 30 Des 2026 08.32 (function v17, disetujui Fer di chat) |
 
 ## Cara deploy
 Setelah mengubah daftar command di `commands.ts`: panggil `/date/bot?setup=1` (header `x-cron-secret`, lihat `supabase/setup_cron.sql`).

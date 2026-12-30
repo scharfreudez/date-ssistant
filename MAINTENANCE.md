@@ -9,9 +9,9 @@
 ## Status terpasang
 | Komponen | Versi | Sejak |
 |---|---|---|
-| Edge Function `date` | v17, pembungkus @ 8034cff | 30 Des 2026 |
-| Frontend (`docs/`) | app v26 (5 aturan motion; "Cari pengganti" di Beranda diperbaiki; rencana dari Google Sheet di tab Acara & Jadwal) | 26 Des 2026 |
-| Migrasi terakhir | `20261222160000_date_birthdays` (di Supabase bernama `date_birthdays`) | 22 Des 2026 |
+| Edge Function `date` | v19, pembungkus @ ac0939a (v18 @ c21399d terpasang 30 Des 22.46 tanpa tercatat, hanya menambah nama tema "apple") | 31 Des 2026 |
+| Frontend (`docs/`) | app v31 (tema Apple + avatar, Tugasku di Beranda, tombol + diringkas) | 31 Des 2026 |
+| Migrasi terakhir | `20261231000000_date_avatar` (di Supabase dua langkah: `date_avatar` kolom, `date_avatar_check` aturan isi) | 31 Des 2026 |
 | Cron | `date-notify-*` timeout 150 dtk + `date-warmup` 07.59/11.59/17.59 | 11 Des 2026 |
 | **Jeda notifikasi** | Semua pengingat terjadwal (`date-notify-*`, `date-warmup`) NONAKTIF atas permintaan Fer; aktif lagi otomatis oleh job `date-notify-resume` (3 Jan 2027 00.00 WIB). Tidak ada run pengingat selama jeda = normal, bukan masalah. Notifikasi langsung (tagihan baru, bukti, approve) tetap jalan. | 11 Des 2026 – 2 Jan 2027 |
 
@@ -31,7 +31,7 @@ Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jende
 | e97c039 | App v25: 5 aturan motion (frontend saja, function tidak berubah). Tema Motion / Halus tidak lagi memakai pegas. Nomor v24 tetap milik `beranda-tugasku`: saat digabung, pakai `?v=` lebih tinggi dari 25 | Terpasang 26 Des 2026 (Pages, diminta Fer di chat) |
 | (v26) | App v26: tombol "Cari pengganti" di Beranda gagal bila tab Tugas belum pernah dibuka (frontend saja). Cabang lain: pakai `?v=` lebih tinggi dari 26 | Terpasang 26 Des 2026 (Pages, audit mandiri diminta Fer) |
 | 8034cfff3df0b2bf8bd2749e3367ca907eede1ee | Endpoint `/date/dashboard` (hanya baca, secret vault `date_dashboard_secret`). Bot dan Mini App tidak berubah | Terpasang 30 Des 2026 08.32 (function v17, disetujui Fer di chat) |
-| (branch `tema-apple`) | App v30: tema tambahan "Apple" (putih, teal, mint, peach, beranda antrean, transisi) + avatar/foto diri di semua tema. **Urutan wajib: (1) migrasi `20261231000000_date_avatar` (tambah kolom `members.avatar`), (2) deploy function (pembungkus tetap, `avatar.ts` diimpor `api.ts`), (3) merge `docs/` ke `main`.** Uji tambahan: `tests/uji_beranda_apple.py`, `tests/uji_tarik_sheet.py` | Menunggu persetujuan Fer |
+| ac0939a15334cbb9065a640885d1a1548447e304 | App v31: tema "Apple" + avatar/foto diri (`tema-apple`), Tugasku di Beranda + konsumsi 1 orang (`beranda-tugasku`), keputusan pembayaran atomik + iuran selalu ke pemegang kas (`claude/funny-ride-9yjloh`). Uji tambahan: `tests/uji_beranda_apple.py`, `tests/uji_tarik_sheet.py` | Terpasang 31 Des 2026 00.09 (function v19, migrasi `date_avatar`, disetujui Fer di chat) |
 
 ## Cara deploy
 Setelah mengubah daftar command di `commands.ts`: panggil `/date/bot?setup=1` (header `x-cron-secret`, lihat `supabase/setup_cron.sql`).

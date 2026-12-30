@@ -46,6 +46,7 @@ main { padding: 8px 14px 16px; }
 .card { background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r); box-shadow: var(--shadow); padding: 14px; margin-bottom: 20px; position: relative; overflow: hidden; }
 .card.flat { padding: 0; }
 .group-title { font: var(--hw) 13px var(--hfont); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 2px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.group-title .btn { flex: none; }
 .row { display: flex; align-items: center; gap: 10px; }
 .between { justify-content: space-between; }
 .grow { flex: 1; min-width: 0; }
@@ -284,6 +285,7 @@ html[data-theme="apple"] {
 [data-theme="apple"] .chip.ghost { border-color: #7F9793; }
 /* teal = kartu & tombol utama; peach = perlu perhatian; mint = beres / terpilih */
 [data-theme="apple"] .btn.link { text-decoration: underline; }
+[data-theme="apple"] .group-title .btn.link { font-size: 15px; font-weight: 600; letter-spacing: 0; }
 [data-theme="apple"] .btn.danger { background: var(--dangerbg); color: var(--dangerfg); border-color: transparent; }
 [data-theme="apple"] .btn.on, [data-theme="apple"] .chip[aria-pressed="true"] { background: var(--mint); color: var(--accent); border-color: var(--hijau); box-shadow: inset 0 0 0 1px var(--hijau); }
 [data-theme="apple"] .pill.wait { background: var(--redup); color: var(--neufg); }

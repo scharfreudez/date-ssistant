@@ -64,6 +64,11 @@ async def main():
                     x = await pg.evaluate(AUDIT); ok(f"{T} Daftar tanggungan terbaca dan muat", not x, x)
                     if "--shots" in sys.argv: await pg.screenshot(path=f"/tmp/p1-{theme}-off.png")
                     await pg.click("#m-off-go"); await pg.wait_for_timeout(600); r = await sent("members.set_status"); ok(f"{T} Baru dinonaktifkan setelah ditekan", len(r) == 1 and r[0]["status"] == "inactive", r)
+                # form struk yang sudah ditutup tidak boleh ikut jalan saat mengetik di form lain
+                await pg.evaluate("document.querySelector('#sheet:not([hidden]) [data-close]')?.click()"); await pg.wait_for_timeout(500); await tab("home"); await pg.click("#fab"); await pg.wait_for_timeout(300)
+                for c in (['[data-act="add-money"]'] if role == "dl" else []) + ['[data-act="add-bill"]', '[data-act="new-receipt"]']: await pg.click(c); await pg.wait_for_timeout(400)
+                await pg.fill("#r-sub", "1000"); await pg.click("#sheet .sheet-head [data-close]"); await pg.wait_for_timeout(500); await pg.click("#menu-btn"); await pg.wait_for_timeout(300); await pg.click('#menu [data-act="edit-bank"]'); await pg.wait_for_timeout(500)
+                await pg.locator("#sheet input[type=text]").first.fill("Uji"); await pg.wait_for_timeout(200)
                 ok(f"{T} Tanpa error JS", not err, err); await pg.close()
         await b.close()
     print("RINGKASAN: " + ("SEMUA LULUS" if not bad else f"{bad} GAGAL")); sys.exit(1 if bad else 0)

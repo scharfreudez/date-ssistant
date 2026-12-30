@@ -291,6 +291,7 @@ html[data-theme="apple"] {
 [data-theme="apple"] .pill.wait { background: var(--redup); color: var(--neufg); }
 [data-theme="apple"] .pill.need { background: var(--warnbg); color: var(--warnfg); }
 [data-theme="apple"] .card.need { background: var(--accent) !important; color: #fff !important; }
+[data-theme="apple"] .card.need .meta { color: #A8D0BF; }
 [data-theme="apple"] .card.need .btn { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .4); }
 [data-theme="apple"] .card.need .btn.primary { background: #fff; color: var(--accent); }
 [data-theme="apple"] .metric .v { color: var(--muted); }

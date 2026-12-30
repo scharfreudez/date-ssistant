@@ -6,7 +6,7 @@ rd = lambda f: open(os.path.join(R, "docs", f), encoding="utf8").read(); safe = 
 body = re.search(r"<body>(.*?)<script src=\"config", rd("index.html"), re.S).group(1)
 # Data contoh dibuat hidup: tindakan menghapus antreannya, avatar tersimpan selama halaman terbuka
 HIDUP = r"""
-(() => { const H = DATA.home, P = H.pending, base = window.fetch; H.lead.plan = null; H.lead.pending_members = 0;
+(() => { const H = DATA.home, P = H.pending, base = window.fetch; H.lead.plan = null; H.lead.pending_members = 0; H.lead.open_duties = []; P.swapAsks = []; P.toVerify = P.toVerify.filter((i) => !i.for_name);
   P.toVerify.push({ id: 'v2', amount: 50000, title: 'Uang kas Desember', debtor_name: 'Gita Maharani' });
   const mine = H.people.find((p) => p.id === 'me');
   window.fetch = async (u, o) => {

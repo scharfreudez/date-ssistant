@@ -353,13 +353,13 @@
   function openSheet(title, html, mount, face) {
     closeMenu(); drag.reset();
     $("#sheet-title").textContent = title;
-    $("#sheet-body").innerHTML = html;
+    const box = document.createElement("div"); box.innerHTML = html; $("#sheet-body").replaceChildren(box); // wadah baru tiap kali: listener form lama tidak ikut jalan di form berikutnya
     $("#sheet").hidden = false;
     state.onSheetClose = null;
     try { TG.BackButton.show(); } catch (_) { /* noop */ }
-    if (mount) mount($("#sheet-body"));
+    if (mount) mount(box);
     const f = $("#sheet-face"); f.hidden = !face; f.innerHTML = face ? av(face) : "";
-    if (apple()) enterApple($("#sheet-body"), 120, 6);
+    if (apple()) enterApple(box, 120, 6);
   }
   function closeSheet() {
     drag.leave();

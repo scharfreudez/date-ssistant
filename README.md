@@ -52,7 +52,7 @@ Bila `dl_telegram_ids` kosong, **orang pertama yang login** menjadi Date Leader.
 Lihat `MAINTENANCE.md` → "Cara deploy" (pembungkus `index.ts` yang mengimpor commit terkunci dari GitHub). Cadangan dari laptop: `npx supabase functions deploy date --project-ref hxnfvmhtrwrfdevcrqus --no-verify-jwt --use-api`.
 
 ## Tampilan
-Mengikuti aturan UI tracker: 5 tema (Professional default, Clean, Dark, Cute, Classic) dipilih per anggota dari menu ⋯; garis 2 px + bayangan keras; tab bar sticky di atas (di HP tab non-aktif tampil sebagai ikon); satu aksi per waktu; animasi klik (stempel ✓ OK, konfeti, getar) yang mati bila *reduce motion* aktif. Audit kontras WCAG: 0 masalah di semua tema × HP/laptop × peran.
+Mengikuti aturan UI tracker: 7 tema (Professional default, Clean, Dark, Cute, Classic, Motion, Apple) dipilih per anggota dari menu ⋯; garis 2 px + bayangan keras; tab bar sticky di atas (di HP tab non-aktif tampil sebagai ikon); satu aksi per waktu; animasi klik (stempel ✓ OK, konfeti, getar) yang mati bila *reduce motion* aktif. Audit kontras WCAG: 0 masalah di semua tema × HP/laptop × peran.
 
 ## Catatan
 - Bot hanya bisa mengirim DM ke anggota yang sudah menekan **Start** / mengizinkan pesan. App menampilkan banner *Aktifkan notifikasi* bila belum.

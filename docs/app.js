@@ -60,14 +60,21 @@
       c: ["#EFEDEA", "#FFFFFF", "#F7F6F3", "#161616", "#5E5B55", "#2F4FD8", "#161616", "#FFFFFF", "#E3E0DA", "#ECE9E4", "rgba(22,22,22,.16)",
         "#161616", "#FFFFFF", "#B5B1A9", "#3A3833", "#FFFFFF", "#161616", "#FFFFFF", "#3E3B36", "#F3F1ED", "#161616", "#FFFFFF", "#C2261C"],
       p: ["#E3F4EA", "#11573A", "#FDF0D5", "#6E4500", "#FCE4E1", "#8E1E14", "#E5E9FB", "#22389E", "#F0EEEA", "#3E3B36"] },
+    // Gaya Apple (skill apple-design, Emil Kowalski): font sistem, daftar berkelompok tanpa garis, bahan tembus pandang, sheet bisa ditarik.
+    // font kosong = pakai font bawaan HP (San Francisco di iPhone, Roboto/One UI di Android).
+    apple: { name: "Apple", font: "", hfont: "", hw: 700, r: 16,
+      c: ["#F2F2F7", "#FFFFFF", "#F2F2F7", "#1C1C1E", "#5E5E64", "#0062C4", "#0062C4", "#FFFFFF", "#D1D1D6", "#E5E5EA", "rgba(0,98,196,.28)",
+        "#F2F2F7", "#1C1C1E", "#5E5E64", "#D1D1D6", "#0062C4", "#FFFFFF", "#E3E3E9", "#3A3A3C", "#D8D8DE", "#FFFFFF", "#1C1C1E", "#C4211A"],
+      p: ["#DDF5E3", "#14572B", "#FFEFD2", "#6E4300", "#FFE3E0", "#93190F", "#DFECFB", "#00468C", "#EBEBF0", "#3A3A3C"] },
   };
   function applyTheme(key) {
     const t = THEMES[key] || THEMES.professional;
     const s = document.documentElement.style;
     VARS.forEach((v, i) => s.setProperty("--" + v, t.c[i]));
     PILLS.forEach((v, i) => s.setProperty("--" + v, t.p[i]));
-    s.setProperty("--font", `"${t.font}", system-ui, sans-serif`);
-    s.setProperty("--hfont", `"${t.hfont}", "${t.font}", system-ui, sans-serif`);
+    const fam = (...f) => [...f.filter(Boolean).map((x) => `"${x}"`), "system-ui", "-apple-system", "sans-serif"].join(", ");
+    s.setProperty("--font", fam(t.font));
+    s.setProperty("--hfont", fam(t.hfont, t.font));
     s.setProperty("--hw", t.hw);
     s.setProperty("--r", t.r + "px");
     try { TG.setHeaderColor(t.c[VARS.indexOf("hbg")]); TG.setBackgroundColor(t.c[0]); } catch (_) { /* noop */ }
@@ -257,7 +264,7 @@
   // SHEET & MENU
   // =====================================================================
   function openSheet(title, html, mount) {
-    closeMenu();
+    closeMenu(); drag.reset();
     $("#sheet-title").textContent = title;
     $("#sheet-body").innerHTML = html;
     $("#sheet").hidden = false;
@@ -266,11 +273,81 @@
     if (mount) mount($("#sheet-body"));
   }
   function closeSheet() {
+    drag.leave();
     $("#sheet").hidden = true; $("#sheet-body").innerHTML = ""; clearInterval(state.chatTimer);
     try { TG.BackButton.hide(); } catch (_) { /* noop */ }
     const cb = state.onSheetClose; state.onSheetClose = null; if (cb) cb();
   }
   $("#sheet").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeSheet(); });
+
+  // Tema Apple: sheet ditarik lewat kepalanya. 1:1 dengan jari, bisa ditangkap lagi di tengah gerak, dilepas dengan kecepatan jari.
+  // Form yang sudah diisi tidak bisa ditutup dengan tarikan (hanya ✕ / latar), supaya isian tidak hilang karena tersenggol.
+  const drag = (() => {
+    const panel = $(".sheet-panel"), scrim = $(".sheet-backdrop"), head = $(".sheet-head");
+    let raf = 0, d = null, dirty = false;
+    const on = () => state.theme === "apple";
+    const live = () => panel.getBoundingClientRect().bottom - innerHeight; // posisi di layar sekarang, bukan targetnya
+    const band = (over, dim) => (over * dim * .55) / (dim + .55 * Math.abs(over));
+    const project = (v) => (v / 1000) * .998 / (1 - .998); // px/dtk -> jarak meluncur
+    const put = (y) => { panel.style.translate = `0 ${y}px`; scrim.style.opacity = String(Math.max(0, 1 - Math.max(0, y) / panel.offsetHeight)); };
+    const swipes = (ok) => { try { ok ? TG.enableVerticalSwipes() : TG.disableVerticalSwipes(); } catch (_) { /* Telegram lama */ } };
+    /** Pegas teredam kritis (tanpa pantulan): mulai dari posisi & kecepatan sekarang. */
+    function settle(y0, v0) {
+      cancelAnimationFrame(raf);
+      if (reduceMotion) { put(0); return; }
+      const w = 2 * Math.PI / .3, b = v0 + w * y0; let t0 = 0;
+      const step = (now) => { t0 = t0 || now; const t = (now - t0) / 1000, y = (y0 + b * t) * Math.exp(-w * t);
+        if (t > .7 || (t > .1 && Math.abs(y) < .3)) return put(0);
+        put(y); raf = requestAnimationFrame(step); };
+      raf = requestAnimationFrame(step);
+    }
+    function reset() {
+      cancelAnimationFrame(raf); d = null; dirty = false;
+      for (const el of [panel, scrim]) { el.style.translate = ""; el.style.opacity = ""; el.style.animation = ""; }
+      swipes(!on());
+    }
+    /** Keluar lewat jalan masuknya: salinan panel turun, sedangkan layar langsung bisa dipakai lagi. */
+    function leave() {
+      cancelAnimationFrame(raf); swipes(true);
+      if (!on() || reduceMotion || $("#sheet").hidden || !panel.animate) return;
+      const y = Math.max(0, live()), h = panel.offsetHeight, top = panel.scrollTop, g = document.createElement("div");
+      g.className = "sheet sheet-ghost"; g.inert = true; g.setAttribute("aria-hidden", "true");
+      g.append(scrim.cloneNode(false), panel.cloneNode(true));
+      g.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+      const src = panel.querySelectorAll("input, select, textarea");
+      g.querySelectorAll("input, select, textarea").forEach((x, i) => { if (x.type !== "file") x.value = src[i].value; });
+      document.body.appendChild(g);
+      const p = g.lastChild, s = g.firstChild; p.style.animation = s.style.animation = "none"; p.scrollTop = top;
+      const ms = Math.max(160, 260 * (1 - y / h));
+      p.animate([{ translate: `0 ${y}px` }, { translate: `0 ${h}px` }], { duration: ms, easing: EASE_OUT, fill: "forwards" });
+      s.animate([{ opacity: s.style.opacity || 1 }, { opacity: 0 }], { duration: ms, easing: EASE_OUT, fill: "forwards" });
+      setTimeout(() => g.remove(), ms);
+    }
+    head.addEventListener("pointerdown", (e) => {
+      if (!on() || d || e.button > 0 || e.target.closest("button")) return;
+      const y = live(); cancelAnimationFrame(raf); // tangkap di mana pun panel sedang berada
+      panel.style.animation = scrim.style.animation = "none"; put(y);
+      d = { id: e.pointerId, from: e.clientY - y, hist: [[e.timeStamp, e.clientY]] };
+      try { head.setPointerCapture(e.pointerId); } catch (_) { /* pointer sudah lepas */ }
+    });
+    head.addEventListener("pointermove", (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      d.hist.push([e.timeStamp, e.clientY]); if (d.hist.length > 6) d.hist.shift();
+      const y = e.clientY - d.from, h = panel.offsetHeight;
+      put(y < 0 ? band(y, h) : dirty ? band(y, h) * .5 : y);
+    });
+    const end = (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      const [t0, a] = d.hist[0], [t1, b] = d.hist[d.hist.length - 1];
+      const still = e.timeStamp - t1 > 80; // jari sempat berhenti = tanpa lemparan
+      const v = still || t1 === t0 ? 0 : (b - a) / (t1 - t0) * 1000, y = live(); d = null;
+      if (e.type === "pointerup" && !dirty && y > 0 && y + project(v) > panel.offsetHeight / 2) { haptic(); return closeSheet(); }
+      settle(y, dirty ? 0 : v);
+    };
+    head.addEventListener("pointerup", end); head.addEventListener("pointercancel", end);
+    $("#sheet-body").addEventListener("input", (e) => { if (e.target.type !== "search") dirty = true; });
+    return { reset, leave };
+  })();
 
   function renderMenu() {
     const m = me();

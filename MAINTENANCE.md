@@ -31,6 +31,7 @@ Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jende
 | e97c039 | App v25: 5 aturan motion (frontend saja, function tidak berubah). Tema Motion / Halus tidak lagi memakai pegas. Nomor v24 tetap milik `beranda-tugasku`: saat digabung, pakai `?v=` lebih tinggi dari 25 | Terpasang 26 Des 2026 (Pages, diminta Fer di chat) |
 | (v26) | App v26: tombol "Cari pengganti" di Beranda gagal bila tab Tugas belum pernah dibuka (frontend saja). Cabang lain: pakai `?v=` lebih tinggi dari 26 | Terpasang 26 Des 2026 (Pages, audit mandiri diminta Fer) |
 | 8034cfff3df0b2bf8bd2749e3367ca907eede1ee | Endpoint `/date/dashboard` (hanya baca, secret vault `date_dashboard_secret`). Bot dan Mini App tidak berubah | Terpasang 30 Des 2026 08.32 (function v17, disetujui Fer di chat) |
+| (branch `tema-apple`) | App v27: tema tambahan "Apple" (skill apple-design). Tema lama tidak diubah. **Urutan wajib: deploy function dulu** (`core.ts` THEMES + "apple"), baru merge `docs/` ke `main`; bila terbalik, pilihan tema tersimpan sebagai Professional. Tanpa migrasi. Uji sheet: `python3 tests/uji_tarik_sheet.py` | Menunggu persetujuan Fer |
 
 ## Cara deploy
 Setelah mengubah daftar command di `commands.ts`: panggil `/date/bot?setup=1` (header `x-cron-secret`, lihat `supabase/setup_cron.sql`).

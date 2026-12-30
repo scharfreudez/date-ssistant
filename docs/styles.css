@@ -219,9 +219,84 @@ html[data-theme="motion"] {
 [data-theme="motion"] .proof-img, [data-theme="motion"] .cat-head .ico { border-color: var(--line); }
 [data-theme="motion"] .fx-confetti { border: 0; border-radius: 2px; }
 
+/* ---------- tema Apple: font sistem, daftar berkelompok, bahan tembus pandang ---------- */
+html[data-theme="apple"] {
+  --bw: 1px; --shadow: none; --bshadow: none;
+  --glass: rgba(242, 242, 247, .78); --blur: blur(20px) saturate(180%);
+}
+[data-theme="apple"] body { -webkit-font-smoothing: antialiased; }
+[data-theme="apple"] .hdr { border-bottom: 0; padding: 16px 16px 8px; }
+[data-theme="apple"] .logo { border: 0; }
+[data-theme="apple"] .eyebrow { font-weight: 600; letter-spacing: .02em; }
+[data-theme="apple"] .who .name { font-size: 24px; line-height: 1.12; letter-spacing: -.022em; }
+[data-theme="apple"] .hdr .icon-btn { background: var(--ubg); }
+[data-theme="apple"] .icon-btn { border-color: transparent; background: var(--ubg); }
+/* tab: isi menggulir di bawah bahan tembus pandang; tepinya memudar, bukan garis */
+[data-theme="apple"] .tabs { background: transparent; border-bottom: 0; overflow: visible; }
+[data-theme="apple"] .tabs::before { content: ""; position: absolute; inset: 0 0 -10px; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .2s var(--ease-out);
+  background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  -webkit-mask: linear-gradient(#000 calc(100% - 14px), transparent); mask: linear-gradient(#000 calc(100% - 14px), transparent); }
+[data-theme="apple"] .tabs.stuck::before { opacity: 1; }
+[data-theme="apple"] .tabs .seg-wrap, [data-theme="apple"] .seg { border: 0; padding: 3px; border-radius: 12px; }
+[data-theme="apple"] .tab, [data-theme="apple"] .seg button { border-radius: 9px; font-weight: 600; }
+[data-theme="apple"] .tab[aria-selected="true"], [data-theme="apple"] .seg button.active { box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 3px 8px rgba(0, 0, 0, .1); }
+[data-theme="apple"] .group-title { font-size: 20px; line-height: 1.2; letter-spacing: -.017em; text-transform: none; color: var(--text); margin-top: 28px; }
+[data-theme="apple"] .title { font-weight: 600; }
+[data-theme="apple"] .meta, [data-theme="apple"] .names { letter-spacing: .003em; }
+[data-theme="apple"] .pill, [data-theme="apple"] .metric .k { letter-spacing: .01em; }
+[data-theme="apple"] .metric .v { letter-spacing: -.02em; }
+[data-theme="apple"] .big-number { font-size: 28px; letter-spacing: -.022em; }
+[data-theme="apple"] :is(.card, .metric, .chip, .pill, .bubble, .faq details, .proof-img, .cat-head .ico, .fx-confetti) { border-color: transparent; }
+[data-theme="apple"] .metrics { gap: 12px; }
+[data-theme="apple"] :is(.member-row, .member-pick, .res-item, .pay-row, .split-row, .calc, .calc .strong, .menu hr, .menu-list hr, .add-list .mi + .mi) { border-top-width: 1px; }
+/* tombol: utama = penuh, lainnya = abu tipis dengan teks biru */
+[data-theme="apple"] .btn { border-color: transparent; border-radius: 12px; font-weight: 600; background: #E6E6EC; color: var(--accent); }
+[data-theme="apple"] .btn.sm { border-radius: 999px; box-shadow: none; }
+[data-theme="apple"] .btn.block { border-radius: 14px; padding: 14px; font-size: 16px; }
+[data-theme="apple"] :is(.btn.primary, .btn.on) { background: var(--btnbg); color: var(--btnfg); }
+[data-theme="apple"] .btn.danger { background: var(--dangerbg); color: var(--dangerfg); }
+[data-theme="apple"] .btn.link { background: transparent; text-decoration: none; }
+[data-theme="apple"] .btn.link.danger-text { color: var(--danger); }
+[data-theme="apple"] .btn .fx-ripple { display: none; }
+[data-theme="apple"] .chip { background: #E6E6EC; font-weight: 600; }
+[data-theme="apple"] .chip[aria-pressed="true"] { background: var(--btnbg); }
+[data-theme="apple"] .chip.ghost { border-color: #8E8E93; }
+/* sentuh = langsung menyala, tanpa menunggu jari diangkat */
+[data-theme="apple"] :is(.btn, .chip, .metric, .fab, .icon-btn):active { transform: none; filter: brightness(.93); }
+[data-theme="apple"] :is(.mi, .li.clickable):active { background: #E5E5EA; }
+/* menu: bahan tebal di atas isi */
+[data-theme="apple"] .menu { border: 0; border-radius: 18px; background: rgba(250, 250, 252, .88); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 18px 50px -8px rgba(0, 0, 0, .28); }
+[data-theme="apple"] .menu .mh { text-transform: none; letter-spacing: .005em; font-size: 12.5px; font-weight: 600; }
+/* sakelar */
+[data-theme="apple"] .menu .check input { appearance: none; -webkit-appearance: none; width: 48px; height: 29px; margin: 0; border-radius: 999px; background: #8E8E93; position: relative; cursor: pointer; transition: background .2s var(--ease-out); }
+[data-theme="apple"] .menu .check input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 25px; height: 25px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .2); transition: translate .2s var(--ease-out); }
+[data-theme="apple"] .menu .check input:checked { background: #248A3D; }
+[data-theme="apple"] .menu .check input:checked::after { translate: 19px 0; }
+[data-theme="apple"] .menu .check input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* sheet: pegangan di atas, bisa ditarik (lihat drag di app.js) */
+[data-theme="apple"] .sheet-backdrop { background: rgba(0, 0, 0, .36); }
+[data-theme="apple"] .sheet-panel { border: 0; border-radius: 22px 22px 0 0; padding-top: 0; box-shadow: 0 -10px 40px -12px rgba(0, 0, 0, .25), 0 60vh 0 var(--surface); overscroll-behavior: contain; }
+[data-theme="apple"] .sheet-head { padding: 20px 0 10px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+[data-theme="apple"] .sheet-head::before { content: ""; position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: #C7C7CC; }
+[data-theme="apple"] .sheet-head h3 { font-size: 20px; letter-spacing: -.017em; }
+[data-theme="apple"] .sheet-ghost { pointer-events: none; }
+[data-theme="apple"] .line-card { background: var(--surface2); }
+[data-theme="apple"] :is(input[type=text], input[type=number], input[type=date], input[type=time], input[type=url], input[type=search], select, textarea) { border-color: transparent; background: #EFEFF4; font-size: 16px; }
+[data-theme="apple"] .sheet-panel .card :is(input:not([type=checkbox]), select, textarea) { background: var(--surface); }
+[data-theme="apple"] .sheet-panel .metric { background: var(--surface2); }
+[data-theme="apple"] .toast { border: 0; box-shadow: 0 10px 30px -8px rgba(0, 0, 0, .35); }
+[data-theme="apple"] .fab { border: 0; box-shadow: 0 2px 6px rgba(0, 0, 0, .12), 0 10px 24px -6px rgba(0, 60, 130, .45); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-theme="apple"] .tabs::before { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-mask: none; mask: none; inset: 0; border-bottom: 1px solid var(--muted); }
+  [data-theme="apple"] .menu { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px var(--muted); }
+}
+@media (prefers-contrast: more) { [data-theme="apple"] :is(.card, .metric, .btn, .chip, .faq details, input, select, textarea) { border-color: var(--muted); } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .fx-ripple, .fx-stamp, .fx-confetti { display: none !important; }
+  html[data-theme="apple"] :is(.sheet-panel, .menu, .toast) { animation: fade-in .2s ease !important; } /* memudar, tanpa geser */
 }
 /* HP: tab tidak aktif cukup ikon (label muncul sebagai tooltip saat hover), tab aktif ikon + label */
 @media (max-width: 819px) {

@@ -71,6 +71,13 @@ Bahasa: `node tests/uji_bahasa.mjs` (kelengkapan terjemahan) dan `UJI_LANG=en py
 - Siapa pun yang menekan **Start** di bot masuk status **menunggu persetujuan** dan tidak bisa melihat data apa pun. DL/CT dapat pesan dengan tombol **Terima / Tolak** (juga di menu ⋯ → Kelola tim).
 - Anggota yang keluar **dinonaktifkan**, bukan dihapus: tagihan, RSVP, dan riwayat tetap ada; dia tidak bisa membuka app dan tidak dapat pengingat.
 
+## Endpoint dashboard pribadi
+
+- `GET /functions/v1/date/dashboard` dengan header `x-dashboard-secret` (vault `date_dashboard_secret`, terpisah dari secret lain). Hanya baca, tanpa CORS: dipanggil dari server, bukan browser.
+- Isi: `status` (`ditentukan` / `belum` / `libur`), `date`, `next`, dan `last`. Tiap acara: judul, waktu, lokasi, `total` anggota aktif, serta nama `hadir`, `tidak`, `belum`. Ini rekap RSVP, bukan absen myJPCC. Alasan tidak hadir dan tagihan tidak dikirim.
+- Sebelum deploy pertama, buat secret-nya sekali: baris `date_dashboard_secret` di `supabase/setup_cron.sql`. Tanpa secret, endpoint selalu 401.
+- Uji: `tests/simulasi_dashboard.ts`.
+
 ## Backup ke Google Drive
 
 - Server: `GET /functions/v1/date/backup` dengan header `x-backup-secret` (vault `date_backup_secret`, terpisah dari secret cron). Isi: semua tabel skema `date` dalam satu snapshot konsisten + link unduh bukti transfer (berlaku 15 menit).

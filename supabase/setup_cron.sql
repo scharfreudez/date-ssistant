@@ -5,6 +5,7 @@ select vault.create_secret(encode(extensions.gen_random_bytes(24), 'hex'), 'date
 select vault.create_secret('https://hxnfvmhtrwrfdevcrqus.supabase.co', 'date_project_url');
 -- secret untuk Google Apps Script backup (tools/backup-apps-script.gs); terpisah dari secret cron
 select vault.create_secret(encode(extensions.gen_random_bytes(24), 'hex'), 'date_backup_secret');
+select vault.create_secret(encode(extensions.gen_random_bytes(24), 'hex'), 'date_dashboard_secret');
 
 -- 08.00 WIB = 01.00 UTC, 12.00 WIB = 05.00 UTC, 18.00 WIB = 11.00 UTC
 select cron.schedule('date-notify-pagi', '0 1 * * *', $$

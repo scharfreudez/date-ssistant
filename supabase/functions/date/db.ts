@@ -151,7 +151,7 @@ export const db = { from: (table: string) => new Query(table) };
 
 // ---------- konfigurasi: vault (rahasia) + tabel settings (non-rahasia) ----------
 export type Config = {
-  cronSecret: string; webhookSecret: string; backupSecret: string; projectUrl: string;
+  cronSecret: string; webhookSecret: string; backupSecret: string; dashboardSecret: string; projectUrl: string;
   webappUrl: string; myjpccUrl: string; dlIds: string[];
   /** Acara mingguan: hari (0=Minggu..6=Sabtu), jam "HH:MM", lokasi & link default, tanggal yang diliburkan. */
   weeklyDay: number; weeklyTime: string; onlineTime: string; defaultLocation: string; discordUrl: string; skipDate: string;
@@ -176,6 +176,7 @@ export async function config(): Promise<Config> {
     cronSecret: vault.date_cron_secret ?? "",
     webhookSecret: vault.date_webhook_secret ?? "",
     backupSecret: vault.date_backup_secret ?? "",
+    dashboardSecret: vault.date_dashboard_secret ?? "",
     projectUrl: vault.date_project_url ?? Deno.env.get("SUPABASE_URL") ?? "",
     webappUrl: set.webapp_url ?? "",
     myjpccUrl: set.myjpcc_url ?? "",

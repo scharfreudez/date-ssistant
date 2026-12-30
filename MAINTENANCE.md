@@ -35,7 +35,7 @@ Commit yang sudah lulus semua simulasi dan disetujui Fer untuk dipasang di jende
 Setelah mengubah daftar command di `commands.ts`: panggil `/date/bot?setup=1` (header `x-cron-secret`, lihat `supabase/setup_cron.sql`).
 
 1. Pastikan commit sudah ada di `main` dan semua simulasi lulus (`tests/`).
-2. Deploy function `date` (verify_jwt **false**) berisi satu `index.ts` pembungkus yang mengimpor `api.ts`, `bot.ts`, `notify.ts`, `health.ts`, `backup.ts` dari `https://raw.githubusercontent.com/scharfreudez/date-ssistant/<sha>/supabase/functions/date/`.
+2. Deploy function `date` (verify_jwt **false**) berisi satu `index.ts` pembungkus yang mengimpor `api.ts`, `bot.ts`, `notify.ts`, `health.ts`, `backup.ts`, `dashboard.ts` dari `https://raw.githubusercontent.com/scharfreudez/date-ssistant/<sha>/supabase/functions/date/`.
 3. Panggil `/date/health` (header `x-cron-secret` dari vault `date_cron_secret`) sampai 200; panggilan pertama bisa >60 dtk.
 4. Panggil `/date/notify` dengan `{"slot":"pagi","dry_run":true}`: harus 200 dan tidak mengirim pesan.
 5. Gagal → deploy ulang sha sebelumnya (lihat isi function sebelum deploy) dan laporkan.

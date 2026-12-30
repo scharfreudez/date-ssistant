@@ -368,7 +368,7 @@ export function rsvpFollowUp(ev: EventRow, status: "hadir" | "tidak") {
 // ---------- perencanaan acara mingguan (DL/CT) ----------
 const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 export const dayName = (d: number) => HARI[((d % 7) + 7) % 7];
-const addDays = (ymd: string, n: number) => new Date(Date.parse(ymd + "T00:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
+export const addDays = (ymd: string, n: number) => new Date(Date.parse(ymd + "T00:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
 const weekday = (ymd: string) => new Date(ymd + "T00:00:00Z").getUTCDay();
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400e3);
 export const dayLabel = (ymd: string) => `${dayName(weekday(ymd))}, ${fmtDate(ymd)}`;

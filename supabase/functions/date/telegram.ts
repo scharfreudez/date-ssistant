@@ -38,8 +38,13 @@ export async function tgPhoto(
   fd.append("caption", caption);
   fd.append("parse_mode", "HTML");
   if (replyMarkup) fd.append("reply_markup", JSON.stringify(replyMarkup));
-  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, { method: "POST", body: fd });
-  return await r.json().catch(() => ({ ok: false })) as TgResult;
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, { method: "POST", body: fd, signal: AbortSignal.timeout(20_000) });
+    return await r.json().catch(() => ({ ok: false })) as TgResult;
+  } catch (e) { // jaringan putus / macet: pemanggil tetap mengabari lewat teks, datanya sudah tersimpan
+    console.warn("telegram sendPhoto gagal:", (e as Error).name);
+    return { ok: false, description: (e as Error).name };
+  }
 }
 
 /** Unduh foto yang dikirim ke bot (Telegram sudah mengecilkannya). null = gagal. */

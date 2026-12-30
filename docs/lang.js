@@ -99,6 +99,7 @@
     ["Acara sudah lewat.", "The event is over."],
     ["Jenis acara di sheet untuk tanggal ini tidak terbaca. Pilih jenis acara manual.", "The sheet's event type for this date can't be read. Choose it manually."],
     ["Waktunya sudah lewat.", "That time has passed."],
+    ["Tanggal dan jamnya sudah lewat. Cek lagi tanggalnya.", "That date and time have passed. Check the date."],
     ["Sudah ada acara di tanggal itu: {}", "There's already an event on that date: {}"],
     ["Jadwal tugas tidak ditemukan.", "Duty not found."],
     ["Tugas ini bukan milikmu.", "This duty isn't yours."],

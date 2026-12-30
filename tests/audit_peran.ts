@@ -24,7 +24,7 @@ await call("fer", "members.set_role", { id: id("Andi"), role: "ct" });
 for (const n of ["Citra", "Dewi", "Budi", "Gita", "Hana"]) await call("fer", "members.set_role", { id: id(n), role: "dm" });
 for (const w of ["fer", "andi", "citra", "dewi", "budi", "eka", "gita", "hana"]) await call(w, "profile.update", { bank_name: "BCA", bank_account: "1234567890", bank_holder: w, phone: "081234567890" });
 await call("fer", "members.set_status", { id: id("Tono"), status: "inactive" });
-const ev = async (t: string, h: number, o: any = {}) => (await call("fer", "events.create", { kind: "date", title: t, starts_at: H(h), broadcast: false, ...o })).body.event;
+const ev = async (t: string, h: number, o: any = {}) => (await call("fer", "events.create", { kind: "date", title: t, starts_at: H(h), broadcast: false, allow_same_day: true, ...o })).body.event;
 const bill = async (who: string, title: string, items: [string, number][], o: any = {}) => (await call(who, "bills.create", { kind: "patungan", title, items: items.map(([n, amount]) => ({ debtor_id: id(n), amount })), ...o })).body.bill;
 const itemOf = async (b: any, n: string) => (await q`select * from date.bill_items where bill_id = ${b.id} and debtor_id = ${id(n)}`)[0];
 
@@ -47,7 +47,7 @@ const rows: [string, (w: string) => Promise<any>, ((b: any) => string)?][] = [
   ["Struk klaim yang belum dibayar", (w) => call(w, "claims.image", { id: cl.id })],
   ["Laporan & saldo kas", (w) => call(w, "kas.report")],
   ["Nama yang belum bayar iuran", (w) => call(w, "kas.report"), (b) => b.dues?.some((d: any) => d.unpaid) ? "ya" : "jumlah saja"],
-  ["Buat acara", (w) => call(w, "events.create", { kind: "other", title: "x " + w, starts_at: H(900), broadcast: false })],
+  ["Buat acara", (w) => call(w, "events.create", { kind: "other", title: "x " + w, starts_at: H(900), broadcast: false, allow_same_day: true })],
   ["Buat tugas", (w) => call(w, "duties.save", { event_id: e1.id, role: "Uji " + w, member_ids: [id("Budi")], notify: false })],
   ["Ubah pengaturan & link sheet", (w) => call(w, "settings.update", { default_location: "Brokoli House" })],
   ["Ubah peran anggota biasa", (w) => call(w, "members.set_role", { id: id("Hana"), role: "dm" })],
@@ -86,7 +86,7 @@ console.log("\nCELAH");
   const b = await bill("gita", "Tiket Gita", [["Hana", 40000]]); await form("hana", "payments.submit", { item_ids: JSON.stringify([(await itemOf(b, "Hana")).id]) }); const p = (await itemOf(b, "Hana")).payment_id; tg.length = 0;
   const r = await call("fer", "members.set_status", { id: id("Gita"), status: "inactive" }), dl = await call("fer", "payments.decide", { id: p, accept: true }), g = await call("gita", "payments.decide", { id: p, accept: true });
   const left = (await call("fer", "duties.list")).body.duties.find((x: any) => x.id === d.id).assignees;
-  say("O1 menonaktifkan orang tidak memeriksa tanggungannya", r.status === 200 && left.length === 1, `jawaban server ${JSON.stringify(r.body)}; tugas Firman masih atas nama ${left[0].name} (${left[0].status}); bukti transfer ke dia: approve oleh DL=${dl.status}, oleh dia=${g.status} (buntu); pesan terkirim: ${tg.length}`);
+  say("O1 menonaktifkan orang tidak memeriksa tanggungannya", left[0]?.status === "confirmed" || dl.status !== 200, `jawaban server ${JSON.stringify(r.body)}; tugas Firman masih atas nama ${left[0].name} (${left[0].status}); bukti transfer ke dia: approve oleh DL=${dl.status}, oleh dia=${g.status} (buntu); pesan terkirim: ${tg.length}`);
   tg.length = 0; await call("fer", "members.set_status", { id: id("Gita"), status: "active" }); say("O2 diaktifkan lagi tanpa kabar ke orangnya", sent(U.gita.id).length === 0, `${sent(U.gita.id).length} pesan`); }
 { const e = await ev("DATE rsvp", 80), d = (await call("fer", "duties.save", { event_id: e.id, role: "Firman / Sharing", member_ids: [id("Citra")] })).body.duty; await call("citra", "duties.respond", { duty_id: d.id, status: "confirmed" }); tg.length = 0;
   await call("citra", "rsvp.set", { event_id: e.id, status: "tidak", reason: "sakit" }); const a = (await q`select status from date.duty_assignees where duty_id = ${d.id}`)[0].status;
@@ -117,7 +117,7 @@ say("U5 salah nominal / salah bukti tidak bisa diperbaiki sendiri", !Object.keys
   const del: string[] = [], f0 = globalThis.fetch; (globalThis as any).fetch = (u: any, i: any) => { if (i?.method === "DELETE") del.push(String(i.body)); return f0(u, i); }; await call("citra", "claims.confirm", { id: c.claim.id, accept: false }); await form("fer", "claims.pay", { id: c.claim.id }); globalThis.fetch = f0;
   say("K2 bukti transfer lama dihapus saat kirim ulang", del.some((x) => /payouts/.test(x)), `file yang dihapus: ${del.join(" ").slice(0, 90)}`);
   const c2 = (await form("citra", "claims.save", { category: "lain", title: "Lakban", amount: 9000 })).body.claim; await call("citra", "claims.run", { id: c2.id, checked: true }); tg.length = 0; await call("citra", "claims.cancel", { id: c2.id }); say("K3 klaim dibatalkan setelah dikirim, pemegang kas tidak dikabari", sent(U.fer.id).length === 0, `${sent(U.fer.id).length} pesan`); }
-{ await call("hana", "profile.update", { notify_enabled: false }); tg.length = 0; const r = await call("fer", "events.create", { kind: "hangout", title: "Undangan", starts_at: H(300), location: "X", broadcast: true }); say("N1 yang mematikan pengingat juga tidak dapat undangan", sent(U.hana.id).length === 0, `undangan ke ${r.body.sent} orang; Hana 0 pesan; label tombolnya hanya "Pengingat 08.00, 12.00 & 18.00"`);
+{ await call("hana", "profile.update", { notify_enabled: false }); tg.length = 0; const r = await call("fer", "events.create", { kind: "hangout", title: "Undangan", starts_at: H(300), location: "X", allow_same_day: true, broadcast: true }); say("N1 yang mematikan pengingat juga tidak dapat undangan", sent(U.hana.id).length === 0, `undangan ke ${r.body.sent} orang; Hana 0 pesan; label tombolnya hanya "Pengingat 08.00, 12.00 & 18.00"`);
   await sql`update date.members set bot_started = false where id = ${id("Dewi")}`; (globalThis as any).__tgFail = new Set([U.dewi.id]); const d = await call("fer", "duties.save", { event_id: r.body.event.id, role: "MC", member_ids: [id("Dewi")] }); (globalThis as any).__tgFail = undefined; say("N2 tugas untuk orang yang belum mengaktifkan bot", d.status === 200 && d.body.sent === 0, `jawaban server hanya sent=${d.body.sent}; app menulis "Tersimpan" tanpa peringatan`);
   const n = await notify("pagi"), t = JSON.stringify(n.preview.find((x: any) => x.to === "Fer")?.text ?? "") + n.planning.text; await sql`update date.members set status = 'pending' where id = ${id("Tono")}`; say("O3 pendaftar yang menunggu tidak diingatkan ke DL/CT", !/pendaftar|bergabung|persetujuan/i.test(t), "hanya satu pesan saat mendaftar"); }
 { const b = await bill("budi", "Bakmi bareng", [["Citra", 10000], ["Dewi", 20000]]), r = (await call("citra", "bills.detail", { id: b.id })).body.people; say("P1 sesama peserta melihat status bayar satu sama lain", r?.length === 2, r?.map((x: any) => `${x.name}:${x.total}:${x.status}`).join(", ")); }

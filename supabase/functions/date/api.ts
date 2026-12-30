@@ -1,10 +1,10 @@
 // API untuk Mini App. Setiap request membawa header x-telegram-init-data yang divalidasi.
 // Aturan visibilitas: DL & CT melihat semuanya; DM & Probation hanya melihat data miliknya sendiri.
-import { BUCKET, config, invalidateConfig, storage } from "./db.ts";
+import { BUCKET, config, invalidateConfig, sql, storage } from "./db.ts";
 import {
-  activeLeads, activeMembers, approveMember, bankLine, broadcastEvent, buildReminder, cancelSwap, decidePayment, db, loadRuntime, dutyAccess, HttpError, isActive, isLead,
+  activeLeads, activeMembers, approveMember, bankLine, broadcastEvent, buildReminder, cancelSwap, canSettle, decidePayment, db, loadRuntime, dutyAccess, HttpError, isActive, isLead,
   memberName, must, myUpcoming, notifyDutyAssigned, planningStatus, rsvpButtons,
-  pendingFor, requestSwap, respondDuty, sheetPlan, ROLE_LABEL, sendTo, setRsvp, snapshot, swapOptions, THEMES, todayWIB, upsertMember,
+  pendingFor, requestSwap, rescheduleEvent, respondDuty, respondSwap, sameDayEvent, sheetPlan, ROLE_LABEL, sendTo, setRsvp, snapshot, swapOptions, THEMES, todayWIB, upsertMember, wibDay,
   type DutySwap,
   type Bill, type BillItem, type Duty, type DutyAssignee, type EventRow, type Member, type Payment, type Role,
 } from "./core.ts";
@@ -40,16 +40,58 @@ const fullMember = (m: Member) => ({
 const allMembers = activeMembers;
 const everyone = async () => must(await db.from("members").select("*").order("first_name")) as Member[];
 
+/** Yang masih terbuka atas nama satu anggota: tugas mendatang, hutang, piutang, klaim. */
+async function obligations(id: string) {
+  const now = new Date().toISOString();
+  const [das, debts, credit, claims] = (await Promise.all([
+    db.from("duty_assignees").select("*").eq("member_id", id).neq("status", "declined"),
+    db.from("bill_items").select("amount,status").eq("debtor_id", id).neq("status", "paid"),
+    db.from("bills").select("id").eq("creditor_id", id).eq("closed", false),
+    db.from("claims").select("title,amount,status").eq("claimant_id", id).in("status", ["review", "submitted", "needs_fix", "paid", "not_received"]),
+  ])).map(must) as [DutyAssignee[], { amount: number; status: string }[], { id: string }[], { title: string; amount: number; status: string }[]];
+  const ds = das.length ? must(await db.from("duties").select("*").in("id", das.map((d) => d.duty_id))) as Duty[] : [];
+  const evs = ds.length ? must(await db.from("events").select("*").in("id", ds.map((d) => d.event_id)).eq("status", "scheduled").gte("starts_at", now).order("starts_at")) as EventRow[] : [];
+  const owed = credit.length ? must(await db.from("bill_items").select("amount,status").in("bill_id", credit.map((c) => c.id)).neq("status", "paid")) as { amount: number; status: string }[] : [];
+  const sum = (l: { amount: number }[]) => l.reduce((a, i) => a + Number(i.amount), 0);
+  return {
+    duties: evs.flatMap((e) => ds.filter((d) => d.event_id === e.id).map((d) => ({ id: d.id, role: d.role, event: e.title, starts_at: e.starts_at }))),
+    owes: { count: debts.length, total: sum(debts) },
+    owed: { count: owed.length, total: sum(owed), to_approve: owed.filter((i) => i.status === "submitted").length },
+    claims: { count: claims.length, total: sum(claims) },
+  };
+}
+
+/** Anggota dinonaktifkan: tugas mendatangnya jadi kosong, permintaan pengganti yang melibatkannya ditutup, DL/CT dan peminta dikabari. */
+async function releaseDuties(actor: Member, target: Member) {
+  const now = new Date().toISOString(), { duties } = await obligations(target.id);
+  if (duties.length) {
+    must(await db.from("duty_assignees").update({ status: "declined", reason: "sudah nonaktif", responded_at: now }).eq("member_id", target.id).in("duty_id", duties.map((d) => d.id)));
+  }
+  const asks = (must(await db.from("duty_swaps").select("*").eq("status", "pending")) as DutySwap[]).filter((w) => w.to_member === target.id || w.from_member === target.id);
+  if (asks.length) must(await db.from("duty_swaps").update({ status: "cancelled", responded_at: now }).in("id", asks.map((a) => a.id)).eq("status", "pending"));
+  const list = duties.map((d) => `• ${esc(d.role)} — ${esc(d.event)}, ${fmtDateTime(d.starts_at)}`).join("\n");
+  if (duties.length) {
+    for (const l of await activeLeads()) await sendTo(l, `⚠️ ${esc(memberName(target))} dinonaktifkan oleh ${esc(memberName(actor))}. Tugas ini sekarang kosong:\n${list}\nCari pengganti di tab Jadwal.`);
+  }
+  const others = [...new Set(asks.filter((a) => a.to_member === target.id).map((a) => a.requested_by))].filter((x) => x !== target.id);
+  if (others.length) {
+    for (const m of must(await db.from("members").select("*").in("id", others)) as Member[]) await sendTo(m, `ℹ️ Permintaan pengganti ke ${esc(memberName(target))} dibatalkan karena dia sudah tidak aktif. Pilih orang lain lewat Cari pengganti.`);
+  }
+}
+
 const KINDS = ["date", "date_online", "hangout", "other"];
 
 /** Validasi form acara. DATE offline tanpa lokasi → lokasi default; DATE online tanpa link → link Discord default. */
-async function parseEventInput(b: Body) {
+async function parseEventInput(b: Body, before: string | null = null) {
   const conf = await config();
   const kind = KINDS.includes(b.kind) ? b.kind : "date";
   const title = str(b.title, 120);
   const starts = new Date(str(b.starts_at, 40));
   if (!title) throw new HttpError(400, "Judul acara wajib diisi.");
   if (isNaN(starts.getTime())) throw new HttpError(400, "Tanggal atau jam acara belum valid.");
+  // Acara lama tetap boleh diperbaiki judul/keterangannya; yang ditolak hanya memindahkan atau membuat acara di waktu lampau.
+  const moved = !before || new Date(before).getTime() !== starts.getTime();
+  if (moved && starts.getTime() < Date.now()) throw new HttpError(400, "Tanggal dan jamnya sudah lewat. Cek lagi tanggalnya.");
   const absen = optStr(b.absen_url, 500);
   if (absen && !isHttpUrl(absen)) throw new HttpError(400, "Link absen harus diawali https://");
   let location = optStr(b.location, 200);
@@ -88,6 +130,7 @@ export const handlers: Record<string, Handler> = {
           return { id: e.id, title: e.title, starts_at: e.starts_at, hadir: of("hadir"), tidak: of("tidak"), belum: s.members.filter((m) => !rs.some((r) => r.member_id === m.id)).map((m) => ({ name: memberName(m) })) };
         }),
         plan: plan && plan.needed ? { target: plan.target, label: plan.targetLabel } : null,
+        open_duties: p.dutiesOpen.map((d) => ({ role: d.role, event: { id: d.event.id, title: d.event.title, starts_at: d.event.starts_at }, declined: d.declined, pending: d.pending, asked: d.asked })),
       } : null,
       birthdays: await birthdaysSoon(me),
       people: await peopleAvatars(s.members),
@@ -107,7 +150,8 @@ export const handlers: Record<string, Handler> = {
         todayHadir: p.todayHadir,
         dutiesPending: p.dutiesPending.map((d) => ({ id: d.id, role: d.role, event: d.event, partners: d.partners })),
         dutiesToday: p.dutiesToday.map((d) => ({ id: d.id, role: d.role, event: d.event, partners: d.partners })),
-        toVerify: p.toVerify.map((i) => ({ id: i.id, amount: i.amount, title: i.bill.title, debtor_name: i.debtor_name })),
+        toVerify: p.toVerify.map((i) => ({ id: i.id, amount: i.amount, title: i.bill.title, debtor_name: i.debtor_name, for_name: i.for_name })),
+        swapAsks: p.swapAsks.map((w) => ({ id: w.id, role: w.role, notes: w.notes, from_name: w.from_name, event: { id: w.event.id, title: w.event.title, starts_at: w.event.starts_at } })),
       },
     };
   },
@@ -136,7 +180,14 @@ export const handlers: Record<string, Handler> = {
       if (dls.length <= 1) throw new HttpError(400, "Harus ada minimal satu Date Leader aktif.");
     }
     must(await db.from("members").update({ status }).eq("id", target.id));
+    if (status === "inactive") await releaseDuties(me, target);
     return { ok: true };
+  },
+
+  /** Tanggungan yang masih terbuka, ditampilkan sebelum menonaktifkan. */
+  async "members.obligations"(me, b) {
+    requireLead(me);
+    return await obligations(str(b.id, 64));
   },
 
   /** Ringkasan satu anggota untuk DL/CT: outstanding, tugas, kehadiran. */
@@ -323,16 +374,35 @@ export const handlers: Record<string, Handler> = {
 
   async "events.create"(me, b) {
     requireLead(me);
-    const ev = must(await db.from("events").insert({ ...(await parseEventInput(b)), created_by: me.id }).select("*").single()) as EventRow;
+    const input = await parseEventInput(b);
+    // Cek + simpan dalam satu transaksi berkunci per tanggal: DL dan CT yang menyimpan bersamaan tidak membuat dua acara.
+    const ev = await sql.begin(async (tx) => {
+      const ex = await sameDayEvent(tx, wibDay(input.starts_at));
+      if (ex && b.allow_same_day !== true) throw new HttpError(409, `Sudah ada acara di tanggal itu: ${ex}`);
+      const [row] = await tx`insert into date.events ${tx({ ...input, created_by: me.id })} returning *`;
+      return row;
+    }) as unknown as EventRow;
     const sent = b.broadcast === false ? 0 : await broadcastEvent(ev);
     return { event: ev, sent };
   },
 
   async "events.update"(me, b) {
     requireLead(me);
-    const ev = must(await db.from("events").update(await parseEventInput(b)).eq("id", str(b.id, 64)).select("*").single()) as EventRow;
-    const sent = b.broadcast ? await broadcastEvent(ev, "ada perubahan") : 0;
-    return { event: ev, sent };
+    const old = must(await db.from("events").select("*").eq("id", str(b.id, 64)).maybeSingle()) as EventRow | null;
+    if (!old) throw new HttpError(404, "Acara tidak ditemukan.");
+    const input = await parseEventInput(b, old.starts_at);
+    const before = new Date(old.starts_at).toISOString(), moved = before !== input.starts_at;
+    const ev = await sql.begin(async (tx) => {
+      if (moved && wibDay(before) !== wibDay(input.starts_at)) {
+        const ex = await sameDayEvent(tx, wibDay(input.starts_at), old.id);
+        if (ex && b.allow_same_day !== true) throw new HttpError(409, `Sudah ada acara di tanggal itu: ${ex}`);
+      }
+      const [row] = await tx`update date.events set ${tx(input)} where id = ${old.id} returning *`;
+      return row;
+    }) as unknown as EventRow;
+    const moving = moved && old.status === "scheduled";
+    const sent = moving ? await rescheduleEvent(ev, before) : b.broadcast ? await broadcastEvent(ev, "ada perubahan") : 0;
+    return { event: ev, sent, moved: moving };
   },
 
   async "events.cancel"(me, b) {
@@ -418,8 +488,8 @@ export const handlers: Record<string, Handler> = {
 
   async "rsvp.set"(me, b) {
     const status = b.status === "tidak" ? "tidak" : "hadir";
-    const ev = await setRsvp(str(b.event_id, 64), me, status, optStr(b.reason, 300));
-    return { ok: true, absen_url: ev.absen_url };
+    const r = await setRsvp(str(b.event_id, 64), me, status, optStr(b.reason, 300));
+    return { ok: true, absen_url: r.ev.absen_url, dropped: r.dropped.map((d) => ({ id: d.id, role: d.role })), still_declined: r.still_declined.map((d) => ({ id: d.id, role: d.role })) };
   },
 
   // ---------- jadwal tugas ----------
@@ -507,6 +577,10 @@ export const handlers: Record<string, Handler> = {
     const r = await requestSwap(me, str(b.duty_id, 64), str(b.to_member_id, 64), optStr(b.from_member_id, 64));
     return { ok: true, to: r.to, from: r.from };
   },
+  async "duties.swap_answer"(me, b) {
+    const r = await respondSwap(str(b.id, 64), me, b.accept === true);
+    return { ok: true, changed: r.changed };
+  },
   async "duties.swap_cancel"(me, b) {
     return await cancelSwap(me, str(b.id, 64));
   },
@@ -556,7 +630,9 @@ export const handlers: Record<string, Handler> = {
       ? must(await db.from("bill_items").select("*").in("bill_id", managed.map((b) => b.id))) as BillItem[]
       : [];
     const byId = new Map((await everyone()).map((m) => [m.id, m]));
-    const toApprove = must(await db.from("payments").select("*").eq("creditor_id", me.id).eq("status", "submitted").order("created_at")) as Payment[];
+    const waiting = must(await db.from("payments").select("*").eq("status", "submitted").order("created_at")) as Payment[];
+    // Date Leader juga memutuskan transfer untuk penerima yang sudah nonaktif (lihat canSettle).
+    const toApprove = waiting.filter((p) => p.creditor_id === me.id || (me.role === "dl" && p.debtor_id !== me.id && !isActive(byId.get(p.creditor_id))));
     const apprItems = toApprove.length ? must(await db.from("bill_items").select("*").in("payment_id", toApprove.map((p) => p.id))) as BillItem[] : [];
     const apprBills = apprItems.length ? must(await db.from("bills").select("id,title").in("id", apprItems.map((i) => i.bill_id))) as { id: string; title: string }[] : [];
     const strip = (i: BillItem) => ({ ...i, has_proof: !!i.payment_id || !!i.proof_path, proof_path: undefined });
@@ -569,11 +645,13 @@ export const handlers: Record<string, Handler> = {
       }).sort((a, b) => (a.status === "paid" ? 1 : 0) - (b.status === "paid" ? 1 : 0) || (b.bill.created_at.localeCompare(a.bill.created_at))),
       toApprove: toApprove.map((p) => ({
         id: p.id, amount: p.amount, note: p.note, created_at: p.created_at, debtor_name: memberName(byId.get(p.debtor_id)),
+        for_name: p.creditor_id === me.id ? null : memberName(byId.get(p.creditor_id)),
         items: apprItems.filter((i) => i.payment_id === p.id).map((i) => ({ title: apprBills.find((b) => b.id === i.bill_id)?.title ?? "-", amount: i.amount })),
       })),
       managed: managed.map((bill) => ({
         ...bill,
         mine: bill.creditor_id === me.id,
+        can_settle: bill.creditor_id === me.id || (me.role === "dl" && !isActive(byId.get(bill.creditor_id))),
         creditor_name: memberName(byId.get(bill.creditor_id)),
         items: managedItems.filter((i) => i.bill_id === bill.id)
           .map((i) => ({ ...strip(i), debtor_name: memberName(byId.get(i.debtor_id)) })),
@@ -772,7 +850,7 @@ export const handlers: Record<string, Handler> = {
     const item = must(await db.from("bill_items").select("*").eq("id", str(b.id, 64)).maybeSingle()) as BillItem | null;
     if (!item) throw new HttpError(404, "Hutang tidak ditemukan.");
     const bill = must(await db.from("bills").select("*").eq("id", item.bill_id).single()) as Bill;
-    if (bill.creditor_id !== me.id) throw new HttpError(403, "Hanya penalang yang bisa menandai lunas.");
+    if (!(await canSettle(me, bill.creditor_id, item.debtor_id))) throw new HttpError(403, "Hanya penalang yang bisa menandai lunas.");
     if (item.status !== "unpaid") throw new HttpError(400, item.status === "paid" ? "Sudah lunas." : "Ada bukti transfer yang menunggu approve-mu; approve dari sana.");
     const done = must(await db.from("bill_items").update({ status: "paid", paid_at: new Date().toISOString(), confirmed_by: me.id, note: "tunai" })
       .eq("id", item.id).eq("status", "unpaid").select("id")) as unknown[];
@@ -814,15 +892,23 @@ export const handlers: Record<string, Handler> = {
     }
     const creditor = must(await db.from("members").select("*").eq("id", creditors[0]).single()) as Member;
     const list = items.map((i) => `• ${esc(bills.find((b) => b.id === i.bill_id)!.title)} — ${rupiah(i.amount)}`).join("\n");
-    const r = await tgPhoto(creditor.telegram_id, file,
-      `🧾 <b>${esc(memberName(me))}</b> transfer <b>${rupiah(amount)}</b> ke kamu\n${list}` +
-        (note ? `\nCatatan: ${esc(note)}` : "") + `\n\nSudah masuk ke rekeningmu?`,
-      { inline_keyboard: [[
-        { text: "✅ Approve", callback_data: `q:${pay.id}:ok` },
-        { text: "❌ Belum masuk", callback_data: `q:${pay.id}:no` },
-      ]] });
-    if (!r.ok) await sendTo(creditor, `🧾 ${esc(memberName(me))} upload bukti transfer ${rupiah(amount)}. Approve di app ya.`, { inline_keyboard: [openAppButton()].filter((x) => x.length) });
-    return { ok: true, amount, count: items.length };
+    // Mulai dari sini buktinya sudah tersimpan: gagal mengabari tidak boleh menjadi error, cukup dilaporkan lewat `notified`.
+    const active = isActive(creditor), deciders = active ? [creditor] : (await activeLeads()).filter((l) => l.role === "dl" && l.id !== me.id);
+    let notified = false;
+    for (const to of deciders) {
+      try {
+        const r = await tgPhoto(to.telegram_id, file,
+          `🧾 <b>${esc(memberName(me))}</b> transfer <b>${rupiah(amount)}</b> ke ${active ? "kamu" : `${esc(memberName(creditor))} (sudah nonaktif, jadi kamu yang memutuskan)`}\n${list}` +
+            (note ? `\nCatatan: ${esc(note)}` : "") + `\n\nSudah masuk ke rekening${active ? "mu" : "nya"}?`,
+          { inline_keyboard: [[
+            { text: "✅ Approve", callback_data: `q:${pay.id}:ok` },
+            { text: "❌ Belum masuk", callback_data: `q:${pay.id}:no` },
+          ]] });
+        const ok = r.ok || (await sendTo(to, `🧾 ${esc(memberName(me))} upload bukti transfer ${rupiah(amount)}. Approve di app ya.`, { inline_keyboard: [openAppButton()].filter((x) => x.length) })).ok;
+        notified ||= ok;
+      } catch (e) { console.error("kabar bukti transfer gagal:", e); }
+    }
+    return { ok: true, amount, count: items.length, notified, to: memberName(creditor) };
   },
 
   async "payments.decide"(me, b) {
@@ -842,7 +928,9 @@ export const handlers: Record<string, Handler> = {
     if (![pay.debtor_id, pay.creditor_id].includes(me.id) && !isLead(me)) throw new HttpError(403, "Kamu tidak punya akses ke bukti ini.");
     const { data, error } = await storage.from(BUCKET).createSignedUrl(pay.proof_path, 600);
     if (error) throw new HttpError(500, "Gagal membuka bukti. Coba lagi.");
-    return { url: data.signedUrl, payment: { id: pay.id, amount: pay.amount, status: pay.status, note: pay.note, can_decide: pay.creditor_id === me.id && pay.status === "submitted" } };
+    const canDecide = pay.status === "submitted" && await canSettle(me, pay.creditor_id, pay.debtor_id);
+    const other = canDecide && pay.creditor_id !== me.id ? must(await db.from("members").select("*").eq("id", pay.creditor_id).maybeSingle()) as Member | null : null;
+    return { url: data.signedUrl, payment: { id: pay.id, amount: pay.amount, status: pay.status, note: pay.note, can_decide: canDecide, for_name: other ? memberName(other) : null } };
   },
 
   // ---------- personal notes (privat, termasuk dari DL/CT) ----------

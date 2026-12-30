@@ -173,7 +173,7 @@ export type Snapshot = {
   members: Member[]; memberById: Map<string, Member>;
   bills: Map<string, Bill>; items: BillItem[]; events: EventRow[]; eventById: Map<string, EventRow>;
   rsvps: { event_id: string; member_id: string; status: string; reason: string | null }[];
-  duties: Duty[]; assignees: DutyAssignee[];
+  duties: Duty[]; assignees: DutyAssignee[]; swaps: DutySwap[];
 };
 
 const empty = { data: [], error: null };
@@ -194,7 +194,12 @@ export async function snapshot(): Promise<Snapshot> {
     eventIds.length ? db.from("duties").select("*").in("event_id", eventIds) : empty,
   ]).then((rs) => rs.map(must));
   const dutyIds = (duties as Duty[]).map((d) => d.id);
-  const assignees = dutyIds.length ? must(await db.from("duty_assignees").select("*").in("duty_id", dutyIds)) : [];
+  const [assignees, swaps] = dutyIds.length
+    ? (await Promise.all([
+      db.from("duty_assignees").select("*").in("duty_id", dutyIds),
+      db.from("duty_swaps").select("*").in("duty_id", dutyIds).eq("status", "pending"),
+    ])).map(must)
+    : [[], []];
   const ms = (members as Member[]).filter(isActive);
   const evs = events as EventRow[];
   return {
@@ -207,10 +212,34 @@ export async function snapshot(): Promise<Snapshot> {
     rsvps: rsvps as Snapshot["rsvps"],
     duties: duties as Duty[],
     assignees: assignees as DutyAssignee[],
+    swaps: swaps as DutySwap[],
   };
 }
 
 export type MyDuty = Duty & { event: EventRow; status: DutyAssignee["status"]; partners: string[] };
+
+/** Permintaan menggantikan tugas yang menunggu jawabanku. */
+export type SwapAsk = { id: string; role: string; notes: string | null; event: EventRow; from_name: string };
+/** Tugas acara dekat yang belum ada orangnya (untuk DL/CT). declined/pending = nama; keduanya kosong = belum ditugaskan. */
+export type OpenDuty = { role: string; event: EventRow; declined: string[]; pending: string[]; asked: string[] };
+
+const OPEN_DUTY_DAYS = 2; // H-2 s.d. hari H
+function openDuties(s: Snapshot, now = Date.now()): OpenDuty[] {
+  const limit = addDays(todayWIB(), OPEN_DUTY_DAYS), name = (id: string) => memberName(s.memberById.get(id));
+  const out: OpenDuty[] = [];
+  for (const event of s.events) {
+    if (new Date(event.starts_at).getTime() <= now || wibDay(event.starts_at) > limit) continue;
+    const ds = s.duties.filter((d) => d.event_id === event.id);
+    // DATE offline/online selalu punya petugas; hangout & acara lain boleh tanpa tugas.
+    if (!ds.length && (event.kind === "date" || event.kind === "date_online")) out.push({ role: "", event, declined: [], pending: [], asked: [] });
+    for (const d of ds) {
+      const as = s.assignees.filter((a) => a.duty_id === d.id), of = (st: string) => as.filter((a) => a.status === st).map((a) => name(a.member_id));
+      if (as.length && as.every((a) => a.status === "confirmed")) continue;
+      out.push({ role: d.role, event, declined: of("declined"), pending: of("pending"), asked: s.swaps.filter((w) => w.duty_id === d.id).map((w) => name(w.to_member)) });
+    }
+  }
+  return out;
+}
 
 export type Pending = {
   outstanding: (BillItem & { bill: Bill; creditor_name: string; bank: string | null })[];
@@ -219,11 +248,13 @@ export type Pending = {
   todayHadir: EventRow[];
   dutiesPending: MyDuty[];
   dutiesToday: MyDuty[];
-  toVerify: (BillItem & { bill: Bill; debtor_name: string })[];
+  toVerify: (BillItem & { bill: Bill; debtor_name: string; for_name: string | null })[];
+  swapAsks: SwapAsk[];
+  dutiesOpen: OpenDuty[];
 };
 
 export function pendingFor(s: Snapshot, memberId: string): Pending {
-  const now = Date.now();
+  const now = Date.now(), meRow = s.memberById.get(memberId);
   const outstanding = s.items
     .filter((i) => i.debtor_id === memberId && s.bills.has(i.bill_id))
     .map((i) => {
@@ -257,8 +288,21 @@ export function pendingFor(s: Snapshot, memberId: string): Pending {
     dutiesPending: myDuties.filter((d) => d.status === "pending"),
     dutiesToday: myDuties.filter((d) => d.status === "confirmed" && wibDay(d.event.starts_at) === today),
     toVerify: s.items
-      .filter((i) => i.status === "submitted" && s.bills.get(i.bill_id)?.creditor_id === memberId)
-      .map((i) => ({ ...i, bill: s.bills.get(i.bill_id)!, debtor_name: memberName(s.memberById.get(i.debtor_id)) })),
+      .filter((i) => {
+        if (i.status !== "submitted") return false;
+        const cr = s.bills.get(i.bill_id)?.creditor_id;
+        // Penerima yang sudah nonaktif tidak bisa membuka app: Date Leader yang memutuskan (kecuali transfernya sendiri).
+        return cr === memberId || (meRow?.role === "dl" && !!cr && !isActive(s.memberById.get(cr)) && i.debtor_id !== memberId);
+      })
+      .map((i) => {
+        const bill = s.bills.get(i.bill_id)!;
+        return { ...i, bill, debtor_name: memberName(s.memberById.get(i.debtor_id)), for_name: bill.creditor_id === memberId ? null : memberName(s.memberById.get(bill.creditor_id)) };
+      }),
+    swapAsks: s.swaps.filter((w) => w.to_member === memberId).flatMap((w) => {
+      const d = s.duties.find((x) => x.id === w.duty_id), event = d && s.eventById.get(d.event_id);
+      return d && event && future(event) ? [{ id: w.id, role: d.role, notes: d.notes, event, from_name: memberName(s.memberById.get(w.from_member)) }] : [];
+    }),
+    dutiesOpen: isLead(meRow) ? openDuties(s, now) : [],
   };
 }
 
@@ -278,6 +322,9 @@ export const rsvpButtons = (e: EventRow) => [
   { text: `✅ Hadir · ${short(e.title)}`, callback_data: `r:${e.id}:h` },
   { text: "❌ Tidak bisa", callback_data: `r:${e.id}:t` },
 ];
+export const swapButtons = (id: string) => [
+  { text: "✅ Saya ambil", callback_data: `s:${id}:y` }, { text: "🙏 Tidak bisa", callback_data: `s:${id}:n` },
+];
 export const dutyButtons = (d: Pick<Duty, "id" | "role">) => [
   { text: `👍 Siap ${short(d.role)}`, callback_data: `d:${d.id}:y` },
   { text: "🙏 Tidak bisa", callback_data: `d:${d.id}:n` },
@@ -291,7 +338,8 @@ export function buildReminder(m: Member, p: Pending, slot: "pagi" | "siang" | "s
   const morning = slot === "pagi" || slot === "manual"; // pagi & kirim manual memuat acara hari ini
   const showToday = morning ? p.todayHadir : [];
   const dutyToday = morning ? p.dutiesToday : [];
-  if (!unpaid.length && !p.unconfirmed.length && !p.toVerify.length && !p.dutiesPending.length &&
+  const open = slot === "siang" ? [] : p.dutiesOpen; // DL/CT: 08.00 dan 18.00 saja
+  if (!unpaid.length && !p.unconfirmed.length && !p.toVerify.length && !p.dutiesPending.length && !p.swapAsks.length && !open.length &&
     !showToday.length && !dutyToday.length) return null;
 
   const L: string[] = [`${slot === "pagi" ? "Selamat pagi" : slot === "siang" ? "Selamat siang" : slot === "sore" ? "Selamat sore" : "Halo"}, ${esc(m.first_name || "teman")} 👋`];
@@ -301,6 +349,20 @@ export function buildReminder(m: Member, p: Pending, slot: "pagi" | "siang" | "s
     for (const d of dutyToday) {
       L.push(`• Tugasmu: <b>${esc(d.role)}</b>${d.partners.length ? ` bareng ${esc(d.partners.join(", "))}` : ""}`);
     }
+  }
+  if (open.length) {
+    L.push("", "🚨 <b>Tugas yang belum ada orangnya</b>");
+    for (const d of open) {
+      const why = [
+        d.declined.length ? `${d.declined.join(", ")} tidak bisa` : "", d.pending.length ? `${d.pending.join(", ")} belum menjawab` : "",
+        d.asked.length ? `menunggu jawaban ${d.asked.join(", ")}` : "",
+      ].filter(Boolean).join("; ");
+      L.push(`• ${esc(d.role || "Belum ada tugas sama sekali")} — ${esc(d.event.title)}, ${fmtDateTime(d.event.starts_at)}${why ? `: ${esc(why)}` : ""}`);
+    }
+  }
+  if (p.swapAsks.length) {
+    L.push("", "🔄 <b>Kamu diminta menggantikan</b>");
+    for (const w of p.swapAsks) L.push(`• ${esc(w.role)} (${esc(w.from_name)}) — ${esc(w.event.title)}, ${fmtDateTime(w.event.starts_at)}`);
   }
   if (p.dutiesPending.length) {
     L.push("", "🧩 <b>Jadwal tugas yang perlu kamu konfirmasi</b>");
@@ -324,10 +386,11 @@ export function buildReminder(m: Member, p: Pending, slot: "pagi" | "siang" | "s
   }
   if (p.toVerify.length) {
     L.push("", "🧾 <b>Bukti transfer menunggu approve-mu</b>");
-    for (const i of p.toVerify) L.push(`• ${esc(i.debtor_name)} — ${esc(i.bill.title)} ${rupiah(i.amount)}`);
+    for (const i of p.toVerify) L.push(`• ${esc(i.debtor_name)} — ${esc(i.bill.title)} ${rupiah(i.amount)}${i.for_name ? ` (untuk ${esc(i.for_name)}, sudah nonaktif)` : ""}`);
   }
 
   const keyboard: unknown[][] = [
+    ...p.swapAsks.slice(0, 2).map((w) => swapButtons(w.id)),
     ...p.dutiesPending.slice(0, 3).map(dutyButtons),
     ...p.unconfirmed.slice(0, 3).map(rsvpButtons),
   ];
@@ -350,16 +413,34 @@ export async function setRsvp(eventId: string, member: Member, status: "hadir" |
   must(await db.from("rsvps").upsert({
     event_id: eventId, member_id: member.id, status, reason: reason ?? null, responded_at: new Date().toISOString(),
   }, { onConflict: "event_id,member_id" }));
-  return ev;
+  // Tugas mengikuti kehadiran: tidak hadir = tugasnya kosong dan DL/CT dikabari. Hadir lagi tidak otomatis mengambil tugasnya kembali.
+  const mine = await myDutiesAt(ev.id, member.id);
+  const dropped = status === "tidak" ? mine.filter((d) => d.status !== "declined") : [];
+  for (const d of dropped) await respondDuty(d.id, member, "declined", reason ? `tidak bisa hadir: ${reason}` : "tidak bisa hadir");
+  return { ev, dropped, still_declined: status === "hadir" ? mine.filter((d) => d.status === "declined") : [] };
+}
+async function myDutiesAt(eventId: string, memberId: string) {
+  const ds = must(await db.from("duties").select("id,role").eq("event_id", eventId)) as { id: string; role: string }[];
+  const as = ds.length ? must(await db.from("duty_assignees").select("*").eq("member_id", memberId).in("duty_id", ds.map((d) => d.id))) as DutyAssignee[] : [];
+  return as.map((a) => ({ id: a.duty_id, role: ds.find((d) => d.id === a.duty_id)!.role, status: a.status }));
 }
 
-export function rsvpFollowUp(ev: EventRow, status: "hadir" | "tidak") {
-  if (status === "tidak") return { text: `Oke, tercatat tidak hadir di <b>${esc(ev.title)}</b>. Sampai ketemu di lain waktu 🙏` };
+export function rsvpFollowUp(r: Awaited<ReturnType<typeof setRsvp>>, status: "hadir" | "tidak") {
+  const { ev, dropped, still_declined } = r, names = (l: { role: string }[]) => l.map((d) => `<b>${esc(d.role)}</b>`).join(" dan ");
+  if (status === "tidak") {
+    if (!dropped.length) return { text: `Oke, tercatat tidak hadir di <b>${esc(ev.title)}</b>. Sampai ketemu di lain waktu 🙏` };
+    const app = openAppButton("Cari pengganti di app");
+    return {
+      text: `Oke, tercatat tidak hadir di <b>${esc(ev.title)}</b>. Tugasmu ${names(dropped)} ikut ditandai tidak bisa dan DL/CT sudah dikabari.\nKalau sudah tahu siapa yang bisa menggantikan, minta lewat Cari pengganti di app 🙏`,
+      reply_markup: app.length ? { inline_keyboard: [app] } : undefined,
+    };
+  }
   const link = absenLink(ev);
-  const rows = [...(link ? [[{ text: "📝 Absen di myJPCC", url: link }]] : []), ...(linkButton(ev).length ? [linkButton(ev)] : [])];
+  const rows = [...still_declined.map(dutyButtons), ...(link ? [[{ text: "📝 Absen di myJPCC", url: link }]] : []), ...(linkButton(ev).length ? [linkButton(ev)] : [])];
   return {
     text: `Sip, tercatat <b>hadir</b> di ${esc(ev.title)} (${fmtDateTime(ev.starts_at)}).` +
       (whereLine(ev) ? `\n${whereLine(ev)}` : "") +
+      (still_declined.length ? `\n\nTugasmu ${names(still_declined)} masih tercatat tidak bisa. Kalau ternyata bisa, tekan Siap di bawah.` : "") +
       (link ? `\n\nLanjut isi absen di aplikasi myJPCC ya 👇\nKalau malah terbuka halaman depan: nyalakan In-App Browser di pengaturan Telegram, atau salin link ini (ketuk untuk menyalin) lalu buka lewat browser/app: <code>${esc(link)}</code>` : ""),
     reply_markup: rows.length ? { inline_keyboard: rows } : undefined,
   };
@@ -526,11 +607,9 @@ export async function quickCreateWeekly(conf: Config, actor: Member, target: str
   if (starts.getTime() < Date.now()) throw new HttpError(400, "Waktunya sudah lewat.");
   // Cek + insert dalam satu transaksi dengan kunci per tanggal: DL & CT yang menekan bersamaan
   // tidak bisa membuat dua acara (yang kalah mendapat "Sudah ada acara").
-  const dayFrom = new Date(`${target}T00:00:00+07:00`).toISOString(), dayTo = new Date(`${target}T23:59:59+07:00`).toISOString();
   const ev = await sql.begin(async (tx) => {
-    await tx`select pg_advisory_xact_lock(hashtext(${"date-weekly:" + target}))`;
-    const ex = await tx`select title from date.events where status = 'scheduled' and starts_at between ${dayFrom} and ${dayTo} limit 1`;
-    if (ex.length) throw new HttpError(400, `Sudah ada acara di tanggal itu: ${ex[0].title}`);
+    const ex = await sameDayEvent(tx, target);
+    if (ex) throw new HttpError(400, `Sudah ada acara di tanggal itu: ${ex}`);
     const [row] = await tx`insert into date.events ${tx({
       kind, title: WEEKLY_TITLE[kind], starts_at: starts.toISOString(),
       location: kind === "date" ? conf.defaultLocation || null : null,
@@ -571,6 +650,46 @@ export async function broadcastEvent(ev: EventRow, intro = "baru dijadwalkan") {
   const markup = { inline_keyboard: [rsvpButtons(ev), ...(lb.length ? [lb] : []), ...(app.length ? [app] : [])] };
   let sent = 0;
   for (const m of members) if ((await sendTo(m, text, markup)).ok) sent++;
+  await db.from("events").update({ broadcast_at: new Date().toISOString() }).eq("id", ev.id);
+  return sent;
+}
+
+/** Ada acara lain di hari yang sama? Dipanggil di dalam transaksi dengan kunci per tanggal (sama dengan tombol bot). */
+// deno-lint-ignore no-explicit-any
+export async function sameDayEvent(tx: any, day: string, exceptId: string | null = null): Promise<string | null> {
+  await tx`select pg_advisory_xact_lock(hashtext(${"date-weekly:" + day}))`;
+  const from = new Date(`${day}T00:00:00+07:00`).toISOString(), to = new Date(`${day}T23:59:59+07:00`).toISOString();
+  const ex = await tx`select title from date.events where status = 'scheduled' and starts_at between ${from} and ${to}
+    and (${exceptId}::uuid is null or id <> ${exceptId}::uuid) limit 1`;
+  return ex.length ? ex[0].title : null;
+}
+
+/**
+ * Tanggal/jam acara berubah: jawaban lama tidak berlaku lagi. Kehadiran dikosongkan, tugas yang sudah "Siap" diminta konfirmasi
+ * ulang, dan semua anggota dikabari (yang mematikan pengingat tetap dikabari kalau sudah menjawab Hadir atau bertugas).
+ */
+export async function rescheduleEvent(ev: EventRow, before: string) {
+  const rs = must(await db.from("rsvps").select("member_id,status").eq("event_id", ev.id)) as { member_id: string; status: string }[];
+  const duties = must(await db.from("duties").select("*").eq("event_id", ev.id)) as Duty[];
+  const as = duties.length ? must(await db.from("duty_assignees").select("*").in("duty_id", duties.map((d) => d.id)).neq("status", "declined")) as DutyAssignee[] : [];
+  must(await db.from("rsvps").delete().eq("event_id", ev.id));
+  if (as.length) must(await db.from("duty_assignees").update({ status: "pending", responded_at: null }).in("duty_id", duties.map((d) => d.id)).eq("status", "confirmed"));
+  const involved = new Set([...rs.filter((r) => r.status === "hadir").map((r) => r.member_id), ...as.map((a) => a.member_id)]);
+  const app = openAppButton("Lihat di app"), lb = linkButton(ev);
+  let sent = 0;
+  for (const m of await activeMembers()) {
+    if (!m.notify_enabled && !involved.has(m.id)) continue;
+    const mine = duties.filter((d) => as.some((a) => a.duty_id === d.id && a.member_id === m.id));
+    const r = await sendTo(m, [
+      `🔁 <b>Jadwal berubah: ${esc(ev.title)}</b>`,
+      `Dari: ${fmtDateTime(before)}`,
+      `Jadi: <b>${fmtDateTime(ev.starts_at)}</b>`,
+      whereLine(ev),
+      mine.length ? `🧩 Tugasmu ikut pindah: ${mine.map((d) => `<b>${esc(d.role)}</b>`).join(", ")}` : "",
+      `\n${rs.some((x) => x.member_id === m.id) ? "Jawabanmu yang lama dikosongkan. " : ""}${mine.length ? "Masih bisa hadir dan bertugas?" : "Kamu bisa hadir?"}`,
+    ].filter(Boolean).join("\n"), { inline_keyboard: [rsvpButtons(ev), ...mine.map(dutyButtons), ...(lb.length ? [lb] : []), ...(app.length ? [app] : [])] });
+    if (r.ok) sent++;
+  }
   await db.from("events").update({ broadcast_at: new Date().toISOString() }).eq("id", ev.id);
   return sent;
 }
@@ -674,9 +793,7 @@ export async function requestSwap(me: Member, dutyId: string, toId: string, from
     partners.length ? `👥 Bareng: ${esc(partners.join(", "))}` : "",
     duty.notes ? `\n${esc(duty.notes)}` : "",
     `\nBisa menggantikan? Tugasnya baru pindah ke kamu setelah kamu menekan "Saya ambil".`,
-  ].filter(Boolean).join("\n"), { inline_keyboard: [[
-    { text: "✅ Saya ambil", callback_data: `s:${sw.id}:y` }, { text: "🙏 Tidak bisa", callback_data: `s:${sw.id}:n` },
-  ], openAppButton("Buka app")].filter((x) => x.length) });
+  ].filter(Boolean).join("\n"), { inline_keyboard: [swapButtons(sw.id), openAppButton("Buka app")].filter((x) => x.length) });
   if (!r.ok) {
     await db.from("duty_swaps").update({ status: "cancelled", responded_at: new Date().toISOString() }).eq("id", sw.id);
     throw new HttpError(400, `${memberName(to)} belum mengaktifkan bot, jadi permintaan tidak terkirim. Minta dia membuka bot DATE-ssistant dulu.`);
@@ -737,11 +854,19 @@ export async function cancelSwap(me: Member, swapId: string) {
 /** Tanggal pengingat uang (WIB): tanggal 25 dan tanggal 1. */
 export const isMoneyDay = (day = todayWIB()) => day.endsWith("-25") || day.endsWith("-01");
 
-/** Approve / tolak satu pembayaran (bisa mencakup beberapa hutang). Hanya penalang (penerima dana). */
+/** Penerima dana yang memutuskan. Kalau dia sudah nonaktif, Date Leader yang memutuskan, kecuali untuk transfernya sendiri. */
+export async function canSettle(actor: Member, creditorId: string, debtorId: string) {
+  if (creditorId === actor.id) return true;
+  if (actor.role !== "dl" || debtorId === actor.id) return false;
+  const cr = must(await db.from("members").select("status").eq("id", creditorId).maybeSingle()) as Pick<Member, "status"> | null;
+  return !isActive(cr);
+}
+
+/** Approve / tolak satu pembayaran (bisa mencakup beberapa hutang). Hanya penalang (penerima dana), lihat canSettle. */
 export async function decidePayment(paymentId: string, actor: Member, accept: boolean) {
   const pay = must(await db.from("payments").select("*").eq("id", paymentId).maybeSingle()) as Payment | null;
   if (!pay) throw new HttpError(404, "Pembayaran tidak ditemukan.");
-  if (pay.creditor_id !== actor.id) throw new HttpError(403, "Hanya penalang (penerima transfer) yang bisa approve.");
+  if (!(await canSettle(actor, pay.creditor_id, pay.debtor_id))) throw new HttpError(403, "Hanya penalang (penerima transfer) yang bisa approve.");
   const items = must(await db.from("bill_items").select("*").eq("payment_id", pay.id)) as BillItem[];
   // Satu transaksi dan hanya keputusan pertama yang berlaku: approve dan tolak yang ditekan bersamaan tidak bisa tercampur.
   const billIds = [...new Set(items.map((i) => i.bill_id))], now = new Date().toISOString();

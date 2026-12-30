@@ -108,9 +108,9 @@ async function handleCallback(cq: any) {
       }
     } else if (type === "r") {
       const status = val === "h" ? "hadir" : "tidak";
-      const ev = await setRsvp(id, me, status);
+      const res = await setRsvp(id, me, status);
       await answer(status === "hadir" ? "Tercatat: Hadir ✅" : "Tercatat: Tidak hadir");
-      const f = rsvpFollowUp(ev, status);
+      const f = rsvpFollowUp(res, status);
       await sendTo(me, f.text, f.reply_markup);
     } else if (type === "d") {
       const ok = val === "y";

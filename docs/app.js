@@ -333,7 +333,7 @@
       body: isForm ? body : JSON.stringify(body),
     }).catch(() => { throw new Error(T("Tidak ada koneksi. Cek internet lalu coba lagi.", "No connection. Check your internet and try again.")); });
     const j = await r.json().catch(() => ({ error: T("Server sedang bermasalah. Coba lagi sebentar.", "The server is having trouble. Try again shortly.") }));
-    if (!r.ok) throw new Error(SV(j.error) || T("Gagal memproses. Coba lagi.", "That didn't go through. Try again."));
+    if (!r.ok) throw Object.assign(new Error(SV(j.error) || T("Gagal memproses. Coba lagi.", "That didn't go through. Try again.")), { status: r.status });
     return j;
   }
   const api = (action, data = {}) => request({ action, ...data });
@@ -495,13 +495,24 @@
   const LOADER = { home: "home", events: "events", duties: "duties", money: "bills", resolutions: "resolutions", team: "team" };
   const RENDER = {};
 
+  /** Permintaan pengganti untukku; daftar tugas kosong (DL/CT). Kosong bila server lama. */
+  const asks = () => (state.home && state.home.pending.swapAsks) || [];
+  const openDuties = () => (state.home && state.home.lead && state.home.lead.open_duties) || [];
+  const openWhy = (d) => [d.declined.length ? T(`${d.declined.join(", ")} tidak bisa`, `${d.declined.join(", ")} can't make it`) : "", d.pending.length ? T(`${d.pending.join(", ")} belum menjawab`, `${d.pending.join(", ")} hasn't replied`) : "",
+    d.asked.length ? T(`menunggu jawaban ${d.asked.join(", ")}`, `waiting for ${d.asked.join(", ")}`) : ""].filter(Boolean).join("; ");
+  const openName = (d) => d.role ? dutyName(d.role) : T("Belum ada petugas", "Nobody on duty");
+  const askCard = (w) => `<div class="card need"><div class="pills"><span class="pill warn">${T("Diminta menggantikan", "Asked to take over")}</span></div>
+      <div class="title">${esc(dutyName(w.role))}</div><div class="meta">${esc(w.event.title)} · ${fmt(w.event.starts_at)}</div><div class="meta">${T(`Menggantikan ${esc(w.from_name)}`, `Replacing ${esc(w.from_name)}`)}</div>
+      ${w.notes ? `<div class="meta pre" style="margin-top:6px">${esc(w.notes)}</div>` : ""}
+      <div class="actions"><button class="btn primary sm" data-act="ask-yes" data-id="${w.id}" data-fx="stamp">${T("Saya ambil", "I'll take it")}</button><button class="btn sm" data-act="ask-no" data-id="${w.id}">${T("Tidak bisa", "Can't make it")}</button></div></div>`;
+
   function badgeCounts() {
     const p = state.home ? state.home.pending : null;
     if (!p) return {};
     return {
       home: 0,
       events: p.unconfirmed.length,
-      duties: p.dutiesPending.length,
+      duties: p.dutiesPending.length + asks().length,
       money: p.outstanding.filter((i) => i.status === "unpaid").length + p.toVerify.length + kasTodoCount(),
     };
   }
@@ -623,11 +634,14 @@
       b: [T("Buat acara", "Create event"), `data-act="new-event" data-date="${L.plan.target}"`], b2: [T("Libur", "No event"), `data-act="plan-skip" data-date="${L.plan.target}"`] });
     if (L && L.pending_members) q.push({ key: "members", ico: PEOPLE, name: T(`${L.pending_members} pendaftar baru`, `${L.pending_members} new sign-ups`), sub: T("Menunggu persetujuan", "Awaiting approval"), text: T("Mereka belum bisa membuka app sebelum diterima.", "They can't open the app until accepted."), b: [T("Lihat", "Review"), 'data-goto="team"'] });
     if (!me().bot_started) q.push({ key: "notif", ico: BELL, name: T("Notifikasi", "Notifications"), sub: T("Belum aktif", "Off"), text: T("Izinkan bot mengirim pesan supaya pengingatnya masuk.", "Allow the bot to message you so reminders arrive."), b: [T("Aktifkan", "Turn on"), 'data-act="enable-notif"'] });
+    openDuties().forEach((d) => q.push({ key: "g" + d.event.id + d.role, ico: ICON.duties, name: openName(d), sub: d.role ? T("Tugas belum ada orangnya", "Duty not covered") : d.event.title, text: `${d.event.title}, ${fmt(d.event.starts_at)}${openWhy(d) ? `. ${openWhy(d)}` : ""}`, b: [T("Atur tugas", "Sort out duties"), 'data-goto="duties"'] }));
+    asks().forEach((w) => q.push({ key: "s" + w.id, who: w.from_name, name: dutyName(w.role), sub: T(`Menggantikan ${w.from_name}`, `Replacing ${w.from_name}`), text: `${w.event.title}, ${fmt(w.event.starts_at)}`,
+      b: [T("Saya ambil", "I'll take it"), `data-act="ask-yes" data-id="${w.id}"`], b2: [T("Tidak bisa", "Can't make it"), `data-act="ask-no" data-id="${w.id}"`] }));
     p.dutiesPending.forEach((d) => q.push({ key: "t" + d.id, who: d.partners[0], ico: ICON.duties, name: dutyName(d.role), sub: d.partners.length ? T(`Bareng ${d.partners.join(", ")}`, `With ${d.partners.join(", ")}`) : T("Tugasmu", "Your duty"), text: `${d.event.title}, ${fmt(d.event.starts_at)}`,
       b: [T("Siap", "I'm in"), `data-act="duty-yes" data-id="${d.id}"`], b2: [T("Tidak bisa", "Can't make it"), `data-act="duty-no" data-id="${d.id}"`] }));
     p.unconfirmed.forEach((e) => q.push({ key: "e" + e.id, ico: ICON.events, name: e.title, sub: T("Kamu hadir?", "Are you going?"), text: `${fmt(e.starts_at)}${e.kind === "date_online" ? " · Online" : e.location ? " · " + e.location : ""}`,
       b: [T("Hadir", "Going"), `data-act="rsvp" data-id="${e.id}" data-status="hadir"`], b2: [T("Tidak bisa", "Can't make it"), `data-act="rsvp" data-id="${e.id}" data-status="tidak"`] }));
-    p.toVerify.forEach((i) => q.push({ key: "v" + i.id, who: i.debtor_name, name: i.debtor_name, sub: T(`Sudah transfer ${rp(i.amount)}`, `Sent ${rp(i.amount)}`), text: T(`Untuk ${i.title}. Cek buktinya, lalu approve.`, `For ${i.title}. Check the proof, then approve.`), b: [T("Cek bukti", "Check proof"), money("approve")] }));
+    p.toVerify.forEach((i) => q.push({ key: "v" + i.id, who: i.debtor_name, name: i.debtor_name, sub: T(`Sudah transfer ${rp(i.amount)}`, `Sent ${rp(i.amount)}`), text: i.for_name ? T(`Untuk ${i.title}, penerimanya ${i.for_name} (nonaktif). Kamu yang memutuskan.`, `For ${i.title}, owed to ${i.for_name} (inactive). You decide.`) : T(`Untuk ${i.title}. Cek buktinya, lalu approve.`, `For ${i.title}. Check the proof, then approve.`), b: [T("Cek bukti", "Check proof"), money("approve")] }));
     k.pay.forEach((c) => q.push({ key: "c" + c.id, who: c.claimant_name, name: c.mine ? T("Klaimmu", "Your claim") : c.claimant_name, sub: T(`Klaim ${rp(c.amount)}`, `Claim ${rp(c.amount)}`), text: c.title, b: [T("Cek dan bayar", "Check and pay"), `data-act="claim-pay" data-id="${c.id}"`] }));
     k.approvals.forEach((d) => q.push({ key: "a" + d.id, who: d.by, name: d.by, sub: T("Perlu persetujuanmu", "Needs your approval"), text: `${d.title}, ${rp(d.total)}`, b: [T("Cek dan setujui", "Check and approve"), `data-act="draft-answer" data-id="${d.id}"`] }));
     k.mine.filter((c) => !k.pay.includes(c)).forEach((c) => q.push({ key: "m" + c.id, who: me().name, name: c.title, sub: `${CLAIM_ST[c.status][0]} · ${rp(c.amount)}`, text: c.reason || T("Klaim ini menunggu langkahmu berikutnya.", "This claim is waiting for your next step."), b: [T("Buka klaim", "Open claim"), money("claims")] }));
@@ -684,7 +698,7 @@
   RENDER.home = () => {
     const p = state.home.pending;
     const unpaid = p.outstanding.filter((i) => i.status === "unpaid");
-    const nothing = !kasTodoCount() && !unpaid.length && !p.unconfirmed.length && !p.toVerify.length && !p.todayHadir.length && !p.dutiesPending.length && !p.dutiesToday.length;
+    const nothing = !kasTodoCount() && !asks().length && !openDuties().length && !unpaid.length && !p.unconfirmed.length && !p.toVerify.length && !p.todayHadir.length && !p.dutiesPending.length && !p.dutiesToday.length;
     let h = "";
     const L = state.home.lead, Q = apple();
     if (Q) h += queueHtml();
@@ -721,6 +735,10 @@
         <div class="title">${esc(dutyName(d.role))}</div><div class="meta">${esc(d.event.title)}${d.partners.length ? " " + T("· bareng", "· with") + " " + esc(d.partners.join(", ")) : ""}</div>
         <div class="actions"><button class="btn sm" data-act="chat" data-id="${d.id}">${T("💬 Chat tugas", "💬 Duty chat")}</button></div></div>`).join("");
     }
+    if (!Q && openDuties().length) {
+      h += `<div class="group-title">${T("Tugas belum ada orangnya", "Duties not covered")}</div><div class="card flat need">` + openDuties().map((d) => `<div class="li row between"><div class="grow"><div class="title">${esc(openName(d))}</div><div class="meta">${esc(d.event.title)} · ${fmt(d.event.starts_at)}</div>${openWhy(d) ? `<div class="meta">${esc(openWhy(d))}</div>` : ""}</div><button class="btn sm" data-goto="duties">${T("Atur", "Sort out")}</button></div>`).join("") + "</div>";
+    }
+    if (!Q && asks().length) h += `<div class="group-title">${T("Permintaan menggantikan tugas", "Requests to take over a duty")}</div>` + asks().map(askCard).join("");
     if (!Q && p.dutiesPending.length) {
       h += `<div class="group-title">${T("Jadwal tugas perlu konfirmasi", "Duties to confirm")}</div>`;
       h += p.dutiesPending.map((d) => dutyMineCard({ ...d, status: "pending", assignees: d.partners.map((n) => ({ name: n })) }, d.event)).join("");
@@ -745,7 +763,7 @@
     if (!Q && p.toVerify.length) {
       h += `<div class="group-title">${T("Bukti transfer menunggu approve-ku", "Transfer proofs for me to approve")}</div><div class="card flat">`;
       h += p.toVerify.map((i) => `<div class="li row">${av(i.debtor_name)}<div class="grow"><div class="title">${esc(i.debtor_name)}</div>
-        <div class="meta ellipsis">${esc(i.title)}</div></div><div class="amount">${rp(i.amount)}</div>
+        <div class="meta ellipsis">${esc(i.title)}${i.for_name ? T(`, untuk ${esc(i.for_name)} (nonaktif)`, `, for ${esc(i.for_name)} (inactive)`) : ""}</div></div><div class="amount">${rp(i.amount)}</div>
         <button class="btn sm" data-goto="money" data-seg-to="approve">${T("Cek", "Check")}</button></div>`).join("");
       h += `</div>`;
     }
@@ -855,6 +873,7 @@
       <label class="field" id="f-url"><span>${T("Link online", "Online link")}</span><input type="url" id="e-url" maxlength="500" value="${esc(ev ? ev.online_url || "" : "")}"/></label>
       <label class="field"><span>${T("Keterangan (opsional)", "Description (optional)")}</span><textarea id="e-desc" maxlength="1000" style="min-height:60px">${esc(ev ? ev.description || "" : "")}</textarea></label>
       <label class="field"><span>${T(`Link absen myJPCC ${CFG.myjpccUrl ? "(kosongkan = link default)" : ""}`, `myJPCC check-in link ${CFG.myjpccUrl ? "(empty = default link)" : ""}`)}</span><input type="url" id="e-absen" maxlength="500" placeholder="https://…" value="${esc(ev ? ev.absen_url || "" : "")}"/></label>
+      <div class="card" id="e-moved" style="box-shadow:none;background:var(--warnbg);color:var(--warnfg)" role="status" hidden>${T("Tanggal atau jamnya berubah. Semua anggota dikabari, jawaban hadir yang lama dikosongkan, dan petugas diminta konfirmasi ulang.", "The date or time has changed. Everyone is told, earlier replies are cleared, and people on duty are asked to confirm again.")}</div>
       <label class="check"><input type="checkbox" id="e-bc" ${ev ? "" : "checked"}/><span>${ev ? T("Kabari ulang semua anggota soal perubahan ini", "Tell everyone about this change") : T("Kirim undangan ke semua anggota sekarang", "Send the invitation to everyone now")}</span></label>
       <button class="btn primary block" id="e-save">${ev ? T("Simpan perubahan", "Save changes") : T("Buat acara", "Create event")}</button>`, (el) => {
       const sync = () => {
@@ -865,6 +884,8 @@
         $("#e-url", el).placeholder = c.discord_url || "https://…";
       };
       sync();
+      const isMoved = () => ev && ev.status !== "cancelled" && ($("#e-date", el).value !== p.date || $("#e-time", el).value !== p.time);
+      if (ev) ["e-date", "e-time"].forEach((k) => $("#" + k, el).addEventListener("input", () => { const m = isMoved(); $("#e-moved", el).hidden = !m; $("#e-bc", el).closest(".check").hidden = !!m; }));
       $$("#e-kind .chip", el).forEach((b) => (b.onclick = () => {
         const prevDefault = defTitle(kind);
         kind = b.dataset.k;
@@ -883,10 +904,17 @@
           location: kind === "date_online" ? "" : $("#e-loc", el).value, online_url: kind === "date_online" ? $("#e-url", el).value : "",
           description: $("#e-desc", el).value, absen_url: $("#e-absen", el).value, broadcast: $("#e-bc", el).checked,
         };
-        const r = ev ? await api("events.update", { ...payload, id: ev.id }) : await api("events.create", payload);
+        if ((!ev || isMoved()) && new Date(payload.starts_at) < new Date()) throw new Error(T("Tanggal dan jamnya sudah lewat. Cek lagi tanggalnya.", "That date and time have passed. Check the date."));
+        const send = (more) => api(ev ? "events.update" : "events.create", { ...payload, ...(ev ? { id: ev.id } : {}), ...more });
+        let r;
+        try { r = await send(); } catch (e) {
+          if (e.status !== 409) throw e;
+          if (!(await confirmBox(T(`${e.message}. Tetap simpan acara ini?`, `${e.message}. Save this one anyway?`)))) return;
+          r = await send({ allow_same_day: true });
+        }
         hapticN("success"); closeSheet();
-        toast(r.sent ? T(`Tersimpan · undangan terkirim ke ${r.sent} orang`, `Saved · invitation sent to ${r.sent}`) : T("Tersimpan", "Saved"));
-        await reloadAll("events", "home");
+        toast(r.moved ? T(`Tersimpan · ${r.sent} orang dikabari dan diminta menjawab ulang`, `Saved · ${r.sent} people told and asked to reply again`) : r.sent ? T(`Tersimpan · undangan terkirim ke ${r.sent} orang`, `Saved · invitation sent to ${r.sent}`) : T("Tersimpan", "Saved"));
+        state.duties = null; await reloadAll("events", "home");
       });
     });
   }
@@ -954,7 +982,7 @@
     const { events, duties } = state.duties;
     const upcoming = events.filter((e) => !isPast(e) && e.status !== "cancelled");
     const past = events.filter((e) => isPast(e)).reverse();
-    let h = "";
+    let h = asks().length ? `<div class="group-title">${T("Permintaan menggantikan tugas", "Requests to take over a duty")}</div>` + asks().map(askCard).join("") : "";
     if (lead()) {
       h += `<div class="meta" style="margin:2px 2px 8px">${T("Semua jadwal tugas. Anggota hanya melihat tugas miliknya.", "All duties. Members only see their own.")}</div>`;
       if (!upcoming.length) h += `<div class="card empty">${T("Belum ada acara mendatang. Buat acara dulu di tab Acara.", "No upcoming events. Create one first with the + button.")}</div>`;
@@ -1415,7 +1443,7 @@
       h += `<div class="meta" style="margin:0 4px 12px">${T("Bukti transfer untuk kamu sebagai penalang. Hutang baru selesai setelah kamu approve.", "Transfer proofs sent to you. A debt is settled only after you approve it.")}</div>`;
       if (!b.toApprove.length) h += `<div class="card empty">${T("Tidak ada bukti transfer yang menunggu approve-mu.", "No transfer proofs to approve.")}</div>`;
       h += b.toApprove.map((p) => `<div class="card"><div class="row between" style="align-items:flex-start">
-          ${av(p.debtor_name)}<div class="grow"><div class="title">${esc(p.debtor_name)}</div><div class="meta">${fmt(p.created_at)}</div></div>
+          ${av(p.debtor_name)}<div class="grow"><div class="title">${esc(p.debtor_name)}</div><div class="meta">${fmt(p.created_at)}</div>${p.for_name ? `<div class="meta late">${T(`Untuk ${esc(p.for_name)}, sudah nonaktif`, `For ${esc(p.for_name)}, now inactive`)}</div>` : ""}</div>
           <div class="amount">${rp(p.amount)}</div></div>
         <div style="margin-top:8px">${p.items.map((i) => `<div class="row between meta"><span class="ellipsis">${esc(i.title)}</span><span>${rp(i.amount)}</span></div>`).join("")}</div>
         ${p.note ? `<div class="meta pre" style="margin-top:6px">“${esc(p.note)}”</div>` : ""}
@@ -1434,7 +1462,7 @@
             <div class="amount">${rp(i.amount)}</div></div>
             <div class="row between" style="margin-top:6px;flex-wrap:wrap;gap:8px">${payStatus(i.status)}<div class="row" style="gap:10px">
               ${i.has_proof && i.status !== "unpaid" ? `<button class="btn link" data-act="proof" data-item="${i.id}">${T("Bukti", "Proof")}</button>` : ""}
-              ${i.status === "unpaid" && bill.mine ? `<button class="btn sm" data-act="mark-paid" data-id="${i.id}" data-fx="confetti">${T("Tandai lunas (tunai)", "Mark as paid (cash)")}</button>` : ""}
+              ${i.status === "unpaid" && (bill.can_settle ?? bill.mine) ? `<button class="btn sm" data-act="mark-paid" data-id="${i.id}" data-fx="confetti">${T("Tandai lunas (tunai)", "Mark as paid (cash)")}</button>` : ""}
             </div></div></div>`).join("")}
           <div class="li row" style="flex-wrap:wrap;gap:10px">
             <button class="btn link" data-act="bill-detail" data-id="${bill.id}">${T("Rincian", "Details")}</button>
@@ -1506,8 +1534,8 @@
         const fd = new FormData();
         fd.append("action", "payments.submit"); fd.append("item_ids", JSON.stringify(list.map((i) => i.id)));
         fd.append("note", $("#pay-note", el).value); fd.append("file", file);
-        await apiForm(fd);
-        hapticN("success"); closeSheet(); toast(T("Bukti terkirim. Menunggu approve penalang.", "Proof sent. Awaiting approval."));
+        const r = await apiForm(fd);
+        hapticN("success"); closeSheet(); toast(r.notified === false ? T(`Bukti tersimpan, tetapi pesan ke ${r.to} gagal terkirim. Kabari dia untuk cek di app.`, `Proof saved, but the message to ${r.to} didn't go through. Ask them to check the app.`) : T("Bukti terkirim. Menunggu approve penalang.", "Proof sent. Awaiting approval."));
         state.paySel = null; await reloadAll("home", "bills");
       });
     });
@@ -1519,7 +1547,7 @@
     openSheet(T("Bukti transfer", "Transfer proof"), `<div class="row between" style="margin-bottom:10px"><b>${rp(p.amount)}</b>${p.status === "approved" ? '<span class="pill ok">Approved</span>' : p.status === "rejected" ? '<span class="pill danger">' + T("Ditolak", "Rejected") + '</span>' : '<span class="pill warn wait">' + T("Menunggu approve", "Awaiting approval") + '</span>'}</div>
       ${p.note ? `<div class="meta pre" style="margin-bottom:10px">“${esc(p.note)}”</div>` : ""}
       <img class="proof-img" src="${esc(r.url)}" alt="${T("Bukti transfer", "Transfer proof")}"/>
-      ${p.can_decide ? `<div class="meta" style="margin-top:12px">${T("Cek mutasi rekeningmu dulu. Setelah di-approve, hutangnya selesai.", "Check your bank statement first. Approving settles the debt.")}</div>
+      ${p.can_decide ? `<div class="meta" style="margin-top:12px">${p.for_name ? T(`Penerimanya ${esc(p.for_name)}, sudah nonaktif. Pastikan dulu ke dia bahwa uangnya masuk; keputusanmu tercatat.`, `This was sent to ${esc(p.for_name)}, now inactive. Confirm with them first that the money arrived; your decision is recorded.`) : T("Cek mutasi rekeningmu dulu. Setelah di-approve, hutangnya selesai.", "Check your bank statement first. Approving settles the debt.")}</div>
         <div class="actions"><button class="btn primary" data-act="decide" data-id="${p.id}" data-accept="1" data-fx="stamp">${T("✅ Sudah masuk, approve", "✅ Received, approve")}</button>
         <button class="btn danger" data-act="decide" data-id="${p.id}" data-accept="0" data-fx="shake">${T("Belum masuk", "Not received")}</button></div>` : ""}`);
   }
@@ -2002,13 +2030,26 @@
         hapticN("success"); closeSheet(); toast(T("Peran diperbarui", "Role updated")); await reloadAll("team");
       })));
       const off = $("#m-off", el);
-      if (off) off.onclick = async () => {
-        if (!(await confirmBox(T(`Nonaktifkan ${m.name}? Dia tidak bisa membuka app dan tidak dapat pengingat. Tagihan & riwayatnya tetap tersimpan.`, `Deactivate ${m.name}? They won't be able to open the app or get reminders. Their bills & history are kept.`)))) return;
-        act(async () => { await api("members.set_status", { id, status: "inactive" }); closeSheet(); toast(T("Dinonaktifkan", "Deactivated")); await reloadAll("team"); });
-      };
+      if (off) off.onclick = () => act(() => deactivateSheet(m));
       const on = $("#m-on", el);
       if (on) on.onclick = () => act(async () => { await api("members.set_status", { id, status: "active" }); closeSheet(); toast(T("Aktif lagi", "Active again")); await reloadAll("team"); });
     }, m.name);
+  }
+
+  /** Sebelum menonaktifkan: tampilkan yang masih terbuka atas namanya. */
+  async function deactivateSheet(m) {
+    const o = await api("members.obligations", { id: m.id }), none = !o.duties.length && !o.owes.count && !o.owed.count && !o.claims.count;
+    const li = (t, d) => `<div class="li"><div class="title">${t}</div><div class="meta">${d}</div></div>`;
+    openSheet(T(`Nonaktifkan ${m.name}?`, `Deactivate ${m.name}?`), `
+      <div class="meta" style="margin-bottom:12px">${T("Dia tidak bisa membuka app dan tidak dapat pengingat. Riwayatnya tetap tersimpan.", "They won't be able to open the app or get reminders. Their history is kept.")}</div>
+      ${none ? `<div class="card empty">${T("Tidak ada tugas, hutang, atau klaim yang masih terbuka.", "No open duties, debts or claims.")}</div>` : `<div class="group-title">${T("Masih terbuka atas namanya", "Still open in their name")}</div><div class="card flat">
+        ${o.duties.map((d) => li(esc(dutyName(d.role)), `${esc(d.event)} · ${fmt(d.starts_at)}. ${T("Akan ditandai kosong, dan DL/CT dikabari.", "Will be marked open, and DL/CT are told.")}`)).join("")}
+        ${o.owes.count ? li(T(`Belum membayar ${rp(o.owes.total)}`, `Owes ${rp(o.owes.total)}`), T(`${o.owes.count} tagihan. Tetap tercatat, tetapi dia tidak bisa membayar lewat app.`, `${o.owes.count} bills. They stay on record, but they can't pay through the app.`)) : ""}
+        ${o.owed.count ? li(T(`Belum menerima ${rp(o.owed.total)}`, `Is owed ${rp(o.owed.total)}`), T(`${o.owed.count} tagihan, ${o.owed.to_approve} menunggu approve. Date Leader yang memutuskan transfernya.`, `${o.owed.count} bills, ${o.owed.to_approve} awaiting approval. The Date Leader decides those transfers.`)) : ""}
+        ${o.claims.count ? li(T(`Klaim kas ${rp(o.claims.total)}`, `Fund claims ${rp(o.claims.total)}`), T(`${o.claims.count} klaim belum selesai.`, `${o.claims.count} claims not finished.`)) : ""}</div>`}
+      <button class="btn danger block" id="m-off-go" style="margin-top:18px">${T("Nonaktifkan", "Deactivate")}</button>`, (el) => {
+      $("#m-off-go", el).onclick = () => act(async () => { await api("members.set_status", { id: m.id, status: "inactive" }); hapticN("success"); closeSheet(); toast(T("Dinonaktifkan", "Deactivated")); state.duties = null; await reloadAll("team", "home"); });
+    });
   }
 
   // =====================================================================
@@ -2061,9 +2102,15 @@
           const r = await api("rsvp.set", { event_id: id, status: el.dataset.status, reason });
           hapticN("success");
           await settled("unconfirmed", id, "home", ...(state.tab === "events" ? ["events"] : []));
-          const link = r.absen_url || CFG.myjpccUrl;
+          const link = r.absen_url || CFG.myjpccUrl, drop = r.dropped || [], still = (r.still_declined || []).map((d) => dutyName(d.role)).join(", ");
+          if (drop.length) {
+            state.duties = null; const names = drop.map((d) => dutyName(d.role)).join(", ");
+            if (await confirmBox(T(`Tercatat tidak hadir. Tugasmu (${names}) ikut dikosongkan dan DL/CT sudah dikabari. Mau minta seseorang menggantikan sekarang?`, `You're marked as not going. Your duty (${names}) is now open and DL/CT have been told. Ask someone to take over now?`))) return void (await swapSheet(drop[0].id));
+            return;
+          }
+          if (still) toast(T(`Tercatat hadir. Tugasmu (${still}) masih "Tidak bisa"; ubah di tab Jadwal kalau jadi bisa.`, `You're marked as going. Your duty (${still}) still says "Can't make it"; change it in the Duties tab if you can.`));
           if (el.dataset.status === "hadir" && link && (await confirmBox(T("Tercatat hadir ✅\nLanjut isi absen di myJPCC sekarang?", "You're marked as going ✅\nCheck in on myJPCC now?")))) openLink(link);
-          else toast(el.dataset.status === "hadir" ? T("Tercatat hadir ✅", "You're marked as going ✅") : T("Tercatat tidak hadir", "You're marked as not going"));
+          else if (!still) toast(el.dataset.status === "hadir" ? T("Tercatat hadir ✅", "You're marked as going ✅") : T("Tercatat tidak hadir", "You're marked as not going"));
         });
       }
       case "duty-yes":
@@ -2078,6 +2125,16 @@
         return act(async () => {
           await api("duties.respond", { duty_id: id, status: "declined", reason });
           toast(T("Tercatat. DL/CT dikabari untuk cari pengganti.", "Noted. DL/CT have been told to find a replacement.")); await settled("dutiesPending", id, "home", "duties");
+        });
+      }
+      case "ask-yes": case "ask-no": {
+        const yes = a === "ask-yes";
+        if (!yes && !(await confirmBox(T("Tidak bisa menggantikan? Yang meminta akan dikabari.", "Can't take over? The person who asked will be told.")))) return;
+        return act(async () => {
+          const r = await api("duties.swap_answer", { id, accept: yes });
+          hapticN("success"); state.duties = null;
+          toast(!r.changed ? T("Permintaan ini sudah diproses", "This request was already handled") : yes ? T("Tugasnya pindah ke kamu 👍", "The duty is yours now 👍") : T("Tercatat tidak bisa. Yang meminta sudah dikabari.", "Noted. The person who asked has been told."));
+          await settled("swapAsks", id, "home", "duties");
         });
       }
       case "chat": return act(() => chatSheet(id));

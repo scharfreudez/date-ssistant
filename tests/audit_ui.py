@@ -94,6 +94,7 @@ async def main():
         b = await p.chromium.launch()
         problems = []; errors = []
         configs = [("professional","dl"),("clean","dl"),("dark","dl"),("cute","dl"),("classic","dl"),("motion","dl"),("motion","dm"),("apple","dl"),("apple","dm"),("professional","dm"),("dark","probation")]
+        if os.environ.get("TEMA"): configs = [c for c in configs if c[0] in os.environ["TEMA"].split(",")]
         for theme, role in configs:
             for vp in [(390,844,2),(1280,800,1)]:
                 ctx = await b.new_context(viewport={"width":vp[0],"height":vp[1]}, device_scale_factor=vp[2])

@@ -62,10 +62,11 @@
       p: ["#E3F4EA", "#11573A", "#FDF0D5", "#6E4500", "#FCE4E1", "#8E1E14", "#E5E9FB", "#22389E", "#F0EEEA", "#3E3B36"] },
     // Gaya Apple (skill apple-design, Emil Kowalski): font sistem, daftar berkelompok tanpa garis, bahan tembus pandang, sheet bisa ditarik.
     // font kosong = pakai font bawaan HP (San Francisco di iPhone, Roboto/One UI di Android).
+    // Monokrom, 3 warna: putih (permukaan), abu (latar & keterangan), hitam (teks). Blok hitam pekat = perlu ditindak.
     apple: { name: "Apple", font: "", hfont: "", hw: 700, r: 16,
-      c: ["#F2F2F7", "#FFFFFF", "#F2F2F7", "#1C1C1E", "#5E5E64", "#0062C4", "#0062C4", "#FFFFFF", "#D1D1D6", "#E5E5EA", "rgba(0,98,196,.28)",
-        "#F2F2F7", "#1C1C1E", "#5E5E64", "#D1D1D6", "#0062C4", "#FFFFFF", "#E3E3E9", "#3A3A3C", "#D8D8DE", "#FFFFFF", "#1C1C1E", "#C4211A"],
-      p: ["#DDF5E3", "#14572B", "#FFEFD2", "#6E4300", "#FFE3E0", "#93190F", "#DFECFB", "#00468C", "#EBEBF0", "#3A3A3C"] },
+      c: ["#F2F2F2", "#FFFFFF", "#F2F2F2", "#111111", "#5C5C5C", "#111111", "#111111", "#FFFFFF", "#D4D4D4", "#E6E6E6", "rgba(17,17,17,.22)",
+        "#F2F2F2", "#111111", "#5C5C5C", "#D4D4D4", "#FFFFFF", "#111111", "#E6E6E6", "#5C5C5C", "#D4D4D4", "#FFFFFF", "#111111", "#111111"],
+      p: ["#E6E6E6", "#111111", "#111111", "#FFFFFF", "#111111", "#FFFFFF", "#E6E6E6", "#111111", "#E6E6E6", "#5C5C5C"] },
   };
   function applyTheme(key) {
     const t = THEMES[key] || THEMES.professional;
@@ -474,7 +475,7 @@
   // =====================================================================
   // BERANDA
   // =====================================================================
-  const statusPill = (s) => s === "paid" ? `<span class="pill ok">${T("Lunas", "Paid")}</span>` : s === "submitted" ? `<span class="pill warn">${T("Menunggu approve", "Awaiting approval")}</span>` : `<span class="pill danger">${T("Belum ditransfer", "Not paid yet")}</span>`;
+  const statusPill = (s) => s === "paid" ? `<span class="pill ok">${T("Lunas", "Paid")}</span>` : s === "submitted" ? `<span class="pill warn wait">${T("Menunggu approve", "Awaiting approval")}</span>` : `<span class="pill danger">${T("Belum ditransfer", "Not paid yet")}</span>`;
   const dutyPill = (s) => s === "confirmed" ? `<span class="pill ok">${T("Siap", "Ready")}</span>` : s === "declined" ? `<span class="pill danger">${T("Tidak bisa", "Can't make it")}</span>` : `<span class="pill warn">${T("Belum konfirmasi", "Not confirmed")}</span>`;
   const planLabel = (p) => EN ? new Date(p.target + "T12:00:00+07:00").toLocaleDateString(LOC, { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "short" }) : p.label;
   const absenUrl = (e) => e.absen_url || CFG.myjpccUrl || "";
@@ -486,15 +487,15 @@
     let h = "";
     const L = state.home.lead;
     if (L && L.plan) {
-      h += `<div class="card" style="background:var(--warnbg);color:var(--warnfg)"><b>🗓 ${T(`Acara ${esc(planLabel(L.plan))} belum ditentukan.`, `No event set for ${esc(planLabel(L.plan))} yet.`)}</b> ${T("DL/CT diingatkan tiap 08.00 sampai acara dibuat atau ditandai libur.", "DL/CT are reminded at 08.00 daily until an event is created or the week is marked off.")}
+      h += `<div class="card need" style="background:var(--warnbg);color:var(--warnfg)"><b>🗓 ${T(`Acara ${esc(planLabel(L.plan))} belum ditentukan.`, `No event set for ${esc(planLabel(L.plan))} yet.`)}</b> ${T("DL/CT diingatkan tiap 08.00 sampai acara dibuat atau ditandai libur.", "DL/CT are reminded at 08.00 daily until an event is created or the week is marked off.")}
         <div class="actions"><button class="btn primary sm" data-act="new-event" data-date="${L.plan.target}">${T("Buat acara", "Create event")}</button>
           <button class="btn sm" data-act="plan-skip" data-date="${L.plan.target}">${T("Libur minggu ini", "No event this week")}</button></div></div>`;
     }
     if (L && L.pending_members) {
-      h += `<div class="card clickable" data-goto="team" style="background:var(--accbg);color:var(--accfg)"><b>${T(`${L.pending_members} orang menunggu persetujuan.`, `${L.pending_members} waiting for approval.`)}</b> ${T("Ketuk untuk terima atau tolak.", "Tap to accept or decline.")}</div>`;
+      h += `<div class="card clickable need" data-goto="team" style="background:var(--accbg);color:var(--accfg)"><b>${T(`${L.pending_members} orang menunggu persetujuan.`, `${L.pending_members} waiting for approval.`)}</b> ${T("Ketuk untuk terima atau tolak.", "Tap to accept or decline.")}</div>`;
     }
     if (!me().bot_started) {
-      h += `<div class="card" style="background:var(--warnbg);color:var(--warnfg)"><b>${T("Notifikasi belum aktif.", "Notifications are off.")}</b> ${T("Izinkan bot mengirim pesan supaya pengingat 08.00, 12.00 &amp; 18.00 masuk.", "Allow the bot to message you so the 08.00, 12.00 &amp; 18.00 reminders arrive.")}
+      h += `<div class="card need" style="background:var(--warnbg);color:var(--warnfg)"><b>${T("Notifikasi belum aktif.", "Notifications are off.")}</b> ${T("Izinkan bot mengirim pesan supaya pengingat 08.00, 12.00 &amp; 18.00 masuk.", "Allow the bot to message you so the 08.00, 12.00 &amp; 18.00 reminders arrive.")}
         <div class="actions"><button class="btn primary sm" data-act="enable-notif">${T("Aktifkan", "Turn on")}</button></div></div>`;
     }
     h += `<div class="metrics">
@@ -535,7 +536,7 @@
       h += p.outstanding.map((i) => `<div class="li row"><div class="grow"><div class="title ellipsis">${esc(i.title)}</div>
           <div class="meta">${T(`ke ${esc(i.creditor_name)}`, `to ${esc(i.creditor_name)}`)}${i.due_date ? ` · <span class="${overdue(i.due_date) ? "late" : ""}">${T(`sebelum ${fmtD(i.due_date)}`, `by ${fmtD(i.due_date)}`)}${overdue(i.due_date) ? " " + T("(lewat)", "(overdue)") : ""}</span>` : ""}</div></div>
         <div style="text-align:right"><div class="amount">${rp(i.amount)}</div>
-          ${i.status === "submitted" ? `<span class="pill warn">${T("Menunggu approve", "Awaiting approval")}</span>` : `<button class="btn sm" data-goto="money" data-seg-to="pay">${T("Bayar", "Pay")}</button>`}</div></div>`).join("");
+          ${i.status === "submitted" ? `<span class="pill warn wait">${T("Menunggu approve", "Awaiting approval")}</span>` : `<button class="btn sm" data-goto="money" data-seg-to="pay">${T("Bayar", "Pay")}</button>`}</div></div>`).join("");
       h += `</div>`;
     }
     if (p.toVerify.length) {
@@ -562,7 +563,7 @@
     const c = e.count;
     const moreBtn = `<button class="btn sm" data-act="event-more" data-id="${e.id}" aria-label="${T(`Opsi lain untuk ${esc(e.title)}`, `More options for ${esc(e.title)}`)}" title="${T("Opsi lain", "More options")}">⋯</button>`;
     return `<div class="card">
-      <div class="pills"><span class="pill accent">${KIND[e.kind]}</span>${cancelled ? '<span class="pill danger">' + T("Dibatalkan", "Cancelled") + '</span>' : ""}
+      <div class="pills"><span class="pill accent">${KIND[e.kind]}</span>${cancelled ? '<span class="pill danger wait">' + T("Dibatalkan", "Cancelled") + '</span>' : ""}
         ${e.my_status === "hadir" ? '<span class="pill ok">' + T("Kamu hadir", "You're going") + '</span>' : e.my_status === "tidak" ? '<span class="pill">' + T("Kamu tidak hadir", "You're not going") + '</span>' : (!cancelled && !past ? '<span class="pill warn">' + T("Belum konfirmasi", "Not confirmed") + '</span>' : "")}</div>
       <div class="title ${cancelled ? "strike" : ""}">${esc(e.title)}</div>
       <div class="meta">${fmt(e.starts_at)}${where(e)}</div>
@@ -720,7 +721,7 @@
       <div class="meta">${esc(ev.title)} · ${fmt(ev.starts_at)}</div>
       ${partners.length ? `<div class="meta">${T(`Bareng ${esc(partners.join(", "))}`, `With ${esc(partners.join(", "))}`)}</div>` : ""}
       ${d.notes ? `<div class="meta pre" style="margin-top:6px">${esc(d.notes)}</div>` : ""}
-      ${swapMine(d) ? `<div class="pills" style="margin-top:6px"><span class="pill warn">${T(`🔄 Menunggu ${esc(swapMine(d).to_name)} menggantikan kamu`, `🔄 Waiting for ${esc(swapMine(d).to_name)} to take over`)}</span></div>` : ""}
+      ${swapMine(d) ? `<div class="pills" style="margin-top:6px"><span class="pill warn wait">${T(`🔄 Menunggu ${esc(swapMine(d).to_name)} menggantikan kamu`, `🔄 Waiting for ${esc(swapMine(d).to_name)} to take over`)}</span></div>` : ""}
       <div class="actions">
         ${d.status !== "confirmed" ? `<button class="btn primary sm" data-act="duty-yes" data-id="${d.id}" data-fx="stamp">${T("👍 Siap", "👍 I'm in")}</button>` : ""}
         ${d.status !== "declined" ? `<button class="btn sm" data-act="duty-no" data-id="${d.id}" data-fx="shake">${T("Tidak bisa", "Can't make it")}</button>` : ""}
@@ -733,7 +734,7 @@
       <div class="row between"><div class="grow"><div class="title">${esc(dutyName(d.role))}</div>
         ${d.notes ? `<div class="meta pre">${esc(d.notes)}</div>` : ""}</div>
         <button class="btn sm" data-act="chat" data-id="${d.id}">💬${d.message_count ? " " + d.message_count : ""}</button></div>
-      ${(d.swaps || []).map((w) => `<div class="pills" style="margin-top:6px"><span class="pill warn">${T(`🔄 Menunggu ${esc(w.to_name)} menggantikan ${esc(w.from_name)}`, `🔄 Waiting for ${esc(w.to_name)} to replace ${esc(w.from_name)}`)}</span>
+      ${(d.swaps || []).map((w) => `<div class="pills" style="margin-top:6px"><span class="pill warn wait">${T(`🔄 Menunggu ${esc(w.to_name)} menggantikan ${esc(w.from_name)}`, `🔄 Waiting for ${esc(w.to_name)} to replace ${esc(w.from_name)}`)}</span>
         <button class="btn link" data-act="swap-cancel" data-id="${w.id}">${T("Batalkan", "Cancel")}</button></div>`).join("")}
       <div class="pills" style="margin-top:6px">${d.assignees.map((a) =>
         `<span class="pill ${a.status === "confirmed" ? "ok" : a.status === "declined" ? "danger" : "warn"}" title="${esc(a.reason || "")}">${esc(a.name)}${a.status === "declined" ? " ✕" : a.status === "confirmed" ? " ✓" : " ?"}</span>`).join("")}</div>
@@ -949,10 +950,10 @@
       <div class="actions">${a}<button class="btn link" data-act="claim-img" data-id="${c.id}">${T("Struk", "Receipt")}</button>${c.has_payout ? `<button class="btn link" data-act="claim-img" data-id="${c.id}" data-which="payout">${T("Bukti transfer", "Transfer proof")}</button>` : ""}
         ${c.mine && ["review", "needs_fix", "submitted"].includes(c.status) ? `<button class="btn link danger-text" data-act="claim-cancel" data-id="${c.id}">${T("Batalkan", "Cancel")}</button>` : ""}</div></div>`;
   }
-  const draftCard = (d) => `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill warn">${d.status === "waiting" ? T("Menunggu persetujuan penerima", "Awaiting the recipient's approval") : T("Ditahan, belum dijalankan", "On hold, not sent")}</span></div>
+  const draftCard = (d) => `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill warn wait">${d.status === "waiting" ? T("Menunggu persetujuan penerima", "Awaiting the recipient's approval") : T("Ditahan, belum dijalankan", "On hold, not sent")}</span></div>
       <div class="title">${esc(d.title)}</div><div class="meta">${KIND[d.kind]}${d.status === "waiting" ? T(`, menunggu ${esc(d.creditor_name)}`, `, waiting for ${esc(d.creditor_name)}`) : ""}</div>${d.reason && d.status !== "waiting" ? `<div class="meta late">“${esc(d.reason)}”</div>` : ""}</div><div class="amount">${rp(d.total)}</div></div>
     <div class="actions">${d.status === "waiting" ? `<button class="btn link danger-text" data-act="draft-cancel" data-id="${d.id}">${T("Batalkan", "Cancel")}</button>` : `<button class="btn primary" data-act="draft-review" data-id="${d.id}">${T("Cek dan jalankan", "Check and send")}</button>`}</div></div>`;
-  const approvalCard = (d) => `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill accent">${T("Perlu persetujuanmu", "Needs your approval")}</span></div>
+  const approvalCard = (d) => `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills"><span class="pill accent need">${T("Perlu persetujuanmu", "Needs your approval")}</span></div>
       <div class="title">${esc(d.title)}</div><div class="meta">${T(`Dihitungkan ${esc(d.by)}, ditransfer ke kamu`, `Worked out by ${esc(d.by)}, paid to you`)}</div></div><div class="amount">${rp(d.total)}</div></div>
     <div class="actions"><button class="btn primary" data-act="draft-answer" data-id="${d.id}">${T("Cek dan setujui", "Check and approve")}</button></div></div>`;
   function kasTodoHtml() {
@@ -1154,7 +1155,7 @@
   // UANG: bill struk, bayar beberapa hutang sekaligus, approve penalang
   // =====================================================================
   const breakdown = (items, disc, extra) => T(`item ${rp(items)}${disc ? ` − diskon ${rp(disc)}` : ""}${extra ? ` ${extra < 0 ? "−" : "+"} service/pajak ${rp(Math.abs(extra))}` : ""}`, `items ${rp(items)}${disc ? ` − discount ${rp(disc)}` : ""}${extra ? ` ${extra < 0 ? "−" : "+"} service/tax ${rp(Math.abs(extra))}` : ""}`);
-  const payStatus = (s) => s === "paid" ? `<span class="pill ok">${T("Lunas", "Paid")}</span>` : s === "submitted" ? `<span class="pill warn">${T("Menunggu approve", "Awaiting approval")}</span>` : `<span class="pill danger">${T("Belum ditransfer", "Not paid yet")}</span>`;
+  const payStatus = (s) => s === "paid" ? `<span class="pill ok">${T("Lunas", "Paid")}</span>` : s === "submitted" ? `<span class="pill warn wait">${T("Menunggu approve", "Awaiting approval")}</span>` : `<span class="pill danger">${T("Belum ditransfer", "Not paid yet")}</span>`;
   const billName = (b) => esc(b.place || b.title) + (b.bill_date ? ` <span class="meta">· ${fmtD(b.bill_date)}</span>` : "");
   RENDER.money = () => {
     const b = state.bills;
@@ -1307,7 +1308,7 @@
   async function proofSheet({ pay, item }) {
     const r = await api("payments.proof_url", pay ? { id: pay } : { item_id: item });
     const p = r.payment;
-    openSheet(T("Bukti transfer", "Transfer proof"), `<div class="row between" style="margin-bottom:10px"><b>${rp(p.amount)}</b>${p.status === "approved" ? '<span class="pill ok">Approved</span>' : p.status === "rejected" ? '<span class="pill danger">' + T("Ditolak", "Rejected") + '</span>' : '<span class="pill warn">' + T("Menunggu approve", "Awaiting approval") + '</span>'}</div>
+    openSheet(T("Bukti transfer", "Transfer proof"), `<div class="row between" style="margin-bottom:10px"><b>${rp(p.amount)}</b>${p.status === "approved" ? '<span class="pill ok">Approved</span>' : p.status === "rejected" ? '<span class="pill danger">' + T("Ditolak", "Rejected") + '</span>' : '<span class="pill warn wait">' + T("Menunggu approve", "Awaiting approval") + '</span>'}</div>
       ${p.note ? `<div class="meta pre" style="margin-bottom:10px">“${esc(p.note)}”</div>` : ""}
       <img class="proof-img" src="${esc(r.url)}" alt="${T("Bukti transfer", "Transfer proof")}"/>
       ${p.can_decide ? `<div class="meta" style="margin-top:12px">${T("Cek mutasi rekeningmu dulu. Setelah di-approve, hutangnya selesai.", "Check your bank statement first. Approving settles the debt.")}</div>

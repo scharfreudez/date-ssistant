@@ -19,7 +19,7 @@ HIDUP = r"""
 })();
 """
 h = ('<!DOCTYPE html>\n<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Uji coba tema Apple: DATE-ssistant</title>'
-     '<meta name="claude:search" content="Halaman uji coba tema Apple untuk aplikasi DATE-ssistant: monokrom, beranda antrean tindakan dengan wajah orang, transisi bertahap, dan pembuat avatar atau foto diri. Memakai tampilan asli aplikasi dengan data contoh; tema lain bisa dipilih dari menu titik tiga.">'
+     '<meta name="claude:search" content="Halaman uji coba tema Apple untuk aplikasi DATE-ssistant: putih dengan teal, mint, dan peach, beranda antrean tindakan dengan wajah orang, transisi bertahap, dan pembuat avatar atau foto diri. Memakai tampilan asli aplikasi dengan data contoh; tema lain bisa dipilih dari menu titik tiga.">'
      '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Fredoka:wght@500;600;700&family=Playfair+Display:wght@600;700;800&display=swap"><style>' + rd("styles.css")
      + '\n.demo-note{max-width:800px;margin:0 auto;padding:8px 16px;font-size:13px;color:var(--muted)}</style></head><body><div class="demo-note">Data contoh. Perubahan di sini tidak tersimpan.</div>' + body)
 for t in ("window.__ROLE='dl';window.__THEME='apple';window.DATE_CONFIG={apiUrl:'https://x/api',myjpccUrl:''};window.DEMO_LANG=()=>{};" + MOCK + HIDUP, rd("split.js"), rd("lang.js"), rd("app.js")):

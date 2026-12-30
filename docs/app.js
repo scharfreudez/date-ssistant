@@ -62,11 +62,11 @@
       p: ["#E3F4EA", "#11573A", "#FDF0D5", "#6E4500", "#FCE4E1", "#8E1E14", "#E5E9FB", "#22389E", "#F0EEEA", "#3E3B36"] },
     // Gaya Apple (skill apple-design, Emil Kowalski): font sistem, daftar berkelompok tanpa garis, bahan tembus pandang, sheet bisa ditarik.
     // font kosong = pakai font bawaan HP (San Francisco di iPhone, Roboto/One UI di Android).
-    // Monokrom, 3 warna: putih (permukaan), abu (latar & keterangan), hitam (teks). Blok hitam pekat = perlu ditindak.
+    // 3 warna di atas putih, diambil dari video acuan Fer: teal = tindakan utama, peach = perlu perhatian, mint = beres / terpilih.
     apple: { name: "Apple", font: "", hfont: "", hw: 700, r: 16,
-      c: ["#F2F2F2", "#FFFFFF", "#F2F2F2", "#111111", "#5C5C5C", "#111111", "#111111", "#FFFFFF", "#D4D4D4", "#E6E6E6", "rgba(17,17,17,.22)",
-        "#F2F2F2", "#111111", "#5C5C5C", "#D4D4D4", "#FFFFFF", "#111111", "#E6E6E6", "#5C5C5C", "#D4D4D4", "#FFFFFF", "#111111", "#111111"],
-      p: ["#E6E6E6", "#111111", "#111111", "#FFFFFF", "#111111", "#FFFFFF", "#E6E6E6", "#111111", "#E6E6E6", "#5C5C5C"] },
+      c: ["#FFFFFF", "#FFFFFF", "#F4F8F6", "#14292C", "#55696A", "#1A3E42", "#1A3E42", "#FFFFFF", "#D3DFDA", "#E4ECE8", "rgba(26,62,66,.22)",
+        "#FFFFFF", "#14292C", "#55696A", "#D3DFDA", "#E1EFE7", "#1A3E42", "#EDF3F0", "#4C6162", "#DCE8E2", "#FFFFFF", "#1A3E42", "#8A4315"],
+      p: ["#E1EFE7", "#23593F", "#FBE8D6", "#8A4315", "#FBE8D6", "#8A4315", "#EDF3F0", "#3F5557", "#EDF3F0", "#3F5557"] },
   };
   function applyTheme(key) {
     const t = THEMES[key] || THEMES.professional;
@@ -156,7 +156,7 @@
 
   // ---------- avatar: foto diri, avatar buatan, atau inisial ----------
   // Kode avatar = rambut-mata-kacamata-mulut-baju-latar (angka pilihan). Harus cocok dengan pemeriksaan di avatar.ts.
-  const INK = "#1D1D1F", CAP = `<path d="M13 21.5C12 12 17.5 8 24 8s12 4 11 13.500c-1.500-4-3.500-6-6-7-4 1.800-8.500 1.800-11.500 1-2 1.200-3.300 3-4.500 6z" fill="${INK}"/>`;
+  const INK = "var(--av-ink, #1D1D1F)", CAP = `<path d="M13 21.5C12 12 17.5 8 24 8s12 4 11 13.500c-1.500-4-3.500-6-6-7-4 1.800-8.500 1.800-11.500 1-2 1.200-3.300 3-4.500 6z" fill="${INK}"/>`;
   const FRINGE = `<path d="M13.500 21c0-8 4.500-11 10.500-11s10.500 3 10.500 11c-4-1-7-3-9-6-2 3-6 5.500-12 6z" fill="${INK}"/>`;
   const FACE = {
     hair: [["", CAP], ["", `<path d="M12.800 22C11 12 17 7.500 25 8c7 .4 11 5 10.200 14-1-3.600-2.700-5.600-4.700-6.600-5 .8-9.300-.2-12.300-2.400-.2 3.600-3.700 5-5.400 9z" fill="${INK}"/>`],
@@ -173,7 +173,7 @@
     body: [`<path d="M7 50c0-10 7-14 17-14s17 4 17 14z" fill="${INK}"/>`, `<path d="M7 50c0-10 7-14 17-14s17 4 17 14z" fill="#FFF"/>`,
       `<path d="M7 50c0-10 7-14 17-14s17 4 17 14z" fill="#FFF"/><path d="M9 42.500h30M7.500 46.500h33" stroke="${INK}" stroke-width="1.800"/>`,
       `<path d="M7 50c0-10 7-14 17-14s17 4 17 14z" fill="${INK}"/><path d="M18.500 36.500L24 43l5.500-6.500" fill="#FFF"/>`],
-    bg: ["#D9D9D9", "#BDBDBD", "#EDEDED", "#8E8E8E"],
+    bg: ["var(--av-1, #D9D9D9)", "var(--av-2, #BDBDBD)", "var(--av-3, #EDEDED)", "var(--av-4, #8E8E8E)"],
   };
   const FACE_PARTS = [["hair", T("Rambut", "Hair")], ["eyes", T("Mata", "Eyes")], ["glass", T("Kacamata", "Glasses")], ["mouth", T("Mulut", "Mouth")], ["body", T("Baju", "Clothes")], ["bg", T("Latar", "Background")]];
   function faceSvg(code) {
@@ -181,7 +181,7 @@
     return `<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="${of("bg", 5)}"/>${hair[0]}${of("body", 4)}<path d="M20.500 30h7v6q-3.500 3.500-7 0z" fill="#E9E9E9"/><ellipse cx="24" cy="22.500" rx="10.300" ry="11.200" fill="#FFF"/>${hair[1]}<g fill="${INK}">${of("eyes", 1)}</g>${of("glass", 2)}<path d="${m}" fill="${/z$/.test(m) ? (c[0] === 7 ? "#FFF" : INK) : "none"}" stroke="${c[0] === 7 ? "#FFF" : INK}" stroke-width="1.300" stroke-linecap="round"/></svg>`;
   }
   const initials = (n) => String(n || "?").replace(/^@/, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0].toUpperCase()).join("");
-  const shade = (n) => ["#E0E0E0", "#D0D0D0", "#EAEAEA"][[...String(n)].reduce((a, c) => a + c.codePointAt(0), 0) % 3];
+  const shade = (n) => ["var(--av-1, #E0E0E0)", "var(--av-5, #D0D0D0)", "var(--av-3, #EAEAEA)"][[...String(n)].reduce((a, c) => a + c.codePointAt(0), 0) % 3];
   const faceText = (n) => `<span style="background:${shade(n)}">${esc(initials(n))}</span>`;
   /** Nama yang sama persis dimiliki dua orang → inisial saja, supaya wajahnya tidak tertukar. */
   function avOf(name) {
@@ -298,7 +298,7 @@
       view.animate([{ transform: `translateX(${dir * 100}%)` }, { transform: "none" }], o);
     };
   }
-  /** Emoji dibungkus satu per satu supaya hanya emoji yang disaring jadi abu, bukan seluruh layar di tiap frame. */
+  /** Emoji dibungkus satu per satu supaya hanya emoji yang diberi nada teal, bukan seluruh layar di tiap frame. */
   const EMOJI = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*/gu;
   function monoEmoji(root) {
     if (!apple()) return;

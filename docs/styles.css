@@ -240,7 +240,9 @@ html[data-theme="motion"] {
 /* ---------- tema Apple: font sistem, daftar berkelompok, bahan tembus pandang ---------- */
 html[data-theme="apple"] {
   --bw: 1px; --shadow: none; --bshadow: none;
-  --glass: rgba(242, 242, 242, .8); --blur: blur(20px) saturate(180%);
+  --av-ink: #1A3E42; --av-1: #DCEBE3; --av-2: #B9D3C7; --av-3: #EEF5F1; --av-4: #8FB0A8; --av-5: #D3E3DE;
+  --mint: #E1EFE7; --hijau: #2F6B4F; --redup: #EDF3F0;
+  --glass: rgba(255, 255, 255, .82); --blur: blur(20px) saturate(180%);
 }
 [data-theme="apple"] body { -webkit-font-smoothing: antialiased; }
 [data-theme="apple"] .hdr { border-bottom: 0; padding: 16px 16px 8px; }
@@ -265,43 +267,40 @@ html[data-theme="apple"] {
 [data-theme="apple"] .pill, [data-theme="apple"] .metric .k { letter-spacing: .01em; }
 [data-theme="apple"] .metric .v { letter-spacing: -.02em; }
 [data-theme="apple"] .big-number { font-size: 28px; letter-spacing: -.022em; }
-[data-theme="apple"] :is(.card, .metric, .chip, .pill, .bubble, .faq details, .proof-img, .cat-head .ico, .fx-confetti) { border-color: transparent; }
+[data-theme="apple"] :is(.chip, .pill, .bubble, .proof-img, .cat-head .ico, .fx-confetti) { border-color: transparent; }
 [data-theme="apple"] .metrics { gap: 12px; }
 [data-theme="apple"] :is(.member-row, .member-pick, .res-item, .pay-row, .split-row, .calc, .calc .strong, .menu hr, .menu-list hr, .add-list .mi + .mi) { border-top-width: 1px; }
 /* tombol: utama = penuh, lainnya = abu tipis dengan teks biru */
-[data-theme="apple"] .btn { border-color: transparent; border-radius: 12px; font-weight: 600; background: #E6E6E6; color: var(--accent); }
+[data-theme="apple"] .btn { border-color: var(--ink); border-radius: 12px; font-weight: 600; background: var(--surface); color: var(--accent); }
 [data-theme="apple"] .btn.sm { border-radius: 999px; box-shadow: none; }
 [data-theme="apple"] .btn.block { border-radius: 14px; padding: 14px; font-size: 16px; }
-[data-theme="apple"] :is(.btn.primary, .btn.on) { background: var(--btnbg); color: var(--btnfg); }
+[data-theme="apple"] .btn.primary { background: var(--btnbg); color: var(--btnfg); border-color: transparent; }
 [data-theme="apple"] .btn.danger { background: var(--dangerbg); color: var(--dangerfg); }
 [data-theme="apple"] .btn.link { background: transparent; text-decoration: none; }
 [data-theme="apple"] .btn.link.danger-text { color: var(--danger); }
 [data-theme="apple"] .btn .fx-ripple { display: none; }
-[data-theme="apple"] .chip { background: #E6E6E6; font-weight: 600; }
+[data-theme="apple"] .chip { background: var(--redup); font-weight: 600; }
 [data-theme="apple"] .chip[aria-pressed="true"] { background: var(--btnbg); }
-[data-theme="apple"] .chip.ghost { border-color: #8E8E93; }
-/* monokrom: hitam pekat hanya untuk yang perlu ditindak; pilihan aktif = abu bergaris hitam; tombol + putih */
-[data-theme="apple"] .btn { color: var(--text); }
+[data-theme="apple"] .chip.ghost { border-color: #7F9793; }
+/* teal = kartu & tombol utama; peach = perlu perhatian; mint = beres / terpilih */
 [data-theme="apple"] .btn.link { text-decoration: underline; }
-[data-theme="apple"] .btn.danger { background: var(--surface); color: var(--text); border-color: var(--text); }
-[data-theme="apple"] .btn.on, [data-theme="apple"] .chip[aria-pressed="true"] { background: #E6E6E6; color: var(--text); border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
-[data-theme="apple"] .pill.ok { color: var(--muted); }
-[data-theme="apple"] .pill.accent { color: var(--muted); }
-[data-theme="apple"] .pill.wait { background: #E6E6E6; color: var(--muted); }
-[data-theme="apple"] .pill.need { background: var(--text); color: #fff; }
-[data-theme="apple"] .card.need { background: var(--text) !important; color: #fff !important; }
-[data-theme="apple"] .card.need .btn { background: transparent; color: #fff; border-color: #fff; }
-[data-theme="apple"] .card.need .btn.primary { background: #fff; color: var(--text); }
+[data-theme="apple"] .btn.danger { background: var(--dangerbg); color: var(--dangerfg); border-color: transparent; }
+[data-theme="apple"] .btn.on, [data-theme="apple"] .chip[aria-pressed="true"] { background: var(--mint); color: var(--accent); border-color: var(--hijau); box-shadow: inset 0 0 0 1px var(--hijau); }
+[data-theme="apple"] .pill.wait { background: var(--redup); color: var(--neufg); }
+[data-theme="apple"] .pill.need { background: var(--warnbg); color: var(--warnfg); }
+[data-theme="apple"] .card.need { background: var(--accent) !important; color: #fff !important; }
+[data-theme="apple"] .card.need .btn { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .4); }
+[data-theme="apple"] .card.need .btn.primary { background: #fff; color: var(--accent); }
 [data-theme="apple"] .metric .v { color: var(--muted); }
-[data-theme="apple"] .metric.hot .v { color: var(--text); }
-[data-theme="apple"] #view .btn.block.primary:not(.card *) { background: #E6E6E6; color: var(--text); } /* selalu tersedia, bukan tagihan perhatian */
-[data-theme="apple"] .fab { background: var(--surface); color: var(--text); }
-[data-theme="apple"] .bubble.mine { background: #E6E6E6; color: var(--text); }
-[data-theme="apple"] :is(.stepper .st.now span, .stepper .st.done span) { border-color: var(--text); }
-[data-theme="apple"] .stepper .st.done span { background: #E6E6E6; }
-[data-theme="apple"] .progress-line.ok, [data-theme="apple"] .issue.ok { border-color: transparent; background: #E6E6E6; color: var(--text); }
+[data-theme="apple"] .metric.hot .v { color: var(--danger); }
+[data-theme="apple"] #view .btn.block.primary:not(.card *) { background: var(--mint); color: var(--accent); } /* selalu tersedia, bukan tagihan perhatian */
+[data-theme="apple"] .fab { background: #D3E6DB; color: var(--accent); }
+[data-theme="apple"] .bubble.mine { background: var(--redup); color: var(--text); }
+[data-theme="apple"] :is(.stepper .st.now span, .stepper .st.done span) { border-color: var(--hijau); }
+[data-theme="apple"] .stepper .st.done span { background: var(--redup); }
+[data-theme="apple"] .progress-line.ok, [data-theme="apple"] .issue.ok { border-color: transparent; background: var(--mint); color: var(--okfg); }
 /* emoji ikut monokrom; foto bukti & struk tetap berwarna */
-[data-theme="apple"] :is(.emo, .av img) { filter: grayscale(1); } /* foto diri ikut monokrom */
+[data-theme="apple"] .emo { filter: grayscale(1) sepia(.5) hue-rotate(105deg); } /* emoji bernada teal supaya tetap 3 warna; foto orang berwarna asli */
 [data-theme="apple"] #app { position: relative; overflow-x: clip; }
 [data-theme="apple"] .view-ghost { position: absolute; left: 0; right: 0; padding: 8px 14px 16px; pointer-events: none; }
 .fly { position: absolute; z-index: 45; pointer-events: none; will-change: transform; } .fly .av { will-change: transform; }
@@ -315,46 +314,51 @@ html[data-theme="apple"] {
 .q-n { display: inline-block; position: relative; overflow-x: visible; overflow-y: clip; vertical-align: bottom; font-variant-numeric: tabular-nums; } .q-n > span { display: inline-block; } .q-old { position: absolute; left: 0; }
 .q-head { gap: 12px; } .card.hero .q-head .title { font-size: 18px; letter-spacing: -.01em; }
 .card.hero { padding: 16px; margin-bottom: 12px; } .card.hero .av { width: 50px; height: 50px; }
-.card.hero .meta { color: #C9C9C9; font-size: 14px; } .card.hero .q-text { margin: 14px 0 16px; }
+.card.hero .meta { color: #A8D0BF; font-size: 14px; } .card.hero .q-text { margin: 14px 0 16px; }
 .q-btns { display: flex; gap: 8px; } .q-btns .btn { flex: 1; padding: 13px 10px; font-size: 15px; } .q-btns .btn.primary { flex: 1.6; }
 .q-minis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 20px; }
 .card.mini { margin: 0; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; } .card.mini .q-head { gap: 9px; } .card.mini .av { width: 36px; height: 36px; }
 .card.mini .q-head { align-items: flex-start; } .card.mini .title, .card.mini .meta { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; } .card.mini .title { font-size: 14px; } .card.mini .meta { font-size: 12.5px; } .card.mini .btn { width: 100%; padding: 10px 6px; font-size: 14px; }
 .q-done { text-align: center; padding: 11px 6px; border-radius: 12px; font-weight: 600; font-size: 14px; color: var(--muted); }
-.card.need .av.ico { background: #fff; color: var(--text); }
+.card.need .av.ico { background: #fff; color: var(--accent); }
+[data-theme="apple"] :is(.card, .metric, .faq details) { border-color: var(--line); } [data-theme="apple"] .card.need { border-color: transparent; }
+[data-theme="apple"] .tab[aria-selected="true"] .badge { background: var(--dangerbg); color: var(--dangerfg); }
+[data-theme="apple"] .av.ico { background: var(--mint); color: var(--accent); }
+[data-theme="apple"] .q-done { background: var(--mint); color: var(--okfg); }
+[data-theme="apple"] .bubble { background: var(--redup); }
 /* pilih satu/beberapa orang: kartu dengan lingkaran, yang terpilih bergaris hitam */
-[data-theme="apple"] .member-pick { grid-template-columns: 1fr auto; border: 1px solid #D4D4D4; border-radius: 14px; padding: 11px 13px; margin-bottom: 8px; }
-[data-theme="apple"] .member-pick input { order: 2; appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin: 0; border: 1.5px solid #8E8E93; border-radius: 50%; display: grid; place-items: center; }
-[data-theme="apple"] .member-pick input:checked { background: var(--text); border-color: var(--text); }
+[data-theme="apple"] .member-pick { grid-template-columns: 1fr auto; border: 1px solid var(--ink); border-radius: 14px; padding: 11px 13px; margin-bottom: 8px; }
+[data-theme="apple"] .member-pick input { order: 2; appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin: 0; border: 1.5px solid #7F9793; border-radius: 50%; display: grid; place-items: center; }
+[data-theme="apple"] .member-pick input:checked { background: var(--hijau); border-color: var(--hijau); }
 [data-theme="apple"] .member-pick input:checked::after { content: "✓"; color: #fff; font: 700 13px/1 var(--font); }
 [data-theme="apple"] .member-pick input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-[data-theme="apple"] .member-pick:has(input:checked) { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); background: var(--surface2); }
+[data-theme="apple"] .member-pick:has(input:checked) { border-color: var(--hijau); box-shadow: inset 0 0 0 1px var(--hijau); background: var(--mint); }
 /* sentuh = langsung menyala, tanpa menunggu jari diangkat */
 [data-theme="apple"] :is(.btn, .chip, .metric, .fab, .icon-btn):active { transform: none; filter: brightness(.93); }
 [data-theme="apple"] :is(.btn.primary, .card.need .btn):active { filter: none; opacity: .75; }
-[data-theme="apple"] :is(.mi, .li.clickable):active { background: #E6E6E6; }
+[data-theme="apple"] :is(.mi, .li.clickable):active { background: var(--redup); }
 /* menu: bahan tebal di atas isi */
 [data-theme="apple"] .menu { border: 0; border-radius: 18px; background: rgba(255, 255, 255, .95); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
   box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 18px 50px -8px rgba(0, 0, 0, .28); }
 [data-theme="apple"] .menu .mh { text-transform: none; letter-spacing: .005em; font-size: 12.5px; font-weight: 600; }
 /* sakelar */
-[data-theme="apple"] .menu .check input { appearance: none; -webkit-appearance: none; width: 48px; height: 29px; margin: 0; border-radius: 999px; background: #8E8E93; position: relative; cursor: pointer; transition: background .2s var(--ease-out); }
+[data-theme="apple"] .menu .check input { appearance: none; -webkit-appearance: none; width: 48px; height: 29px; margin: 0; border-radius: 999px; background: #7F9793; position: relative; cursor: pointer; transition: background .2s var(--ease-out); }
 [data-theme="apple"] .menu .check input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 25px; height: 25px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .2); transition: translate .2s var(--ease-out); }
-[data-theme="apple"] .menu .check input:checked { background: #111111; }
+[data-theme="apple"] .menu .check input:checked { background: var(--hijau); }
 [data-theme="apple"] .menu .check input:checked::after { translate: 19px 0; }
 [data-theme="apple"] .menu .check input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* sheet: pegangan di atas, bisa ditarik (lihat drag di app.js) */
-[data-theme="apple"] .sheet-backdrop { background: rgba(0, 0, 0, .36); }
+[data-theme="apple"] .sheet-backdrop { background: rgba(20, 50, 54, .42); }
 [data-theme="apple"] .sheet-panel { border: 0; border-radius: 22px 22px 0 0; padding-top: 0; box-shadow: 0 -10px 40px -12px rgba(0, 0, 0, .25), 0 60vh 0 var(--surface); overscroll-behavior: contain; }
 [data-theme="apple"] .sheet-head { padding: 20px 0 10px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
-[data-theme="apple"] .sheet-head::before { content: ""; position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: #D4D4D4; }
+[data-theme="apple"] .sheet-head::before { content: ""; position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: #CBD8D3; }
 [data-theme="apple"] .sheet-head h3 { font-size: 20px; letter-spacing: -.017em; }
 [data-theme="apple"] .sheet-ghost { pointer-events: none; }
 [data-theme="apple"] .line-card { background: var(--surface2); }
-[data-theme="apple"] :is(input[type=text], input[type=number], input[type=date], input[type=time], input[type=url], input[type=search], select, textarea) { border-color: transparent; background: #F2F2F2; font-size: 16px; }
+[data-theme="apple"] :is(input[type=text], input[type=number], input[type=date], input[type=time], input[type=url], input[type=search], select, textarea) { border-color: var(--ink); background: var(--surface); font-size: 16px; }
 [data-theme="apple"] .sheet-panel .card :is(input:not([type=checkbox]), select, textarea) { background: var(--surface); }
 [data-theme="apple"] .sheet-panel .metric { background: var(--surface2); }
-[data-theme="apple"] .toast { border: 0; box-shadow: 0 10px 30px -8px rgba(0, 0, 0, .35); }
+[data-theme="apple"] .toast { border: 0; background: var(--accent); color: #fff; box-shadow: 0 10px 30px -8px rgba(0, 0, 0, .35); }
 [data-theme="apple"] .fab { border: 0; box-shadow: 0 2px 6px rgba(0, 0, 0, .12), 0 10px 24px -6px rgba(0, 0, 0, .3); }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   [data-theme="apple"] .tabs::before { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-mask: none; mask: none; inset: 0; border-bottom: 1px solid var(--muted); }

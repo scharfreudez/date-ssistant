@@ -6,7 +6,7 @@ const tr = window.DATE_LANG.server; let bad = 0, n = 0;
 const F = "supabase/functions/date/", ID = /\b(yang|belum|sudah|tidak|harus|kamu|pilih|isi|hanya|acara|tagihan|hutang|bukti|gagal|orang|klaim)\b/i;
 // Tombol & pesan chat bot (tetap Indonesia) dan fitur notes (dinonaktifkan di tampilan) tidak diperiksa.
 const msgs = new Set();
-for (const f of ["api", "core", "kas", "billing", "review"]) {
+for (const f of ["api", "core", "kas", "billing", "review", "avatar"]) {
   for (const l of rd(F + f + ".ts").split("\n")) {
     if (!/HttpError\(|BillError\(|json\(\{ error|err\(|warn\(|text:|\.flag/.test(l) || /console\.warn/.test(l)) continue;
     for (const m of l.matchAll(/"((?:[^"\\]|\\.)*)"|`((?:[^`\\$]|\\.|\$\{(?:[^{}`]|`[^`]*`|\{[^{}]*\})*\})*)`/g)) {

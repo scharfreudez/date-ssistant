@@ -25,7 +25,7 @@ const myDuties = LEAD?duties:duties.filter(d=>d.assignees.some(a=>a.me));
 const evMap=Object.fromEntries(events.map(e=>[e.id,e]));
 const PLAN=[['2027-01-14','offline',['Andi'],['Dewi Anggraini'],['Firman / Sharing']],['2027-01-28','online',['Citra'],[],[]],['2027-02-18','hangout',[],[],[]],['2027-03-11','libur',[],[],[]],['2027-03-18',null,[],[],[]]].map(([date,kind,firman,makan,mine])=>({date,kind,raw:'',firman:LEAD?firman:[],makan:LEAD?makan:[],mine}));
 const DATA={
- home:{config:{weekly_day:4,weekly_time:'19:30',default_location:'Brokoli House',discord_url:'https://discord.gg/DhMPcA6JD',myjpcc_url:''},lead:LEAD?{attendance:[{id:'e1',title:'DATE Mingguan',starts_at:iso(50),hadir:names.slice(0,5).map(name=>({name})),tidak:[{name:names[5],reason:'lembur'}],belum:names.slice(6).map(name=>({name}))}],pending_members:1,plan:{target:'2026-12-17',label:'Kamis, 17 Des'}}:null,birthdays:[{name:'Contoh Hari Ini',month:12,day:22,in_days:0,me:false},{name:'Ferdinand',month:1,day:16,in_days:25,me:true}],me:{id:'me',name:'Ferdinand',role:ROLE,is_lead:LEAD,bot_started:ROLE!=='probation',telegram_id:123456789,bank_info:'BCA 1234567890 a.n. Ferdinand',notify_enabled:true,theme:THEME},
+ home:{people:[{id:'me',name:'Ferdinand',gen:'0-0-1-0-0-0',url:null}].concat(names.map((n,i)=>({id:'m'+i,name:n,gen:i===4?null:[1,2,3,4,0,5,6,3][i]+'-'+i%4+'-'+[0,2,0,1,0,0,0,1][i]+'-'+i%3+'-'+(i+1)%4+'-'+i%4,url:null}))),config:{weekly_day:4,weekly_time:'19:30',default_location:'Brokoli House',discord_url:'https://discord.gg/DhMPcA6JD',myjpcc_url:''},lead:LEAD?{attendance:[{id:'e1',title:'DATE Mingguan',starts_at:iso(50),hadir:names.slice(0,5).map(name=>({name})),tidak:[{name:names[5],reason:'lembur'}],belum:names.slice(6).map(name=>({name}))}],pending_members:1,plan:{target:'2026-12-17',label:'Kamis, 17 Des'}}:null,birthdays:[{name:'Contoh Hari Ini',month:12,day:22,in_days:0,me:false},{name:'Ferdinand',month:1,day:16,in_days:25,me:true}],me:{id:'me',name:'Ferdinand',role:ROLE,is_lead:LEAD,bot_started:ROLE!=='probation',telegram_id:123456789,bank_info:'BCA 1234567890 a.n. Ferdinand',notify_enabled:true,theme:THEME},
   pending:{outstanding:[{id:'i1',amount:150000,status:'unpaid',title:'Patungan kado ultah Andi',kind:'patungan',due_date:'2026-12-05',creditor_name:'Budi',bank:'BCA 999'},{id:'i2',amount:50000,status:'submitted',title:'Uang kas Desember 2026',kind:'kas',due_date:null,creditor_name:'Citra',bank:null}],
   outstandingUnpaidTotal:150000,unconfirmed:[events[0]],todayHadir:[],
   dutiesPending:[{id:'d1',role:'Konsumsi',event:evMap.e1,partners:['Citra Lestari']}],dutiesToday:[],
@@ -97,7 +97,8 @@ async def main():
         if os.environ.get("TEMA"): configs = [c for c in configs if c[0] in os.environ["TEMA"].split(",")]
         for theme, role in configs:
             for vp in [(390,844,2),(1280,800,1)]:
-                ctx = await b.new_context(viewport={"width":vp[0],"height":vp[1]}, device_scale_factor=vp[2])
+                # tema Apple: isi menyusul bertahap; animasi dimatikan supaya semua teks sudah terlihat saat diperiksa
+                ctx = await b.new_context(viewport={"width":vp[0],"height":vp[1]}, device_scale_factor=vp[2], reduced_motion="reduce" if theme == "apple" else "no-preference")
                 pg = await ctx.new_page()
                 pg.on("pageerror", lambda e: errors.append(str(e)))
                 await pg.route("**/telegram-web-app.js*", lambda r: r.fulfill(body="", content_type="text/javascript"))
@@ -207,6 +208,7 @@ async def main():
                     await pg.click(".tab[data-tab=home]"); await pg.wait_for_timeout(300); await sh("attendance", '[data-act="attendance"][data-group="belum"]')
                 await sh("birthdays", "#menu-btn", '#menu [data-act="birthdays"]')
                 await sh("profile", "#menu-btn", '#menu [data-act="edit-bank"]')
+                await sh("avatar", "#menu-btn", '#menu [data-act="avatar"]', '#av-rnd')
                 await ctx.close()
         # sticky + double tap
         ctx = await b.new_context(viewport={"width":390,"height":844}, device_scale_factor=2); pg = await ctx.new_page()

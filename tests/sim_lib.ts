@@ -45,6 +45,12 @@ export async function call(who: string, action: string, data: Record<string, unk
   const r = await realFetch("http://localhost:8000/date/api", { method: "POST", headers: { "content-type": "application/json", "x-telegram-init-data": ids[who] }, body: JSON.stringify({ action, ...data }) });
   return { status: r.status, body: await r.json() };
 }
+export async function upload(who: string, action: string, file: File) {
+  ids[who] ??= await initData(U[who]);
+  const fd = new FormData(); fd.append("action", action); fd.append("file", file);
+  const r = await realFetch("http://localhost:8000/date/api", { method: "POST", headers: { "x-telegram-init-data": ids[who] }, body: fd });
+  return { status: r.status, body: await r.json() };
+}
 export async function bot(update: unknown) {
   return realFetch("http://localhost:8000/date/bot", { method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "testhook" }, body: JSON.stringify(update) });
 }

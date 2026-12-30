@@ -8,14 +8,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Fredoka:wght@500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="styles.css?v=27" />
+  <link rel="stylesheet" href="styles.css?v=28" />
 </head>
 <body>
   <div id="app">
     <header class="hdr">
-      <div class="logo" aria-hidden="true">D</div>
+      <button class="logo av" id="me-face" data-act="avatar" aria-label="Foto &amp; avatar">D</button>
       <div class="who">
-        <div class="eyebrow">DATE · JPCC</div>
+        <div class="eyebrow" id="who-hi">DATE · JPCC</div>
         <div class="name" id="who-name">Memuat…</div>
         <div class="role" id="who-role"></div>
       </div>
@@ -32,15 +32,15 @@
   <div id="sheet" class="sheet" hidden>
     <div class="sheet-backdrop" data-close></div>
     <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
-      <div class="sheet-head"><h3 id="sheet-title"></h3><button class="icon-btn" data-close aria-label="Tutup">✕</button></div>
+      <div class="sheet-head"><span id="sheet-face" hidden></span><h3 id="sheet-title"></h3><button class="icon-btn" data-close aria-label="Tutup">✕</button></div>
       <div id="sheet-body"></div>
     </div>
   </div>
   <div id="toast" class="toast" hidden role="status"></div>
 
-  <script src="config.js?v=27"></script>
-  <script src="split.js?v=27"></script>
-  <script src="lang.js?v=27"></script>
-  <script src="app.js?v=27"></script>
+  <script src="config.js?v=28"></script>
+  <script src="split.js?v=28"></script>
+  <script src="lang.js?v=28"></script>
+  <script src="app.js?v=28"></script>
 </body>
 </html>

@@ -2,6 +2,7 @@
 // Dikunci dengan secret tersendiri (vault date_backup_secret), BUKAN secret cron, supaya yang memegang
 // skrip backup tidak bisa memicu notifikasi atau setup bot.
 import { BUCKET, sql, storage } from "./db.ts";
+import { photoPath } from "./avatar.ts";
 import { loadRuntime } from "./core.ts";
 
 /** Urutan aman untuk restore (induk dulu). Harus memuat semua tabel di skema date. */
@@ -36,6 +37,7 @@ export async function handleBackup(req: Request): Promise<Response> {
     ...((tables.payments ?? []) as { proof_path: string | null }[]).map((p) => p.proof_path),
     ...((tables.claims ?? []) as { receipt_path: string; payout_path: string | null }[]).flatMap((c) => [c.receipt_path, c.payout_path]),
     ...((tables.bill_drafts ?? []) as { shot_path: string | null; status: string }[]).filter((x) => (x.status === "review" || x.status === "waiting")).map((x) => x.shot_path),
+    ...((tables.members ?? []) as { avatar?: string | null }[]).map((m) => photoPath(m.avatar)),
     ...((tables.bills ?? []) as { receipt_path: string | null }[]).map((b) => b.receipt_path),
   ].filter(Boolean) as string[])];
   let proofs: { path: string; url: string | null }[] = [];

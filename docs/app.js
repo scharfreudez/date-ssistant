@@ -152,6 +152,46 @@
   const overdue = (ymd) => ymd && ymd < todayYMD();
   const wibParts = (iso) => { const d = new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString(); return { date: d.slice(0, 10), time: d.slice(11, 16) }; };
   const isPast = (e) => new Date(e.starts_at).getTime() + 6 * 3600e3 < Date.now();
+  const apple = () => state.theme === "apple";
+
+  // ---------- avatar: foto diri, avatar buatan, atau inisial ----------
+  // Kode avatar = rambut-mata-kacamata-mulut-baju-latar (angka pilihan). Harus cocok dengan pemeriksaan di avatar.ts.
+  const INK = "#1D1D1F", CAP = `<path d="M13 21.5C12 12 17.5 8 24 8s12 4 11 13.500c-1.500-4-3.500-6-6-7-4 1.800-8.500 1.800-11.500 1-2 1.200-3.300 3-4.500 6z" fill="${INK}"/>`;
+  const FRINGE = `<path d="M13.500 21c0-8 4.500-11 10.500-11s10.500 3 10.500 11c-4-1-7-3-9-6-2 3-6 5.500-12 6z" fill="${INK}"/>`;
+  const FACE = {
+    hair: [["", CAP], ["", `<path d="M12.800 22C11 12 17 7.500 25 8c7 .4 11 5 10.200 14-1-3.600-2.700-5.600-4.700-6.600-5 .8-9.300-.2-12.300-2.400-.2 3.600-3.700 5-5.400 9z" fill="${INK}"/>`],
+      ["", `<g fill="${INK}"><circle cx="15" cy="16" r="4"/><circle cx="19" cy="11" r="4.500"/><circle cx="25" cy="9.500" r="4.700"/><circle cx="31" cy="12" r="4.300"/><circle cx="34" cy="17" r="3.600"/></g>`],
+      [`<path d="M11.500 21C11.500 12 16.500 7 24 7s12.500 5 12.500 14v15h-25z" fill="${INK}"/>`, FRINGE], [`<path d="M12 21C12 12 17 7.500 24 7.500S36 12 36 21v9H12z" fill="${INK}"/>`, FRINGE],
+      [`<circle cx="24" cy="6.500" r="4.500" fill="${INK}"/>`, CAP], [`<path d="M33 12c7 1 8 8 5.500 17-1.500-4-4.500-5-6-9z" fill="${INK}"/>`, FRINGE],
+      ["", `<path d="M13.600 23c0 8 4.600 11.500 10.400 11.500S34.400 31 34.400 23c-1.700 3.200-4.400 4-10.400 4s-8.700-.8-10.400-4z" fill="${INK}"/>`]],
+    eyes: [`<circle cx="20" cy="22" r="1.300"/><circle cx="28" cy="22" r="1.300"/>`, `<path d="M18.300 22.500q1.700-2 3.400 0M26.300 22.500q1.700-2 3.400 0" fill="none" stroke="${INK}" stroke-width="1.300" stroke-linecap="round"/>`,
+      `<circle cx="20" cy="22.500" r="1.300"/><circle cx="28" cy="22.500" r="1.300"/><path d="M18 19.300q2-1.200 3.800-.2M26.200 19.100q2-1 3.800.2" fill="none" stroke="${INK}" stroke-width="1.100" stroke-linecap="round"/>`,
+      `<circle cx="20" cy="22" r="1.300"/><path d="M26.300 22.300h3.400" stroke="${INK}" stroke-width="1.400" stroke-linecap="round"/>`],
+    glass: ["", `<g fill="none" stroke="${INK}" stroke-width="1.100"><circle cx="19.700" cy="22" r="3.400"/><circle cx="28.300" cy="22" r="3.400"/><path d="M23.100 21.700h1.800"/></g>`,
+      `<g fill="none" stroke="${INK}" stroke-width="1.200"><rect x="16" y="19.300" width="7" height="5.200" rx="1.200"/><rect x="25" y="19.300" width="7" height="5.200" rx="1.200"/><path d="M23 21.300h2"/></g>`],
+    mouth: ["M21 27.500q3 2.600 6 0", "M20.500 27q3.500 5 7 0z", "M21.700 28.200h4.600", "M22.300 27.500a1.700 1.700 0 1 0 3.400 0a1.700 1.700 0 1 0-3.400 0z"],
+    body: [`<path d="M7 50c0-10 7-14 17-14s17 4 17 14z" fill="${INK}"/>`, `<path d="M7 50c0-10 7-14 17-14s17 4 17 14z" fill="#FFF"/>`,
+      `<path d="M7 50c0-10 7-14 17-14s17 4 17 14z" fill="#FFF"/><path d="M9 42.500h30M7.500 46.500h33" stroke="${INK}" stroke-width="1.800"/>`,
+      `<path d="M7 50c0-10 7-14 17-14s17 4 17 14z" fill="${INK}"/><path d="M18.500 36.500L24 43l5.500-6.500" fill="#FFF"/>`],
+    bg: ["#D9D9D9", "#BDBDBD", "#EDEDED", "#8E8E8E"],
+  };
+  const FACE_PARTS = [["hair", T("Rambut", "Hair")], ["eyes", T("Mata", "Eyes")], ["glass", T("Kacamata", "Glasses")], ["mouth", T("Mulut", "Mouth")], ["body", T("Baju", "Clothes")], ["bg", T("Latar", "Background")]];
+  function faceSvg(code) {
+    const c = String(code).split("-").map(Number), of = (k, i) => FACE[k][c[i]] ?? FACE[k][0], hair = of("hair", 0), m = of("mouth", 3);
+    return `<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="${of("bg", 5)}"/>${hair[0]}${of("body", 4)}<path d="M20.500 30h7v6q-3.500 3.500-7 0z" fill="#E9E9E9"/><ellipse cx="24" cy="22.500" rx="10.300" ry="11.200" fill="#FFF"/>${hair[1]}<g fill="${INK}">${of("eyes", 1)}</g>${of("glass", 2)}<path d="${m}" fill="${/z$/.test(m) ? (c[0] === 7 ? "#FFF" : INK) : "none"}" stroke="${c[0] === 7 ? "#FFF" : INK}" stroke-width="1.300" stroke-linecap="round"/></svg>`;
+  }
+  const initials = (n) => String(n || "?").replace(/^@/, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0].toUpperCase()).join("");
+  const shade = (n) => ["#E0E0E0", "#D0D0D0", "#EAEAEA"][[...String(n)].reduce((a, c) => a + c.codePointAt(0), 0) % 3];
+  const faceText = (n) => `<span style="background:${shade(n)}">${esc(initials(n))}</span>`;
+  /** Nama yang sama persis dimiliki dua orang → inisial saja, supaya wajahnya tidak tertukar. */
+  function avOf(name) {
+    const hit = ((state.home && state.home.people) || []).filter((p) => p.name === name);
+    return hit.length === 1 ? hit[0] : null;
+  }
+  const avInner = (p, name) => p && p.url ? `<img src="${esc(p.url)}" alt="" data-n="${esc(name)}" referrerpolicy="no-referrer"/>` : p && p.gen ? faceSvg(p.gen) : faceText(name);
+  const av = (name, cls = "", attrs = "") => `<span class="av ${cls}" aria-hidden="true" ${attrs}>${avInner(avOf(name), name)}</span>`;
+  const avStack = (names, max = 5) => names.length ? `<span class="av-stack">${names.slice(0, max).map((n) => av(n, "sm")).join("")}${names.length > max ? `<span class="av sm more" aria-hidden="true"><span>+${names.length - max}</span></span>` : ""}</span>` : "";
+  document.addEventListener("error", (e) => { const i = e.target; if (i.tagName === "IMG" && i.dataset.n) i.outerHTML = faceText(i.dataset.n); }, true); // foto gagal dimuat → inisial
   const haptic = (t = "light") => { try { TG.HapticFeedback.impactOccurred(t); } catch (_) { /* noop */ } };
   const hapticN = (t) => { try { TG.HapticFeedback.notificationOccurred(t); } catch (_) { /* noop */ } };
 
@@ -227,6 +267,48 @@
     picked.forEach((el, i) => el.animate([{ opacity: 0, translate: "0 8px" }, { opacity: 1, translate: "0 0" }],
       { duration: 240, delay: Math.min(i, 9) * 50, easing: EASE_OUT, fill: "backwards" }));
   }
+  // --- tema Apple: kartu muncul dulu, lalu isinya menyusul dari blur ke tajam (acuan: video Fer, 30 Des 2026) ---
+  const MONO = "grayscale(1)"; // isi tetap monokrom selama animasi menimpa filter CSS
+  const TEXTS = ".q-t, .q-count, .group-title, .title, .meta, .pill, .btn, .amount, .big-number, .k, .v, b, .av, .chip, .mi, input, textarea, select";
+  function reveal(el, delay) {
+    const own = el.matches(TEXTS) ? [el] : $$(TEXTS, el).filter((x) => !x.parentElement.closest(TEXTS));
+    own.forEach((x, j) => x.animate([{ opacity: 0, filter: `${MONO} blur(6px)` }, { opacity: 1, filter: `${MONO} blur(0)` }], { duration: 260, delay: delay + Math.min(j, 8) * 35, easing: EASE_OUT, fill: "backwards" }));
+  }
+  function enterApple(root, base = 0) {
+    if (reduceMotion || !root || !root.animate) return;
+    const picked = [];
+    for (const el of $$(":scope > *, .card.mini, .li, .field, .member-pick, .menu-list > *", root)) {
+      if (el.querySelector(".li, .card.mini, .member-pick, .proof-img") || picked.some((p) => p.contains(el))) continue;
+      const b = el.getBoundingClientRect();
+      if (b.height > 0 && b.bottom > 0 && b.top < innerHeight) picked.push(el);
+    }
+    picked.forEach((el, i) => {
+      const d = base + Math.min(i, 9) * 50;
+      if (el.matches(".card, .li, .member-pick")) el.animate([{ opacity: 0, translate: "0 10px" }, { opacity: 1, translate: "0 0" }], { duration: 280, delay: d, easing: EASE_OUT, fill: "backwards" });
+      reveal(el, d + 70);
+    });
+  }
+  /** Nama naik per kata dari balik garis. */
+  function rise(el) {
+    if (reduceMotion || !el.animate) return;
+    const full = el.textContent;
+    el.innerHTML = full.split(" ").map((w) => `<span class="rise"><span>${esc(w)}</span></span>`).join(" ");
+    const a = $$(".rise > span", el).map((w, i) => w.animate([{ translate: "0 110%" }, { translate: "0 0" }], { duration: 300, delay: i * 50, easing: EASE_OUT, fill: "backwards" }));
+    if (a.length) a[a.length - 1].onfinish = () => { if (el.textContent === full) el.textContent = full; };
+  }
+  /** Pindah tab: layar lama bergeser keluar, layar baru masuk dari arah tab yang diketuk. */
+  function pushFrom(dir, y) {
+    if (reduceMotion || !view.animate || !view.childElementCount) return () => {};
+    const g = view.cloneNode(true), top = view.offsetTop - y; g.className = "view-ghost"; g.inert = true; g.setAttribute("aria-hidden", "true");
+    g.removeAttribute("id"); $$("[id]", g).forEach((x) => x.removeAttribute("id"));
+    return () => {
+      g.style.top = top + "px"; $("#app").appendChild(g);
+      const o = { duration: 320, easing: EASE_OUT };
+      g.animate([{ translate: "0 0", opacity: 1 }, { translate: `${-dir * 100}% 0`, opacity: .4 }], { ...o, fill: "forwards" });
+      view.animate([{ translate: `${dir * 100}% 0` }, { translate: "0 0" }], o);
+      setTimeout(() => g.remove(), 320);
+    };
+  }
   // iOS (termasuk webview Telegram) baru menerapkan :active kalau ada listener sentuh.
   document.addEventListener("touchstart", () => {}, { passive: true });
   function playFx(el, e) {
@@ -264,7 +346,7 @@
   // =====================================================================
   // SHEET & MENU
   // =====================================================================
-  function openSheet(title, html, mount) {
+  function openSheet(title, html, mount, face) {
     closeMenu(); drag.reset();
     $("#sheet-title").textContent = title;
     $("#sheet-body").innerHTML = html;
@@ -272,9 +354,14 @@
     state.onSheetClose = null;
     try { TG.BackButton.show(); } catch (_) { /* noop */ }
     if (mount) mount($("#sheet-body"));
+    const f = $("#sheet-face"); f.hidden = !face; f.innerHTML = face ? av(face) : "";
+    if (apple()) {
+      $("#app").style.transformOrigin = `50% ${scrollY}px`; document.documentElement.classList.add("sheet-on");
+      reveal($(".sheet-head h3"), 120); if (face) reveal(f, 90); enterApple($("#sheet-body"), 150);
+    }
   }
   function closeSheet() {
-    drag.leave();
+    drag.leave(); document.documentElement.classList.remove("sheet-on");
     $("#sheet").hidden = true; $("#sheet-body").innerHTML = ""; clearInterval(state.chatTimer);
     try { TG.BackButton.hide(); } catch (_) { /* noop */ }
     const cb = state.onSheetClose; state.onSheetClose = null; if (cb) cb();
@@ -356,7 +443,8 @@
       `<button class="chip" data-act="theme" data-key="${k}" aria-pressed="${state.theme === k}">${esc(t.name)}</button>`).join("")}</div>
       <div class="mh">Bahasa / Language</div><div class="chips">${[["id", "Indonesia"], ["en", "English"]].map(([k, l]) =>
       `<button class="chip" data-act="lang" data-key="${k}" lang="${k}" aria-pressed="${LANG === k}">${l}</button>`).join("")}</div>
-      <hr><button class="mi" data-act="edit-bank">${T("Data diri &amp; rekening", "Profile &amp; bank account")} <span class="meta">${m.bank ? T("Ubah", "Edit") : T("Belum diisi", "Not filled in")}</span></button>
+      <hr><button class="mi" data-act="avatar">${T("Foto &amp; avatar", "Photo &amp; avatar")} ${av(m.name, "sm")}</button>
+      <button class="mi" data-act="edit-bank">${T("Data diri &amp; rekening", "Profile &amp; bank account")} <span class="meta">${m.bank ? T("Ubah", "Edit") : T("Belum diisi", "Not filled in")}</span></button>
       <label class="mi check"><span>${T("Pengingat 08.00, 12.00 &amp; 18.00", "Reminders at 08.00, 12.00 &amp; 18.00")}</span><input type="checkbox" data-act="toggle-notif" ${m.notify_enabled ? "checked" : ""}/></label>
       ${!m.bot_started ? `<button class="mi" data-act="enable-notif">${T("Aktifkan notifikasi bot", "Turn on bot notifications")} <span class="pill warn">${T("Belum aktif", "Off")}</span></button>` : ""}
       <hr><button class="mi" data-act="faq">${T("❓ FAQ &amp; bantuan", "❓ FAQ &amp; help")}</button>
@@ -442,14 +530,19 @@
   }
   function renderHeader() {
     const m = me();
-    $("#who-name").textContent = m ? m.name : "";
-    $("#who-role").textContent = m ? ROLE[m.role] : "";
+    const put = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
+    const jam = new Date(Date.now() + 7 * 3600e3).getUTCHours();
+    put("#who-hi", !apple() || !m ? "DATE · JPCC" : jam < 11 && jam > 3 ? T("Selamat pagi,", "Good morning,") : jam < 15 && jam > 3 ? T("Selamat siang,", "Good afternoon,") : jam < 18 && jam > 3 ? T("Selamat sore,", "Good afternoon,") : T("Selamat malam,", "Good evening,"));
+    put("#who-name", m ? m.name : "");
+    put("#who-role", m ? (apple() ? new Date().toLocaleDateString(LOC, { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long" }) + " · " : "") + ROLE[m.role] : "");
+    const f = $("#me-face"); if (m) { const h = avInner(avOf(m.name), m.name); if (f.dataset.h !== h) { f.dataset.h = h; f.innerHTML = h; } }
     $("#fab").hidden = !m || !!(state.home && state.home.gate);
   }
 
   async function show(tab, { reload = true } = {}) {
     if (tab === "team" && !lead()) tab = "home";
-    state.tab = tab; closeMenu();
+    const from = state.tab, y0 = window.scrollY, dir = VIEWS.indexOf(tab) < VIEWS.indexOf(from) ? -1 : 1;
+    state.tab = tab; state.justDone = null; closeMenu();
     renderTabs(); renderHeader();
     const key = DATA_KEY[tab];
     if (reload || !state[key]) {
@@ -457,9 +550,11 @@
       try { await load[LOADER[tab]](); } catch (e) { view.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     }
     if (state.tab !== tab) return;
+    const push = apple() && from !== tab && !$(".loading", view) ? pushFrom(dir, y0) : null;
     view.innerHTML = RENDER[tab]();
     window.scrollTo({ top: 0 });
-    enter(view);
+    if (push) push();
+    if (apple()) { enterApple(view, push ? 90 : 0); if (tab === "home") rise($("#who-name")); } else enter(view);
   }
   function rerender() {
     const y = window.scrollY;
@@ -468,8 +563,12 @@
     window.scrollTo({ top: y });
   }
   async function reloadAll(...keys) {
+    const before = apple() && state.tab === "home" && state.home ? todo() : null;
     await Promise.all(keys.map((k) => load[k]().catch(() => {})));
-    rerender();
+    const left = before && state.tab === "home" ? todo() : null, gone = left && before.slice(0, 3).find((q) => !left.some((x) => x.key === q.key));
+    if (!gone) return rerender();
+    state.justDone = gone;
+    await swapHome(before.length, left.length);
   }
 
   // =====================================================================
@@ -480,35 +579,98 @@
   const planLabel = (p) => EN ? new Date(p.target + "T12:00:00+07:00").toLocaleDateString(LOC, { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "short" }) : p.label;
   const absenUrl = (e) => e.absen_url || CFG.myjpccUrl || "";
 
+  const svgIco = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
+  const BELL = '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4"/>', PEOPLE = '<circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-4 2.500-6 6-6s6 2 6 6M16 5a3.500 3.500 0 0 1 0 6.500M17.500 14.500c2.300.6 3.500 2.500 3.500 5.500"/>';
+  /** Tema Apple: semua yang menunggu tindakanku dalam satu antrean. who = orangnya (wajah), ico = tanpa orang. b = [label, atribut]. */
+  function todo() {
+    const p = state.home.pending, L = state.home.lead, k = kasTodo(), q = [], money = (seg) => `data-goto="money" data-seg-to="${seg}"`;
+    if (L && L.plan) q.push({ key: "plan", ico: ICON.events, name: planLabel(L.plan), sub: T("Acara belum ditentukan", "No event set yet"), text: T("DL/CT diingatkan tiap 08.00 sampai acara dibuat atau ditandai libur.", "DL/CT are reminded at 08.00 daily until an event is created or the week is marked off."),
+      b: [T("Buat acara", "Create event"), `data-act="new-event" data-date="${L.plan.target}"`], b2: [T("Libur", "No event"), `data-act="plan-skip" data-date="${L.plan.target}"`] });
+    if (L && L.pending_members) q.push({ key: "members", ico: PEOPLE, name: T(`${L.pending_members} pendaftar baru`, `${L.pending_members} new sign-ups`), sub: T("Menunggu persetujuan", "Awaiting approval"), text: T("Mereka belum bisa membuka app sebelum diterima.", "They can't open the app until accepted."), b: [T("Lihat", "Review"), 'data-goto="team"'] });
+    if (!me().bot_started) q.push({ key: "notif", ico: BELL, name: T("Notifikasi", "Notifications"), sub: T("Belum aktif", "Off"), text: T("Izinkan bot mengirim pesan supaya pengingatnya masuk.", "Allow the bot to message you so reminders arrive."), b: [T("Aktifkan", "Turn on"), 'data-act="enable-notif"'] });
+    p.dutiesPending.forEach((d) => q.push({ key: "t" + d.id, who: d.partners[0], ico: ICON.duties, name: dutyName(d.role), sub: d.partners.length ? T(`Bareng ${d.partners.join(", ")}`, `With ${d.partners.join(", ")}`) : T("Tugasmu", "Your duty"), text: `${d.event.title}, ${fmt(d.event.starts_at)}`,
+      b: [T("Siap", "I'm in"), `data-act="duty-yes" data-id="${d.id}"`], b2: [T("Tidak bisa", "Can't make it"), `data-act="duty-no" data-id="${d.id}"`] }));
+    p.unconfirmed.forEach((e) => q.push({ key: "e" + e.id, ico: ICON.events, name: e.title, sub: T("Kamu hadir?", "Are you going?"), text: `${fmt(e.starts_at)}${e.kind === "date_online" ? " · Online" : e.location ? " · " + e.location : ""}`,
+      b: [T("Hadir", "Going"), `data-act="rsvp" data-id="${e.id}" data-status="hadir"`], b2: [T("Tidak bisa", "Can't make it"), `data-act="rsvp" data-id="${e.id}" data-status="tidak"`] }));
+    p.toVerify.forEach((i) => q.push({ key: "v" + i.id, who: i.debtor_name, name: i.debtor_name, sub: T(`Sudah transfer ${rp(i.amount)}`, `Sent ${rp(i.amount)}`), text: T(`Untuk ${i.title}. Cek buktinya, lalu approve.`, `For ${i.title}. Check the proof, then approve.`), b: [T("Cek bukti", "Check proof"), money("approve")] }));
+    k.pay.forEach((c) => q.push({ key: "c" + c.id, who: c.claimant_name, name: c.mine ? T("Klaimmu", "Your claim") : c.claimant_name, sub: T(`Klaim ${rp(c.amount)}`, `Claim ${rp(c.amount)}`), text: c.title, b: [T("Cek dan bayar", "Check and pay"), `data-act="claim-pay" data-id="${c.id}"`] }));
+    k.approvals.forEach((d) => q.push({ key: "a" + d.id, who: d.by, name: d.by, sub: T("Perlu persetujuanmu", "Needs your approval"), text: `${d.title}, ${rp(d.total)}`, b: [T("Cek dan setujui", "Check and approve"), `data-act="draft-answer" data-id="${d.id}"`] }));
+    k.mine.filter((c) => !k.pay.includes(c)).forEach((c) => q.push({ key: "m" + c.id, who: me().name, name: c.title, sub: `${CLAIM_ST[c.status][0]} · ${rp(c.amount)}`, text: c.reason || T("Klaim ini menunggu langkahmu berikutnya.", "This claim is waiting for your next step."), b: [T("Buka klaim", "Open claim"), money("claims")] }));
+    k.drafts.forEach((d) => q.push({ key: "d" + d.id, who: me().name, name: d.title, sub: T(`Ditahan · ${rp(d.total)}`, `On hold · ${rp(d.total)}`), text: T("Belum ada yang dikabari sampai kamu jalankan.", "Nobody is notified until you send it."), b: [T("Cek dan jalankan", "Check and send"), `data-act="draft-review" data-id="${d.id}"`] }));
+    p.outstanding.filter((i) => i.status === "unpaid").forEach((i) => q.push({ key: "o" + i.id, who: i.creditor_name, name: T(`Transfer ke ${i.creditor_name}`, `Pay ${i.creditor_name}`), sub: rp(i.amount), text: i.title + (i.due_date ? T(`, sebelum ${fmtD(i.due_date)}`, `, by ${fmtD(i.due_date)}`) + (overdue(i.due_date) ? " " + T("(lewat)", "(overdue)") : "") : ""), b: [T("Bayar", "Pay"), money("pay")] }));
+    return q;
+  }
+  const tok = (q) => q.who ? av(q.who, "", `data-tok="${esc(q.key)}"`) : `<span class="av ico" aria-hidden="true" data-tok="${esc(q.key)}">${svgIco(q.ico)}</span>`;
+  const qHead = (q) => `<div class="row q-head">${tok(q)}<div class="grow"><div class="title q-t ellipsis">${esc(q.name)}</div><div class="meta q-t ellipsis">${esc(q.sub)}</div></div></div>`;
+  function queueHtml() {
+    const q = todo(), done = state.justDone, [top, ...rest] = q, mini = rest.slice(0, done ? 1 : 2), more = rest.slice(mini.length);
+    const doneCard = done ? `<div class="card mini">${qHead({ ...done, sub: T("Baru saja", "Just now") })}<div class="q-done q-t">✓ ${T("Beres", "Done")}</div></div>` : "";
+    if (!top) return `<div class="q-count">${T("Tidak ada yang perlu kamu tindak", "Nothing needs you")}</div>${doneCard ? `<div class="q-minis">${doneCard}</div>` : `<div class="card empty q-t">${T("Semua beres. Tidak ada yang perlu ditindaklanjuti.", "All done. Nothing needs your attention.")}</div>`}`;
+    const btn = (b, c) => `<button class="btn ${c}" ${b[1]}><span class="q-t">${b[0]}</span></button>`;
+    return `<h2 class="q-count"><span class="q-n">${q.length}</span> ${T("hal perlu kamu tindak", q.length === 1 ? "thing needs you" : "things need you")}</h2>
+      <div class="card need hero">${qHead(top)}<div class="q-text q-t">${esc(top.text)}</div><div class="q-btns">${btn(top.b, "primary")}${top.b2 ? btn(top.b2, "") : ""}</div></div>
+      ${mini.length || done ? `<div class="q-minis">${mini.map((m) => `<div class="card mini">${qHead(m)}${btn(m.b, "")}</div>`).join("")}${doneCard}</div>` : ""}
+      ${more.length ? `<div class="group-title">${T("Berikutnya", "Next")}</div><div class="card flat">${more.map((m) => `<div class="li row">${tok(m)}<div class="grow"><div class="title ellipsis">${esc(m.name)}</div><div class="meta ellipsis">${esc(m.sub)}</div></div>${btn(m.b, "sm")}</div>`).join("")}</div>` : ""}`;
+  }
+  /** Satu hal beres: tulisan memudar, wajah berpindah ke kartu berikutnya, angka berganti, tulisan baru menajam. */
+  async function swapHome(n0, n1) {
+    if (reduceMotion || !view.animate) return rerender();
+    const at = (el) => { const b = el.getBoundingClientRect(); return { x: b.left + scrollX, y: b.top + scrollY, w: b.width }; };
+    const old = new Map($$("[data-tok]", view).map((el) => [el.dataset.tok, at(el)]));
+    await Promise.all($$(".q-t", view).map((el) => el.animate([{ opacity: 1, filter: `${MONO} blur(0)` }, { opacity: 0, filter: `${MONO} blur(5px)` }], { duration: 200, easing: EASE_OUT, fill: "forwards" }).finished.catch(() => {})));
+    if (state.tab !== "home") return;
+    rerender();
+    const D = 480; // perjalanan sepanjang layar: lebih lama dari 300 ms, masih di bawah batas 500 ms
+    for (const el of $$("[data-tok]", view)) {
+      const a = old.get(el.dataset.tok), b = at(el);
+      if (!a || (Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2)) continue;
+      const f = el.cloneNode(true); f.removeAttribute("data-tok"); f.classList.add("fly");
+      f.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.w}px;background:${getComputedStyle(el).backgroundColor}`;
+      document.body.appendChild(f); el.style.visibility = "hidden";
+      const dx = a.x - b.x, dy = a.y - b.y, k = a.w / b.w, bow = Math.sign(dx || 1) * Math.min(28, Math.abs(dy) / 5);
+      f.animate([{ transform: `translate(${dx}px,${dy}px) scale(${k})` }, { transform: `translate(${dx * .45 + bow}px,${dy * .55}px) scale(${(k + 1) / 2})`, offset: .4 }, { transform: "none" }], { duration: D, easing: "ease-out", fill: "both" });
+      setTimeout(() => { f.remove(); el.style.visibility = ""; }, D);
+    }
+    $$(".hero .q-t, .mini .q-t", view).forEach((el, i) => el.animate([{ opacity: 0, filter: `${MONO} blur(6px)` }, { opacity: 1, filter: `${MONO} blur(0)` }], { duration: 260, delay: 200 + Math.min(i, 9) * 50, easing: EASE_OUT, fill: "backwards" }));
+    const n = $(".q-n", view);
+    if (n && n0 !== n1) {
+      n.innerHTML = `<span class="q-old" aria-hidden="true">${n0}</span><span>${n1}</span>`;
+      n.firstChild.animate([{ translate: "0 0", opacity: 1 }, { translate: "0 -100%", opacity: 0 }], { duration: 300, easing: EASE_OUT, fill: "forwards" });
+      n.lastChild.animate([{ translate: "0 100%", opacity: 0 }, { translate: "0 0", opacity: 1 }], { duration: 300, easing: EASE_OUT });
+      setTimeout(() => { if (n.isConnected) n.textContent = n1; }, 300);
+    }
+  }
+
   RENDER.home = () => {
     const p = state.home.pending;
     const unpaid = p.outstanding.filter((i) => i.status === "unpaid");
     const nothing = !kasTodoCount() && !unpaid.length && !p.unconfirmed.length && !p.toVerify.length && !p.todayHadir.length && !p.dutiesPending.length && !p.dutiesToday.length;
     let h = "";
-    const L = state.home.lead;
-    if (L && L.plan) {
+    const L = state.home.lead, Q = apple();
+    if (Q) h += queueHtml();
+    if (!Q && L && L.plan) {
       h += `<div class="card need" style="background:var(--warnbg);color:var(--warnfg)"><b>🗓 ${T(`Acara ${esc(planLabel(L.plan))} belum ditentukan.`, `No event set for ${esc(planLabel(L.plan))} yet.`)}</b> ${T("DL/CT diingatkan tiap 08.00 sampai acara dibuat atau ditandai libur.", "DL/CT are reminded at 08.00 daily until an event is created or the week is marked off.")}
         <div class="actions"><button class="btn primary sm" data-act="new-event" data-date="${L.plan.target}">${T("Buat acara", "Create event")}</button>
           <button class="btn sm" data-act="plan-skip" data-date="${L.plan.target}">${T("Libur minggu ini", "No event this week")}</button></div></div>`;
     }
-    if (L && L.pending_members) {
+    if (!Q && L && L.pending_members) {
       h += `<div class="card clickable need" data-goto="team" style="background:var(--accbg);color:var(--accfg)"><b>${T(`${L.pending_members} orang menunggu persetujuan.`, `${L.pending_members} waiting for approval.`)}</b> ${T("Ketuk untuk terima atau tolak.", "Tap to accept or decline.")}</div>`;
     }
-    if (!me().bot_started) {
+    if (!Q && !me().bot_started) {
       h += `<div class="card need" style="background:var(--warnbg);color:var(--warnfg)"><b>${T("Notifikasi belum aktif.", "Notifications are off.")}</b> ${T("Izinkan bot mengirim pesan supaya pengingat 08.00, 12.00 &amp; 18.00 masuk.", "Allow the bot to message you so the 08.00, 12.00 &amp; 18.00 reminders arrive.")}
         <div class="actions"><button class="btn primary sm" data-act="enable-notif">${T("Aktifkan", "Turn on")}</button></div></div>`;
     }
-    h += `<div class="metrics">
+    if (!Q) h += `<div class="metrics">
       <button class="metric ${p.unconfirmed.length ? "hot" : ""}" data-goto="events"><div class="k">${T("Belum konfirmasi hadir", "Attendance to confirm")}</div><div class="v">${p.unconfirmed.length}</div></button>
       <button class="metric ${p.dutiesPending.length ? "hot" : ""}" data-goto="duties"><div class="k">${T("Tugas belum dikonfirmasi", "Duties to confirm")}</div><div class="v">${p.dutiesPending.length}</div></button>
       <button class="metric ${unpaid.length ? "hot" : ""}" data-goto="money"><div class="k">Outstanding</div><div class="v">${rp(p.outstandingUnpaidTotal)}</div></button>
       <button class="metric ${p.toVerify.length ? "hot" : ""}" data-goto="money" data-seg-to="approve"><div class="k">${T("Bukti menunggu approve-ku", "Proofs for me to approve")}</div><div class="v">${p.toVerify.length}</div></button>
     </div>`;
     if (L && L.attendance && L.attendance.length) {
-      h += `<div class="group-title">${T("Siapa sudah absen", "Who has replied")}</div>` + L.attendance.map((e) => `<div class="card"><div class="title">${esc(e.title)}</div><div class="meta">${fmt(e.starts_at)}</div>
+      h += `<div class="group-title">${T("Siapa sudah absen", "Who has replied")}</div>` + L.attendance.map((e) => `<div class="card"><div class="title">${esc(e.title)}</div><div class="meta">${fmt(e.starts_at)}</div>${avStack(e.hadir.map((x) => x.name))}
         <div class="actions">${Object.keys(ATT).map((k) => `<button class="btn sm" data-act="attendance" data-id="${e.id}" data-group="${k}">${ATT[k]}: ${e[k].length}</button>`).join("")}</div></div>`).join("");
     }
-    if (nothing) h += `<div class="card empty"><div class="big">🎉</div>${T("Semua beres. Tidak ada yang perlu ditindaklanjuti.", "All done. Nothing needs your attention.")}</div>`;
+    if (nothing && !Q) h += `<div class="card empty"><div class="big">🎉</div>${T("Semua beres. Tidak ada yang perlu ditindaklanjuti.", "All done. Nothing needs your attention.")}</div>`;
 
     if (p.todayHadir.length || p.dutiesToday.length) {
       h += `<div class="group-title">${T("Hari ini", "Today")}</div>`;
@@ -519,29 +681,30 @@
         <div class="title">${esc(dutyName(d.role))}</div><div class="meta">${esc(d.event.title)}${d.partners.length ? " " + T("· bareng", "· with") + " " + esc(d.partners.join(", ")) : ""}</div>
         <div class="actions"><button class="btn sm" data-act="chat" data-id="${d.id}">${T("💬 Chat tugas", "💬 Duty chat")}</button></div></div>`).join("");
     }
-    if (p.dutiesPending.length) {
+    if (!Q && p.dutiesPending.length) {
       h += `<div class="group-title">${T("Jadwal tugas perlu konfirmasi", "Duties to confirm")}</div>`;
       h += p.dutiesPending.map((d) => dutyMineCard({ ...d, status: "pending", assignees: d.partners.map((n) => ({ name: n })) }, d.event)).join("");
     }
-    if (p.unconfirmed.length) {
+    if (!Q && p.unconfirmed.length) {
       h += `<div class="group-title">${T("Konfirmasi kehadiran", "Confirm attendance")}</div>`;
       h += p.unconfirmed.map((e) => `<div class="card"><div class="pills"><span class="pill accent">${KIND[e.kind]}</span></div>
         <div class="title">${esc(e.title)}</div><div class="meta">${fmt(e.starts_at)}${where(e)}</div>
         <div class="actions"><button class="btn primary sm" data-act="rsvp" data-id="${e.id}" data-status="hadir" data-fx="stamp">${T("✅ Hadir", "✅ Going")}</button>
           <button class="btn sm" data-act="rsvp" data-id="${e.id}" data-status="tidak" data-fx="shake">${T("Tidak bisa", "Can't make it")}</button></div></div>`).join("");
     }
-    if (state.kas) h += kasTodoHtml();
-    if (p.outstanding.length) {
-      h += `<div class="group-title">${T("Outstanding yang perlu ditransfer", "Outstanding to transfer")} <button class="btn link" data-goto="money">${T("Lihat semua", "See all")}</button></div><div class="card flat">`;
-      h += p.outstanding.map((i) => `<div class="li row"><div class="grow"><div class="title ellipsis">${esc(i.title)}</div>
+    if (state.kas && !Q) h += kasTodoHtml();
+    const owe = Q ? p.outstanding.filter((i) => i.status !== "unpaid") : p.outstanding;
+    if (owe.length) {
+      h += `<div class="group-title">${Q ? T("Menunggu approve", "Awaiting approval") : T("Outstanding yang perlu ditransfer", "Outstanding to transfer")} <button class="btn link" data-goto="money">${T("Lihat semua", "See all")}</button></div><div class="card flat">`;
+      h += owe.map((i) => `<div class="li row">${av(i.creditor_name)}<div class="grow"><div class="title ellipsis">${esc(i.title)}</div>
           <div class="meta">${T(`ke ${esc(i.creditor_name)}`, `to ${esc(i.creditor_name)}`)}${i.due_date ? ` · <span class="${overdue(i.due_date) ? "late" : ""}">${T(`sebelum ${fmtD(i.due_date)}`, `by ${fmtD(i.due_date)}`)}${overdue(i.due_date) ? " " + T("(lewat)", "(overdue)") : ""}</span>` : ""}</div></div>
         <div style="text-align:right"><div class="amount">${rp(i.amount)}</div>
           ${i.status === "submitted" ? `<span class="pill warn wait">${T("Menunggu approve", "Awaiting approval")}</span>` : `<button class="btn sm" data-goto="money" data-seg-to="pay">${T("Bayar", "Pay")}</button>`}</div></div>`).join("");
       h += `</div>`;
     }
-    if (p.toVerify.length) {
+    if (!Q && p.toVerify.length) {
       h += `<div class="group-title">${T("Bukti transfer menunggu approve-ku", "Transfer proofs for me to approve")}</div><div class="card flat">`;
-      h += p.toVerify.map((i) => `<div class="li row"><div class="grow"><div class="title">${esc(i.debtor_name)}</div>
+      h += p.toVerify.map((i) => `<div class="li row">${av(i.debtor_name)}<div class="grow"><div class="title">${esc(i.debtor_name)}</div>
         <div class="meta ellipsis">${esc(i.title)}</div></div><div class="amount">${rp(i.amount)}</div>
         <button class="btn sm" data-goto="money" data-seg-to="approve">${T("Cek", "Check")}</button></div>`).join("");
       h += `</div>`;
@@ -568,7 +731,7 @@
       <div class="title ${cancelled ? "strike" : ""}">${esc(e.title)}</div>
       <div class="meta">${fmt(e.starts_at)}${where(e)}</div>
       ${e.description ? `<div class="meta pre" style="margin-top:6px">${esc(e.description)}</div>` : ""}
-      ${lead() ? `<button class="btn link" style="padding-left:0;margin-top:4px;white-space:normal;text-align:left;height:auto;line-height:1.4;display:block;width:100%;border-radius:6px" data-act="toggle-att" data-id="${e.id}">${T(`${c.hadir} hadir · ${c.tidak} tidak · ${c.belum} belum`, `${c.hadir} going · ${c.tidak} not going · ${c.belum} no reply`)}${c.belum && !open ? ` (${e.belum.slice(0, 3).map(esc).join(", ")}${c.belum > 3 ? ` +${c.belum - 3}` : ""})` : ""} ${open ? "▴" : "▾"}</button>
+      ${lead() ? `<button class="btn link" style="padding-left:0;margin-top:4px;white-space:normal;text-align:left;height:auto;line-height:1.4;display:block;width:100%;border-radius:6px" data-act="toggle-att" data-id="${e.id}">${T(`${c.hadir} hadir · ${c.tidak} tidak · ${c.belum} belum`, `${c.hadir} going · ${c.tidak} not going · ${c.belum} no reply`)}${c.belum && !open ? ` (${e.belum.slice(0, 3).map(esc).join(", ")}${c.belum > 3 ? ` +${c.belum - 3}` : ""})` : ""} ${open ? "▴" : "▾"}</button>${avStack(e.hadir)}
         ${open ? `<div class="names"><b>${T("Hadir:", "Going:")}</b> ${e.hadir.map(esc).join(", ") || "-"}<br>
           <b>${T("Tidak:", "Not going:")}</b> ${e.tidak.map((t) => esc(t.name) + (t.reason ? ` (${esc(t.reason)})` : "")).join(", ") || "-"}<br>
           <b>${T("Belum:", "No reply:")}</b> ${e.belum.map(esc).join(", ") || "-"}</div>` : ""}`
@@ -737,7 +900,7 @@
       ${(d.swaps || []).map((w) => `<div class="pills" style="margin-top:6px"><span class="pill warn wait">${T(`🔄 Menunggu ${esc(w.to_name)} menggantikan ${esc(w.from_name)}`, `🔄 Waiting for ${esc(w.to_name)} to replace ${esc(w.from_name)}`)}</span>
         <button class="btn link" data-act="swap-cancel" data-id="${w.id}">${T("Batalkan", "Cancel")}</button></div>`).join("")}
       <div class="pills" style="margin-top:6px">${d.assignees.map((a) =>
-        `<span class="pill ${a.status === "confirmed" ? "ok" : a.status === "declined" ? "danger" : "warn"}" title="${esc(a.reason || "")}">${esc(a.name)}${a.status === "declined" ? " ✕" : a.status === "confirmed" ? " ✓" : " ?"}</span>`).join("")}</div>
+        `<span class="pill ${a.status === "confirmed" ? "ok" : a.status === "declined" ? "danger" : "warn"}" title="${esc(a.reason || "")}">${av(a.name, "xs")}${esc(a.name)}${a.status === "declined" ? " ✕" : a.status === "confirmed" ? " ✓" : " ?"}</span>`).join("")}</div>
       <div class="row" style="gap:4px 10px;flex-wrap:wrap;margin-top:4px"><button class="btn link" data-act="edit-duty" data-id="${d.id}">${T("Ubah", "Edit")}</button>
         <button class="btn link danger-text" data-act="delete-duty" data-id="${d.id}">${T("Hapus", "Delete")}</button>
         <button class="btn link" data-act="swap" data-id="${d.id}">${T("Cari pengganti", "Find a replacement")}</button>
@@ -787,7 +950,7 @@
       ${pickFrom ? `<label class="field"><span>${T("Siapa yang digantikan?", "Who is being replaced?")}</span><select id="sw-from">${defFrom ? "" : '<option value="">' + T("Pilih…", "Choose…") + '</option>'}${o.assignees.map((a) =>
         `<option value="${a.id}" ${a.id === defFrom ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>` : ""}
       <div class="field"><span>${T("Pilih pengganti (yang sudah kamu mintai tolong)", "Choose a replacement (someone you've already asked)")}</span></div>
-      <div id="sw-list">${o.candidates.map((c) => `<label class="member-pick"><input type="radio" name="sw-to" value="${c.id}"/><span>${esc(c.name)}</span></label>`).join("")
+      <div id="sw-list">${o.candidates.map((c) => `<label class="member-pick"><input type="radio" name="sw-to" value="${c.id}"/><span class="row">${av(c.name, "sm")}${esc(c.name)}</span></label>`).join("")
         || `<div class="meta">${T("Tidak ada anggota lain yang bisa dipilih.", "No other members available.")}</div>`}</div>
       <div class="meta" style="margin:10px 0">${T(`Hanya orang yang kamu pilih yang dikirimi permintaan lewat bot. Tugasnya baru pindah setelah dia menekan "Saya ambil".`, `Only the person you choose gets a request from the bot. The duty moves once they tap "Saya ambil" (I'll take it).`)}</div>
       <button class="btn primary block" id="sw-go" disabled>${T("Kirim permintaan", "Send request")}</button>`, (el) => {
@@ -805,7 +968,7 @@
   }
 
   const BULAN = T("Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember", "January February March April May June July August September October November December").split(" ");
-  const bdayRow = (b) => `<div class="li row between"><div class="grow"><b>${esc(b.name)}</b>${b.me ? ` <span class="pill accent">${T("Kamu", "You")}</span>` : ""}<div class="meta">${b.day} ${BULAN[b.month - 1]}</div></div>${
+  const bdayRow = (b) => `<div class="li row between">${av(b.me ? me().name : b.name)}<div class="grow"><b>${esc(b.name)}</b>${b.me ? ` <span class="pill accent">${T("Kamu", "You")}</span>` : ""}<div class="meta">${b.day} ${BULAN[b.month - 1]}</div></div>${
     b.in_days === 0 ? `<span class="pill ok">${T("Hari ini 🎉", "Today 🎉")}</span>` : b.in_days === 1 ? `<span class="pill warn">${T("Besok", "Tomorrow")}</span>` : `<span class="meta">${b.in_days} ${T("hari lagi", "days left")}</span>`}</div>`;
   /** Daftar ulang tahun lengkap, mulai dari yang terdekat. */
   async function birthdaySheet() {
@@ -822,7 +985,7 @@
   function attendanceSheet(id, first) {
     const e = state.home.lead.attendance.find((x) => x.id === id);
     openSheet(e.title, `<div class="meta">${fmt(e.starts_at)}</div>` + [first, ...Object.keys(ATT).filter((k) => k !== first)].map((k) =>
-      `<div class="group-title">${ATT[k]} (${e[k].length})</div><div class="card flat">${e[k].map((p) => `<div class="li"><b>${esc(p.name)}</b>${p.reason ? `<div class="meta">${esc(p.reason)}</div>` : ""}</div>`).join("") || `<div class="li meta">${T("Tidak ada", "None")}</div>`}</div>`).join(""));
+      `<div class="group-title">${ATT[k]} (${e[k].length})</div><div class="card flat">${e[k].map((p) => `<div class="li row">${av(p.name)}<div class="grow"><b>${esc(p.name)}</b>${p.reason ? `<div class="meta">${esc(p.reason)}</div>` : ""}</div></div>`).join("") || `<div class="li meta">${T("Tidak ada", "None")}</div>`}</div>`).join(""));
   }
 
   function faqSheet() {
@@ -856,7 +1019,7 @@
         <input type="text" id="d-role" maxlength="60" value="${esc(dutyName(role))}"/></label>
       <label class="field"><span>${T("Catatan untuk yang bertugas (opsional)", "Note for those on duty (optional)")}</span><textarea id="d-notes" maxlength="500" style="min-height:60px" placeholder="${T("mis. untuk 15 orang, budget dari kas Rp300.000", "e.g. for 15 people, Rp300.000 from the fund")}">${esc(duty ? duty.notes || "" : "")}</textarea></label>
       <div class="group-title" style="margin-top:4px">${T("Yang bertugas", "On duty")} <span class="meta" id="d-count"></span></div>
-      <div id="d-members">${state.members.filter((m) => !m.status || m.status === "active").map((m) => `<label class="member-pick"><input type="checkbox" value="${m.id}" ${chosen.has(m.id) ? "checked" : ""}/><span>${esc(m.name)} <span class="meta">${m.role ? esc(ROLE[m.role].replace(/ \(.+\)/, "")) : ""}</span></span></label>`).join("")}</div>
+      <div id="d-members">${state.members.filter((m) => !m.status || m.status === "active").map((m) => `<label class="member-pick"><input type="checkbox" value="${m.id}" ${chosen.has(m.id) ? "checked" : ""}/><span class="row">${av(m.name, "sm")}${esc(m.name)} <span class="meta">${m.role ? esc(ROLE[m.role].replace(/ \(.+\)/, "")) : ""}</span></span></label>`).join("")}</div>
       <label class="check"><input type="checkbox" id="d-notify" checked/><span>${T("Kabari yang bertugas lewat bot (minta konfirmasi)", "Tell them through the bot (asks them to confirm)")}</span></label>
       <button class="btn primary block" id="d-save">${duty ? T("Simpan", "Save") : T("Buat jadwal", "Create duty")}</button>`, (el) => {
       const count = () => {
@@ -888,7 +1051,7 @@
     const data = await api("duties.messages", { duty_id: dutyId });
     const isKonsumsi = /konsumsi/i.test(data.duty.role);
     const bubbles = (msgs) => msgs.length ? msgs.map((m) => `<div class="bubble ${m.mine ? "mine" : ""}">
-        ${m.mine ? "" : `<div class="who">${esc(m.name)}</div>`}<div class="pre">${esc(m.body)}</div>
+        ${m.mine ? "" : `<div class="who">${av(m.name, "xs")}${esc(m.name)}</div>`}<div class="pre">${esc(m.body)}</div>
         <div class="t">${new Date(m.created_at).toLocaleString(LOC, { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div></div>`).join("")
       : `<div class="meta" style="text-align:center;padding:16px">${isKonsumsi ? T("Tulis kamu bawa apa, supaya partnermu tidak bawa yang sama.", "Say what you're bringing so your partner doesn't bring the same.") : T("Belum ada pesan. Mulai koordinasi di sini.", "No messages yet. Start coordinating here.")}</div>`;
     openSheet(`💬 ${dutyName(data.duty.role)}`, `
@@ -943,7 +1106,7 @@
     else if (c.mine && c.status === "needs_fix") a = `<button class="btn primary" data-act="claim-edit" data-id="${c.id}">${T("Perbaiki klaim", "Fix claim")}</button>`;
     else if (c.to_confirm) a = `<button class="btn primary" data-act="claim-ok" data-id="${c.id}" data-fx="stamp">${T("Sudah masuk", "Received")}</button><button class="btn" data-act="claim-no" data-id="${c.id}" data-fx="shake">${T("Belum masuk", "Not received")}</button>`;
     if (todoPay) a = `<button class="btn primary" data-act="claim-pay" data-id="${c.id}">${T("Cek dan bayar", "Check and pay")}</button>`;
-    return `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="pills">${claimPill(c.status)}</div>
+    return `<div class="card"><div class="row between" style="align-items:flex-start">${c.mine ? "" : av(c.claimant_name)}<div class="grow"><div class="pills">${claimPill(c.status)}</div>
         <div class="title">${c.mine ? "" : esc(c.claimant_name) + ": "}${esc(c.title)}</div>
         ${c.payee_self ? "" : `<div class="meta">${T(`Dibayarkan ke ${esc(c.payee_label)}`, `Paid to ${esc(c.payee_label)}`)}</div>`}
         ${c.status === "needs_fix" && c.reason ? `<div class="meta late">“${esc(c.reason)}”</div>` : ""}</div><div class="amount">${rp(c.amount)}</div></div>
@@ -1181,7 +1344,7 @@
       for (const [cid, list] of Object.entries(byCred)) {
         const sel = list.filter((i) => state.paySel.has(i.id));
         const total = sel.reduce((a, i) => a + Number(i.amount), 0);
-        h += `<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow">
+        h += `<div class="card"><div class="row between" style="align-items:flex-start">${av(list[0].creditor_name)}<div class="grow">
             ${T(`<div class="meta">Transfer ke</div>`, `<div class="meta">Transfer to</div>`)}<div class="title">${esc(list[0].creditor_name)}</div></div>
             <div style="text-align:right"><div class="meta">${T("Total hutang", "Total owed")}</div><div class="amount">${rp(list.reduce((a, i) => a + Number(i.amount), 0))}</div></div></div>
           ${list[0].bank ? `<div class="meta" style="margin-top:8px">${T("Rekening:", "Account:")} <span class="copy" data-act="copy" data-text="${esc(list[0].bank)}">${esc(list[0].bank)}</span></div>`
@@ -1209,7 +1372,7 @@
       h += `<div class="meta" style="margin:0 4px 12px">${T("Bukti transfer untuk kamu sebagai penalang. Hutang baru selesai setelah kamu approve.", "Transfer proofs sent to you. A debt is settled only after you approve it.")}</div>`;
       if (!b.toApprove.length) h += `<div class="card empty">${T("Tidak ada bukti transfer yang menunggu approve-mu.", "No transfer proofs to approve.")}</div>`;
       h += b.toApprove.map((p) => `<div class="card"><div class="row between" style="align-items:flex-start">
-          <div class="grow"><div class="title">${esc(p.debtor_name)}</div><div class="meta">${fmt(p.created_at)}</div></div>
+          ${av(p.debtor_name)}<div class="grow"><div class="title">${esc(p.debtor_name)}</div><div class="meta">${fmt(p.created_at)}</div></div>
           <div class="amount">${rp(p.amount)}</div></div>
         <div style="margin-top:8px">${p.items.map((i) => `<div class="row between meta"><span class="ellipsis">${esc(i.title)}</span><span>${rp(i.amount)}</span></div>`).join("")}</div>
         ${p.note ? `<div class="meta pre" style="margin-top:6px">“${esc(p.note)}”</div>` : ""}
@@ -1224,7 +1387,7 @@
             <div class="title">${billName(bill)}</div>
             <div class="meta">${T(`Penalang: ${bill.mine ? "kamu" : esc(bill.creditor_name)}${bill.grand_total ? ` · total struk ${rp(bill.grand_total)}` : ""}${bill.due_date ? " · sebelum " + fmtD(bill.due_date) : ""}`, `Paid by: ${bill.mine ? "you" : esc(bill.creditor_name)}${bill.grand_total ? ` · receipt total ${rp(bill.grand_total)}` : ""}${bill.due_date ? " · by " + fmtD(bill.due_date) : ""}`)}</div></div>
             <div style="text-align:right"><div class="amount">${rp(got)} / ${rp(total)}</div><div class="meta">${T("sudah masuk", "received")}</div></div></div></div>
-          ${bill.items.map((i) => `<div class="li"><div class="row between"><div class="grow ellipsis title">${esc(i.debtor_name)}</div>
+          ${bill.items.map((i) => `<div class="li"><div class="row between">${av(i.debtor_name, "sm")}<div class="grow ellipsis title">${esc(i.debtor_name)}</div>
             <div class="amount">${rp(i.amount)}</div></div>
             <div class="row between" style="margin-top:6px;flex-wrap:wrap;gap:8px">${payStatus(i.status)}<div class="row" style="gap:10px">
               ${i.has_proof && i.status !== "unpaid" ? `<button class="btn link" data-act="proof" data-item="${i.id}">${T("Bukti", "Proof")}</button>` : ""}
@@ -1242,13 +1405,15 @@
 
   /** Kecilkan otomatis: turunkan kualitas lalu ukuran sampai ≤ 300 KB. Teks struk tetap terbaca (sisi panjang minimal 1200 px). */
   const IMG_TARGET = 300 * 1024;
+  async function readImage(file) {
+    try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (_) {
+      return await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(T("Format foto ini tidak terbaca. Screenshot fotonya, lalu pilih screenshot itu.", "This photo format can't be read. Take a screenshot of it and choose that instead."))); i.src = URL.createObjectURL(file); });
+    }
+  }
   async function compressImage(file) {
     const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer()).catch(() => null);
     const srcHash = digest ? [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("") : "";
-    let img;
-    try { img = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (_) {
-      img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(T("Format foto ini tidak terbaca. Screenshot fotonya, lalu pilih screenshot itu.", "This photo format can't be read. Take a screenshot of it and choose that instead."))); i.src = URL.createObjectURL(file); });
-    }
+    const img = await readImage(file);
     const w = img.width, h = img.height; let best = null;
     for (const [side, q] of [[1600, .82], [1600, .7], [1400, .65], [1200, .6]]) {
       const k = Math.min(1, side / Math.max(w, h)), c = document.createElement("canvas");
@@ -1517,6 +1682,53 @@
     });
   }
 
+  /** Foto diri: potong persegi di tengah (potret: sedikit ke atas, tempat wajah biasanya), 320 px. */
+  async function squarePhoto(file) {
+    const img = await readImage(file), w = img.width, h = img.height, d = Math.min(w, h), c = document.createElement("canvas");
+    c.width = c.height = 320; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 320, 320);
+    g.drawImage(img, (w - d) / 2, (h - d) * .3, d, d, 0, 0, 320, 320);
+    const b = await new Promise((ok) => c.toBlob(ok, "image/jpeg", .84));
+    if (!b) throw new Error(T("Foto gagal diproses. Coba pilih lagi.", "The photo couldn't be processed. Try choosing it again."));
+    return new File([b], "avatar.jpg", { type: "image/jpeg" });
+  }
+  function avatarSheet() {
+    const m = me(), mine = avOf(m.name), rnd = (n) => Math.floor(Math.random() * n);
+    const random = () => FACE_PARTS.map(([k]) => rnd(FACE[k].length));
+    let code = mine && mine.gen ? mine.gen.split("-").map(Number) : [0, 0, 0, 0, 0, 0], mode = null, file = null, part = 0;
+    openSheet(T("Foto & avatar", "Photo & avatar"), `
+      <div class="av-big"><span class="av xl" id="av-now">${avInner(mine, m.name)}</span></div>
+      <div class="meta" style="text-align:center;margin:0 0 14px">${T("Terlihat oleh semua anggota DATE di sebelah namamu.", "Everyone in DATE sees it next to your name.")}</div>
+      <div class="av-src"><label class="btn">${T("Pilih foto", "Choose photo")}<input type="file" accept="image/*" id="av-file"/></label>
+        ${m.tg_photo ? `<button class="btn" id="av-tg">${T("Foto Telegram", "Telegram photo")}</button>` : ""}<button class="btn" id="av-ini">${T("Inisial", "Initials")}</button></div>
+      <div class="group-title">${T("Buat avatar", "Make an avatar")} <button class="btn sm" id="av-rnd">${T("Acak", "Shuffle")}</button></div>
+      <div class="chips" id="av-tabs">${FACE_PARTS.map(([, l], i) => `<button class="chip" data-p="${i}">${l}</button>`).join("")}</div>
+      <div class="av-opts" id="av-opts"></div>
+      <button class="btn primary block" id="av-save" disabled>${T("Simpan", "Save")}</button>`, (el) => {
+      const now = $("#av-now", el), save = $("#av-save", el);
+      const set = (k, html) => { mode = k; now.innerHTML = html; save.disabled = false; if (!reduceMotion && now.animate) now.animate([{ scale: .94 }, { scale: 1 }], { duration: 200, easing: EASE_OUT }); };
+      const draw = () => {
+        $$("[data-p]", el).forEach((b) => b.setAttribute("aria-pressed", Number(b.dataset.p) === part));
+        $("#av-opts", el).innerHTML = FACE[FACE_PARTS[part][0]].map((_, i) => { const c = [...code]; c[part] = i; return `<button class="av lg" data-o="${i}" aria-pressed="${mode === "gen" && code[part] === i}" aria-label="${FACE_PARTS[part][1]} ${i + 1}">${faceSvg(c.join("-"))}</button>`; }).join("");
+      };
+      const gen = () => { set("gen", faceSvg(code.join("-"))); draw(); };
+      draw();
+      $("#av-tabs", el).onclick = (e) => { const b = e.target.closest("[data-p]"); if (b) { part = Number(b.dataset.p); draw(); } };
+      $("#av-opts", el).onclick = (e) => { const b = e.target.closest("[data-o]"); if (b) { code[part] = Number(b.dataset.o); gen(); } };
+      $("#av-rnd", el).onclick = () => { code = random(); gen(); };
+      $("#av-ini", el).onclick = () => { set("", faceText(m.name)); draw(); };
+      if (m.tg_photo) $("#av-tg", el).onclick = () => { set("tg", avInner({ url: m.tg_photo }, m.name)); draw(); };
+      $("#av-file", el).onchange = async (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        try { file = await squarePhoto(f); set("photo", `<img src="${URL.createObjectURL(file)}" alt=""/>`); draw(); } catch (err) { toast(err.message); }
+      };
+      save.onclick = () => act(async () => {
+        if (mode === "photo") { const fd = new FormData(); fd.append("action", "profile.avatar"); fd.append("file", file); await apiForm(fd); }
+        else await api("profile.avatar", { avatar: mode === "gen" ? "gen:" + code.join("-") : mode });
+        hapticN("success"); closeSheet(); toast(T("Tersimpan", "Saved")); await reloadAll("home");
+      });
+    });
+  }
+
   /** Data diri & rekening: rekening tampil ke orang yang berhutang padamu; HP hanya untuk DL/CT. */
   function profileSheet() {
     const m = me();
@@ -1682,7 +1894,7 @@
     } else {
       const order = ["final", "submitted", "draft", "none"];
       h += `<div class="card flat">${[...d.board].sort((a, b) => order.indexOf(a.stage) - order.indexOf(b.stage) || a.name.localeCompare(b.name))
-        .map((m) => `<div class="li row between"><div class="title">${esc(m.name)}${m.id === me().id ? T(" (kamu)", " (you)") : ""}</div><span class="pill ${RES_STAGE[m.stage].cls}">${RES_STAGE[m.stage].label}</span></div>`).join("")}</div>
+        .map((m) => `<div class="li row between">${av(m.name)}<div class="title grow">${esc(m.name)}${m.id === me().id ? T(" (kamu)", " (you)") : ""}</div><span class="pill ${RES_STAGE[m.stage].cls}">${RES_STAGE[m.stage].label}</span></div>`).join("")}</div>
         <div class="meta" style="margin:0 4px">${T("Yang terlihat hanya tahapnya. Isi resolusi tetap pribadi.", "Only the stage is visible. The content stays private.")}</div>`;
       if (d.can_nudge && d.counts.none + d.counts.draft > 0) h += `<button class="btn block" data-act="res-nudge" style="margin-top:16px">${T(`🔔 Ingatkan ${d.counts.none + d.counts.draft} yang belum submit`, `🔔 Remind ${d.counts.none + d.counts.draft} who haven't submitted`)}</button>`;
     }
@@ -1699,7 +1911,7 @@
     const inactive = ms.filter((m) => m.status === "inactive");
     const order = ["probation", "dm", "ct", "dl"];
     const label = { probation: "Probation", dm: "Date Member", ct: "Core Team", dl: "Date Leader" };
-    const row = (m) => `<div class="li row clickable" data-act="member" data-id="${m.id}" data-fx="shine">
+    const row = (m) => `<div class="li row clickable" data-act="member" data-id="${m.id}" data-fx="shine">${av(m.name)}
         <div class="grow"><div class="title ellipsis">${esc(m.name)}${m.id === me().id ? T(" (kamu)", " (you)") : ""}</div>
           <div class="meta">${m.username ? "@" + esc(m.username) + " · " : ""}${m.bot_started ? T("notifikasi aktif", "notifications on") : '<span class="late">' + T("belum /start bot", "hasn't started the bot") + '</span>'}</div></div>
         <span class="meta">›</span></div>`;
@@ -1753,7 +1965,7 @@
       };
       const on = $("#m-on", el);
       if (on) on.onclick = () => act(async () => { await api("members.set_status", { id, status: "active" }); closeSheet(); toast(T("Aktif lagi", "Active again")); await reloadAll("team"); });
-    });
+    }, m.name);
   }
 
   // =====================================================================
@@ -1781,7 +1993,7 @@
       case "copy": return copy(el.dataset.text);
       case "absen": return openLink(el.dataset.url);
       case "theme":
-        applyTheme(el.dataset.key);
+        applyTheme(el.dataset.key); if (state.home) rerender(); // beranda & kepala halaman tema Apple berbeda susunannya
         $$("#menu [data-act=theme]").forEach((c) => c.setAttribute("aria-pressed", c === el));
         return act(() => api("profile.update", { theme: el.dataset.key }), () => { me().theme = el.dataset.key; });
       case "lang": return setLang(el.dataset.key);
@@ -1794,6 +2006,7 @@
         });
       case "birthdays": return act(birthdaySheet);
       case "attendance": return attendanceSheet(id, el.dataset.group);
+      case "avatar": return me() && !state.home.gate ? avatarSheet() : null;
       case "edit-bank": return profileSheet();
       case "rsvp": {
         let reason = null;

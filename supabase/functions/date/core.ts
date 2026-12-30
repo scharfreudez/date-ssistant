@@ -25,7 +25,7 @@ export const THEMES = ["professional", "clean", "dark", "cute", "classic", "moti
 
 export type Member = {
   id: string; telegram_id: number; username: string | null; first_name: string; last_name: string | null;
-  photo_url: string | null; role: Role; theme: string; bot_started: boolean; notify_enabled: boolean; bank_info: string | null;
+  photo_url: string | null; avatar?: string | null; role: Role; theme: string; bot_started: boolean; notify_enabled: boolean; bank_info: string | null;
   full_name?: string | null; phone?: string | null; bank_name?: string | null; bank_account?: string | null; bank_holder?: string | null; ewallet?: string | null;
   /** pending = menunggu persetujuan DL/CT, inactive = dinonaktifkan (riwayat tetap ada). */
   status: "pending" | "active" | "inactive";

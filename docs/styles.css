@@ -119,7 +119,7 @@ textarea { resize: vertical; min-height: 90px; }
 .copy { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 
 /* menu ⋯ */
-.menu { position: fixed; top: 58px; right: max(12px, calc(50% - 388px)); z-index: 40; width: 280px; background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r); box-shadow: var(--shadow); padding: 8px; }
+.menu { position: fixed; top: 58px; right: max(12px, calc(50% - 388px)); z-index: 40; width: 280px; background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r); box-shadow: var(--shadow); padding: 8px; max-height: calc(100vh - 74px); max-height: calc(100dvh - 74px - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
 .menu .mi, .menu-list .mi { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px; border: 0; background: transparent; border-radius: 10px; font-weight: 600; text-align: left; cursor: pointer; color: var(--text); }
 .menu .mi:hover, .menu-list .mi:hover { background: var(--uhover); }
 .menu .mh { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: var(--muted); padding: 8px 10px 4px; text-transform: uppercase; }
@@ -219,6 +219,24 @@ html[data-theme="motion"] {
 [data-theme="motion"] .proof-img, [data-theme="motion"] .cat-head .ico { border-color: var(--line); }
 [data-theme="motion"] .fx-confetti { border: 0; border-radius: 2px; }
 
+/* avatar / foto diri (semua tema) */
+.av { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex: none; display: inline-grid; place-items: center; vertical-align: middle; background: #E0E0E0; color: #1D1D1F; padding: 0; border: 0; }
+.av > * { width: 100%; height: 100%; display: grid; place-items: center; object-fit: cover; font: 700 15px/1 var(--font); }
+.av.sm { width: 28px; height: 28px; } .av.sm > * { font-size: 11px; }
+.av.xs { width: 18px; height: 18px; margin: -2px 5px -1px -4px; } .av.xs > * { font-size: 8px; }
+.av.lg { width: 58px; height: 58px; cursor: pointer; } .av.xl { width: 112px; height: 112px; } .av.xl > * { font-size: 38px; }
+.av.ico { background: #E6E6E6; } .av.ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.logo.av { width: 44px; height: 44px; cursor: pointer; border: var(--bw) solid var(--ink); } .logo.av > * { font-size: 16px; }
+.logo.av:focus-visible, .av.lg:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.av-stack { display: flex; margin: 10px 0 0 2px; } .av-stack .av { box-shadow: 0 0 0 2px var(--surface); margin-left: -7px; } .av-stack .av:first-child { margin-left: 0; }
+.av-big { display: grid; place-items: center; padding: 6px 0 12px; }
+.av-src { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; } .av-src .btn { flex: 1 1 auto; text-align: center; }
+.av-src input[type=file] { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.av-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 12px; padding: 14px 4px 4px; justify-items: center; }
+.av-opts [aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 5px var(--text); }
+#sheet-face { flex: none; margin-right: 10px; } .sheet-head h3 { flex: 1; min-width: 0; }
+.menu .mi .av { margin: -4px 0; }
+
 /* ---------- tema Apple: font sistem, daftar berkelompok, bahan tembus pandang ---------- */
 html[data-theme="apple"] {
   --bw: 1px; --shadow: none; --bshadow: none;
@@ -226,9 +244,10 @@ html[data-theme="apple"] {
 }
 [data-theme="apple"] body { -webkit-font-smoothing: antialiased; }
 [data-theme="apple"] .hdr { border-bottom: 0; padding: 16px 16px 8px; }
-[data-theme="apple"] .logo { border: 0; }
-[data-theme="apple"] .eyebrow { font-weight: 600; letter-spacing: .02em; }
-[data-theme="apple"] .who .name { font-size: 24px; line-height: 1.12; letter-spacing: -.022em; }
+[data-theme="apple"] .logo.av { border: 0; width: 52px; height: 52px; } [data-theme="apple"] .logo.av > * { font-size: 19px; }
+[data-theme="apple"] .eyebrow { font-size: 14px; font-weight: 500; letter-spacing: 0; }
+[data-theme="apple"] .who .role { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-theme="apple"] .who .name { font-size: 26px; line-height: 1.12; letter-spacing: -.022em; }
 [data-theme="apple"] .hdr .icon-btn { background: var(--ubg); }
 [data-theme="apple"] .icon-btn { border-color: transparent; background: var(--ubg); }
 /* tab: isi menggulir di bawah bahan tembus pandang; tepinya memudar, bukan garis */
@@ -275,7 +294,6 @@ html[data-theme="apple"] {
 [data-theme="apple"] .card.need .btn.primary { background: #fff; color: var(--text); }
 [data-theme="apple"] .metric .v { color: var(--muted); }
 [data-theme="apple"] .metric.hot .v { color: var(--text); }
-[data-theme="apple"] .logo { background: #E6E6E6; color: var(--text); }
 [data-theme="apple"] #view .btn.block.primary:not(.card *) { background: #E6E6E6; color: var(--text); } /* selalu tersedia, bukan tagihan perhatian */
 [data-theme="apple"] .fab { background: var(--surface); color: var(--text); }
 [data-theme="apple"] .bubble.mine { background: #E6E6E6; color: var(--text); }
@@ -283,7 +301,32 @@ html[data-theme="apple"] {
 [data-theme="apple"] .stepper .st.done span { background: #E6E6E6; }
 [data-theme="apple"] .progress-line.ok, [data-theme="apple"] .issue.ok { border-color: transparent; background: #E6E6E6; color: var(--text); }
 /* emoji ikut monokrom; foto bukti & struk tetap berwarna */
-[data-theme="apple"] :is(#app, .menu, .toast, .sheet-head, .fx-stamp), [data-theme="apple"] [id="sheet-body"] > :not(img, :has(img)) { filter: grayscale(1); }
+[data-theme="apple"] :is(#app, .menu, .toast, .sheet-head, .fx-stamp), [data-theme="apple"] [id="sheet-body"] > :not(.proof-img, :has(.proof-img)) { filter: grayscale(1); }
+[data-theme="apple"] .av { filter: grayscale(1); } /* foto diri ikut monokrom */
+[data-theme="apple"] #app { position: relative; overflow-x: clip; scale: 1; transition: scale .3s var(--ease-out); }
+html[data-theme="apple"].sheet-on #app { scale: .95; } /* layar di belakang mundur saat sheet naik */
+[data-theme="apple"] .view-ghost { position: absolute; left: 0; right: 0; padding: 8px 14px 16px; pointer-events: none; }
+.av.fly { position: absolute; z-index: 45; pointer-events: none; margin: 0; }
+.rise { display: inline-block; overflow: hidden; vertical-align: bottom; } .rise > span { display: inline-block; }
+/* beranda: satu kartu utama + dua kartu kecil */
+[data-theme="apple"] .q-count { font-size: 19px; line-height: 1.25; letter-spacing: -.015em; margin: 14px 2px 12px; font-weight: 700; }
+.q-n { display: inline-block; position: relative; overflow-x: visible; overflow-y: clip; vertical-align: bottom; font-variant-numeric: tabular-nums; } .q-n > span { display: inline-block; } .q-old { position: absolute; left: 0; }
+.q-head { gap: 12px; } .card.hero .q-head .title { font-size: 18px; letter-spacing: -.01em; }
+.card.hero { padding: 16px; margin-bottom: 12px; } .card.hero .av { width: 50px; height: 50px; }
+.card.hero .meta { color: #C9C9C9; font-size: 14px; } .card.hero .q-text { margin: 14px 0 16px; }
+.q-btns { display: flex; gap: 8px; } .q-btns .btn { flex: 1; padding: 13px 10px; font-size: 15px; } .q-btns .btn.primary { flex: 1.6; }
+.q-minis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 20px; }
+.card.mini { margin: 0; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; } .card.mini .q-head { gap: 9px; } .card.mini .av { width: 36px; height: 36px; }
+.card.mini .q-head { align-items: flex-start; } .card.mini .title, .card.mini .meta { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; } .card.mini .title { font-size: 14px; } .card.mini .meta { font-size: 12.5px; } .card.mini .btn { width: 100%; padding: 10px 6px; font-size: 14px; }
+.q-done { text-align: center; padding: 11px 6px; border-radius: 12px; font-weight: 600; font-size: 14px; color: var(--muted); }
+.card.need .av.ico { background: #fff; color: var(--text); }
+/* pilih satu/beberapa orang: kartu dengan lingkaran, yang terpilih bergaris hitam */
+[data-theme="apple"] .member-pick { grid-template-columns: 1fr auto; border: 1px solid #D4D4D4; border-radius: 14px; padding: 11px 13px; margin-bottom: 8px; }
+[data-theme="apple"] .member-pick input { order: 2; appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin: 0; border: 1.5px solid #8E8E93; border-radius: 50%; display: grid; place-items: center; }
+[data-theme="apple"] .member-pick input:checked { background: var(--text); border-color: var(--text); }
+[data-theme="apple"] .member-pick input:checked::after { content: "✓"; color: #fff; font: 700 13px/1 var(--font); }
+[data-theme="apple"] .member-pick input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+[data-theme="apple"] .member-pick:has(input:checked) { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); background: var(--surface2); }
 /* sentuh = langsung menyala, tanpa menunggu jari diangkat */
 [data-theme="apple"] :is(.btn, .chip, .metric, .fab, .icon-btn):active { transform: none; filter: brightness(.93); }
 [data-theme="apple"] :is(.btn.primary, .card.need .btn):active { filter: none; opacity: .75; }

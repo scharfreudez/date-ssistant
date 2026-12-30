@@ -11,6 +11,7 @@ import {
 import { BillError, computeBill, type Line } from "./billing.ts";
 import { kasHandlers } from "./kas.ts";
 import { birthdayHandlers, birthdaysSoon } from "./birthday.ts";
+import { avatarHandlers, peopleAvatars } from "./avatar.ts";
 import { invalidateSchedule, loadSchedule } from "./schedule.ts";
 import { esc, fmtDate, fmtDateTime, isHttpUrl, openAppButton, rupiah, RUNTIME, tgPhoto, validateInitData } from "./telegram.ts";
 
@@ -89,9 +90,11 @@ export const handlers: Record<string, Handler> = {
         plan: plan && plan.needed ? { target: plan.target, label: plan.targetLabel } : null,
       } : null,
       birthdays: await birthdaysSoon(me),
+      people: await peopleAvatars(s.members),
       me: {
         ...fullMember(me), bank_info: me.bank_info, theme: me.theme, is_lead: isLead(me), bank: bankLine(me),
         full_name: me.full_name, phone: me.phone, bank_name: me.bank_name, bank_account: me.bank_account, bank_holder: me.bank_holder, ewallet: me.ewallet,
+        avatar: me.avatar?.startsWith("photo:") ? "photo" : me.avatar ?? null, tg_photo: me.photo_url,
       },
       pending: {
         outstanding: p.outstanding.map((i) => ({
@@ -1077,7 +1080,7 @@ async function notifyDebtors(bill: Bill, debts: { member_id?: string; debtor_id?
   }
 }
 
-Object.assign(handlers, kasHandlers({ notifyDebtors }), birthdayHandlers);
+Object.assign(handlers, kasHandlers({ notifyDebtors }), birthdayHandlers, avatarHandlers);
 
 export async function handleApi(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });

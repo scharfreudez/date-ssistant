@@ -10,6 +10,6 @@ alter table date.notification_log add constraint notification_log_slot_check che
 -- weekly_day: 0=Minggu … 4=Kamis … 6=Sabtu. skip_date: tanggal acara mingguan yang diliburkan.
 insert into date.settings (key, value) values
   ('weekly_day', '4'), ('weekly_time', '19:30'),
-  ('default_location', 'Brokoli House'), ('discord_url', 'https://discord.gg/DhMPcA6JD'),
+  ('default_location', 'Brokoli House'), ('discord_url', 'https://discord.gg/contoh-link'),
   ('skip_date', '')
 on conflict (key) do nothing;

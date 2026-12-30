@@ -428,6 +428,17 @@ export async function sheetPlan(me: Member): Promise<{ plan: PlanRow[]; plan_err
   }) };
 }
 
+export type MyUpcoming = { date: string; kind: string; roles: string[]; status: "pending" | "confirmed" | null };
+/** Semua tugasku ke depan untuk beranda: acara yang sudah dibuat (dengan status) + rencana dari Google Sheet (status null). Terdekat dulu. */
+export async function myUpcoming(me: Member): Promise<MyUpcoming[]> {
+  const rows = await sql<{ starts_at: string; kind: string; role: string; status: "pending" | "confirmed" }[]>`
+    select e.starts_at, e.kind, d.role, a.status from date.duty_assignees a join date.duties d on d.id = a.duty_id join date.events e on e.id = d.event_id
+    where a.member_id = ${me.id} and a.status <> 'declined' and e.status = 'scheduled' and e.starts_at > now() order by e.starts_at`;
+  const made = rows.map((r) => ({ date: new Date(new Date(r.starts_at).getTime() + 7 * 3600e3).toISOString().slice(0, 10), kind: r.kind, roles: [r.role], status: r.status }));
+  const plan = (await sheetPlan(me)).plan.filter((r) => r.mine.length).map((r) => ({ date: r.date, kind: SHEET_KIND[r.kind!] as string, roles: r.mine, status: null }));
+  return [...made, ...plan].sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export type Suggestion = {
   kind: WeeklyKind; time: string;
   duties: { role: string; people: { raw: string; member: Member | null }[] }[];
@@ -452,7 +463,7 @@ export async function suggestionFor(conf: Config, row: SheetRow, override?: Week
   if (kind === "date_online" && row.makan.length) notes.push(`Kolom MAKAN berisi ${row.makan.join(", ")}, diabaikan karena acara online hanya Firman`);
   if (kind !== "hangout") {
     if (row.firman.length !== 1) notes.push(`Firman/Sharing ${row.firman.length} orang (biasanya 1)`);
-    if (kind === "date" && row.makan.length !== 2) notes.push(`Konsumsi ${row.makan.length} orang (biasanya 2)`);
+    if (kind === "date" && row.makan.length !== 1) notes.push(`Konsumsi ${row.makan.length} orang (biasanya 1)`);
   }
   // Nama yang cocok dengan anggota pending/nonaktif: bukan soal alias, tapi status keanggotaannya.
   const unresolved = [...new Set(duties.flatMap((d) => d.people.filter((x) => !x.member).map((x) => x.raw)))];

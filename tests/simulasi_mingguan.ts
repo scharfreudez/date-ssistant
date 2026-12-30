@@ -28,7 +28,7 @@ let r = await call("fer", "events.create", { kind: "date", title: "DATE Mingguan
 ok("Jenis", "DATE offline tanpa lokasi → otomatis 'Brokoli House'", r.body.event?.location === "Brokoli House", r.body);
 const evOff = r.body.event;
 r = await call("fer", "events.create", { kind: "date_online", title: "DATE Online", starts_at: T, broadcast: false });
-ok("Jenis", "DATE online tanpa link → otomatis link Discord", r.body.event?.online_url === "https://discord.gg/DhMPcA6JD" && !r.body.event.location, r.body);
+ok("Jenis", "DATE online tanpa link → otomatis link Discord", r.body.event?.online_url === "https://discord.gg/contoh-link" && !r.body.event.location, r.body);
 r = await call("fer", "events.create", { kind: "hangout", title: "Hangout", starts_at: T, broadcast: false });
 ok("Jenis", "Hangout tanpa lokasi ditolak", r.status === 400 && /Lokasi hangout/.test(r.body.error), r.body);
 r = await call("fer", "events.create", { kind: "other", title: "Natal bersama", starts_at: T, location: "GBI", broadcast: false });
@@ -76,7 +76,7 @@ n = await notify();
 ok("Rencana", "Setelah ditandai libur → pengingat berhenti", !n.planning.needed, n.planning);
 r = await call("citra", "settings.update", { weekly_day: 2 });
 ok("Pengaturan", "DM tidak bisa ubah pengaturan (403)", r.status === 403);
-r = await call("andi", "settings.update", { weekly_day: 4, weekly_time: "19:00", default_location: "Brokoli House", discord_url: "https://discord.gg/DhMPcA6JD" });
+r = await call("andi", "settings.update", { weekly_day: 4, weekly_time: "19:00", default_location: "Brokoli House", discord_url: "https://discord.gg/contoh-link" });
 r = await call("fer", "home");
 ok("Pengaturan", "CT ubah hari Kamis jam 19:00 → terbaca di app", r.body.config.weekly_day === 4 && r.body.config.weekly_time === "19:00", r.body.config);
 r = await call("andi", "settings.update", { weekly_time: "25:00" });

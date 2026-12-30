@@ -267,48 +267,51 @@
     picked.forEach((el, i) => el.animate([{ opacity: 0, translate: "0 8px" }, { opacity: 1, translate: "0 0" }],
       { duration: 240, delay: Math.min(i, 9) * 50, easing: EASE_OUT, fill: "backwards" }));
   }
-  // --- tema Apple: kartu muncul dulu, lalu isinya menyusul dari blur ke tajam (acuan: video Fer, 30 Des 2026) ---
-  const MONO = "grayscale(1)"; // isi tetap monokrom selama animasi menimpa filter CSS
-  const TEXTS = ".q-t, .q-count, .group-title, .title, .meta, .pill, .btn, .amount, .big-number, .k, .v, b, .av, .chip, .mi, input, textarea, select";
-  function reveal(el, delay) {
-    const own = el.matches(TEXTS) ? [el] : $$(TEXTS, el).filter((x) => !x.parentElement.closest(TEXTS));
-    own.forEach((x, j) => x.animate([{ opacity: 0, filter: `${MONO} blur(6px)` }, { opacity: 1, filter: `${MONO} blur(0)` }], { duration: 260, delay: delay + Math.min(j, 8) * 35, easing: EASE_OUT, fill: "backwards" }));
-  }
-  function enterApple(root, base = 0) {
+  // --- tema Apple (acuan: video Fer, 30 Des 2026). Hanya transform & opacity, sedikit animasi serentak: blur per tulisan terbukti membekukan frame. ---
+  const GLIDE = "cubic-bezier(.32,.72,0,1)"; // kurva sheet iOS: berangkat halus, mendarat pelan
+  const up = (el, delay, px = 12, ms = 300) => el.animate([{ opacity: 0, transform: `translateY(${px}px)` }, { opacity: 1, transform: "none" }], { duration: ms, delay, easing: GLIDE, fill: "backwards" });
+  /** Kartu masuk satu per satu; hanya kartu utama yang isinya ikut menyusul. */
+  function enterApple(root, base = 0, max = 7) {
     if (reduceMotion || !root || !root.animate) return;
-    const picked = [];
-    for (const el of $$(":scope > *, .card.mini, .li, .field, .member-pick, .menu-list > *", root)) {
-      if (el.querySelector(".li, .card.mini, .member-pick, .proof-img") || picked.some((p) => p.contains(el))) continue;
-      const b = el.getBoundingClientRect();
-      if (b.height > 0 && b.bottom > 0 && b.top < innerHeight) picked.push(el);
-    }
-    picked.forEach((el, i) => {
-      const d = base + Math.min(i, 9) * 50;
-      if (el.matches(".card, .li, .member-pick")) el.animate([{ opacity: 0, translate: "0 10px" }, { opacity: 1, translate: "0 0" }], { duration: 280, delay: d, easing: EASE_OUT, fill: "backwards" });
-      reveal(el, d + 70);
-    });
+    const vis = [...root.children].flatMap((el) => el.matches(".q-minis") ? [...el.children] : [el]).map((el) => [el, el.getBoundingClientRect()])
+      .filter(([, b]) => b.height > 0 && b.bottom > 0 && b.top < innerHeight).slice(0, max);
+    vis.forEach(([el], i) => { up(el, base + i * 50); if (el.matches(".hero")) [...el.children].forEach((x, j) => up(x, base + i * 50 + 90 + j * 50, 8)); });
   }
   /** Nama naik per kata dari balik garis. */
   function rise(el) {
     if (reduceMotion || !el.animate) return;
     const full = el.textContent;
     el.innerHTML = full.split(" ").map((w) => `<span class="rise"><span>${esc(w)}</span></span>`).join(" ");
-    const a = $$(".rise > span", el).map((w, i) => w.animate([{ translate: "0 110%" }, { translate: "0 0" }], { duration: 300, delay: i * 50, easing: EASE_OUT, fill: "backwards" }));
+    const a = $$(".rise > span", el).map((w, i) => w.animate([{ translate: "0 110%" }, { translate: "0 0" }], { duration: 300, delay: i * 50, easing: GLIDE, fill: "backwards" }));
     if (a.length) a[a.length - 1].onfinish = () => { if (el.textContent === full) el.textContent = full; };
   }
-  /** Pindah tab: layar lama bergeser keluar, layar baru masuk dari arah tab yang diketuk. */
+  /** Pindah tab: layar lama bergeser keluar, layar baru masuk dari arah tab yang diketuk. Isi lama dipindah, bukan disalin. */
   function pushFrom(dir, y) {
-    if (reduceMotion || !view.animate || !view.childElementCount) return () => {};
-    const g = view.cloneNode(true), top = view.offsetTop - y; g.className = "view-ghost"; g.inert = true; g.setAttribute("aria-hidden", "true");
-    g.removeAttribute("id"); $$("[id]", g).forEach((x) => x.removeAttribute("id"));
+    if (reduceMotion || !view.animate || !view.childElementCount) return null;
+    $$(".view-ghost").forEach((x) => x.remove());
+    const g = document.createElement("div"); g.className = "view-ghost"; g.inert = true; g.setAttribute("aria-hidden", "true");
+    g.style.top = view.offsetTop - y + "px"; g.append(...view.childNodes); $$("[id]", g).forEach((x) => x.removeAttribute("id"));
     return () => {
-      g.style.top = top + "px"; $("#app").appendChild(g);
-      const o = { duration: 320, easing: EASE_OUT };
-      g.animate([{ translate: "0 0", opacity: 1 }, { translate: `${-dir * 100}% 0`, opacity: .4 }], { ...o, fill: "forwards" });
-      view.animate([{ translate: `${dir * 100}% 0` }, { translate: "0 0" }], o);
-      setTimeout(() => g.remove(), 320);
+      $("#app").appendChild(g);
+      const o = { duration: 380, easing: GLIDE };
+      g.animate([{ transform: "none" }, { transform: `translateX(${-dir * 100}%)` }], { ...o, fill: "forwards" }).onfinish = () => g.remove();
+      view.animate([{ transform: `translateX(${dir * 100}%)` }, { transform: "none" }], o);
     };
   }
+  /** Emoji dibungkus satu per satu supaya hanya emoji yang disaring jadi abu, bukan seluruh layar di tiap frame. */
+  const EMOJI = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*/gu;
+  function monoEmoji(root) {
+    if (!apple()) return;
+    const list = [];
+    if (root.nodeType === 3) list.push(root); else if (root.nodeType === 1) { const w = document.createTreeWalker(root, 4); while (w.nextNode()) list.push(w.currentNode); }
+    for (const t of list) {
+      if (t.data.search(EMOJI) < 0 || !t.parentElement || t.parentElement.closest(".emo, script, style, option, textarea")) continue;
+      const box = document.createElement("span"); let at = 0;
+      for (const m of t.data.matchAll(EMOJI)) { const e = document.createElement("span"); e.className = "emo"; e.textContent = m[0]; box.append(t.data.slice(at, m.index), e); at = m.index + m[0].length; }
+      box.append(t.data.slice(at)); t.replaceWith(box);
+    }
+  }
+  new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => n.isConnected && monoEmoji(n)))).observe(document.body, { childList: true, subtree: true });
   // iOS (termasuk webview Telegram) baru menerapkan :active kalau ada listener sentuh.
   document.addEventListener("touchstart", () => {}, { passive: true });
   function playFx(el, e) {
@@ -339,9 +342,10 @@
   /** Semua aksi yang memanggil API lewat act(): hanya satu request berjalan, tombol lain diredupkan. */
   async function act(fn, onDone) {
     if (act.busy) return;
-    act.busy = true; document.body.classList.add("busy");
-    try { const r = await fn(); if (onDone) onDone(r); return r; } catch (e) { hapticN("error"); toast(e.message); } finally { act.busy = false; document.body.classList.remove("busy"); }
+    act.busy = true; document.body.classList.add("busy"); const hit = act.hit; if (hit) hit.classList.add("wait");
+    try { await state.quiet; const r = await fn(); if (onDone) onDone(r); return r; } catch (e) { hapticN("error"); toast(e.message); } finally { act.busy = false; document.body.classList.remove("busy"); if (hit) hit.classList.remove("wait"); }
   }
+  document.addEventListener("click", (e) => { act.hit = e.target.closest ? e.target.closest(".btn, .metric") : null; }, true);
 
   // =====================================================================
   // SHEET & MENU
@@ -355,13 +359,10 @@
     try { TG.BackButton.show(); } catch (_) { /* noop */ }
     if (mount) mount($("#sheet-body"));
     const f = $("#sheet-face"); f.hidden = !face; f.innerHTML = face ? av(face) : "";
-    if (apple()) {
-      $("#app").style.transformOrigin = `50% ${scrollY}px`; document.documentElement.classList.add("sheet-on");
-      reveal($(".sheet-head h3"), 120); if (face) reveal(f, 90); enterApple($("#sheet-body"), 150);
-    }
+    if (apple()) enterApple($("#sheet-body"), 120, 6);
   }
   function closeSheet() {
-    drag.leave(); document.documentElement.classList.remove("sheet-on");
+    drag.leave();
     $("#sheet").hidden = true; $("#sheet-body").innerHTML = ""; clearInterval(state.chatTimer);
     try { TG.BackButton.hide(); } catch (_) { /* noop */ }
     const cb = state.onSheetClose; state.onSheetClose = null; if (cb) cb();
@@ -406,9 +407,9 @@
       g.querySelectorAll("input, select, textarea").forEach((x, i) => { if (x.type !== "file") x.value = src[i].value; });
       document.body.appendChild(g);
       const p = g.lastChild, s = g.firstChild; p.style.animation = s.style.animation = "none"; p.scrollTop = top;
-      const ms = Math.max(160, 260 * (1 - y / h));
-      p.animate([{ translate: `0 ${y}px` }, { translate: `0 ${h}px` }], { duration: ms, easing: EASE_OUT, fill: "forwards" });
-      s.animate([{ opacity: s.style.opacity || 1 }, { opacity: 0 }], { duration: ms, easing: EASE_OUT, fill: "forwards" });
+      const ms = Math.max(180, 320 * (1 - y / h));
+      p.animate([{ translate: `0 ${y}px` }, { translate: `0 ${h}px` }], { duration: ms, easing: GLIDE, fill: "forwards" });
+      s.animate([{ opacity: s.style.opacity || 1 }, { opacity: 0 }], { duration: ms, easing: GLIDE, fill: "forwards" });
       setTimeout(() => g.remove(), ms);
     }
     head.addEventListener("pointerdown", (e) => {
@@ -469,13 +470,16 @@
   const load = {
     kas: async () => (state.kas = await api("kas.home")),
     home: async () => {
+      const lama = new Map(((state.home && state.home.people) || []).filter((p) => p.url).map((p) => [p.url.split("?")[0], p.url]));
       [state.home] = await Promise.all([api("home"), api("kas.home").then((k) => { state.kas = k; }).catch(() => { state.kas ||= null; })]); if (state.home.config && state.home.config.myjpcc_url) CFG.myjpccUrl = state.home.config.myjpcc_url;
+      for (const p of state.home.people || []) if (p.url) p.url = lama.get(p.url.split("?")[0]) || p.url; // foto yang sama: link lama, tidak berkedip
       return state.home;
     },
     members: async () => (state.members = await api("members.list")),
     bills: async () => {
-      state.paySel = null;
       const [b] = await Promise.all([api("bills.list"), load.kas().catch(() => {})]);
+      const ids = (x) => x ? x.toPay.filter((i) => i.status === "unpaid").map((i) => i.id).join() : null;
+      if (ids(b) !== ids(state.bills)) state.paySel = null; // pilihan bayar dipertahankan selama daftarnya sama
       return (state.bills = b);
     },
     events: async () => (state.events = await api("events.list")),
@@ -544,23 +548,50 @@
     const from = state.tab, y0 = window.scrollY, dir = VIEWS.indexOf(tab) < VIEWS.indexOf(from) ? -1 : 1;
     state.tab = tab; state.justDone = null; closeMenu();
     renderTabs(); renderHeader();
-    const key = DATA_KEY[tab];
-    if (reload || !state[key]) {
+    const key = DATA_KEY[tab], instan = apple() && reload && !!state[key];
+    if (!instan && (reload || !state[key])) {
       if (!state[key]) view.innerHTML = `<div class="loading">${T("Memuat…", "Loading…")}</div>`;
       try { await load[LOADER[tab]](); } catch (e) { view.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     }
     if (state.tab !== tab) return;
-    const push = apple() && from !== tab && !$(".loading", view) ? pushFrom(dir, y0) : null;
-    view.innerHTML = RENDER[tab]();
+    const html = RENDER[tab](), push = apple() && from !== tab && !$(".loading", view) ? pushFrom(dir, y0) : null;
+    view.innerHTML = state.html = html;
     window.scrollTo({ top: 0 });
-    if (push) push();
-    if (apple()) { enterApple(view, push ? 90 : 0); if (tab === "home") rise($("#who-name")); } else enter(view);
+    if (push) push(); else if (apple()) { enterApple(view); if (tab === "home") rise($("#who-name")); } else enter(view);
+    if (instan) refresh([LOADER[tab]]); else if (apple()) prefetch();
   }
   function rerender() {
     const y = window.scrollY;
     renderTabs(); renderHeader();
-    view.innerHTML = RENDER[state.tab]();
+    view.innerHTML = state.html = RENDER[state.tab]();
     window.scrollTo({ top: y });
+  }
+  const jeda = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  /** Tema Apple: layar tampil dulu dari data terakhir, data baru menyusul di belakang; digambar ulang hanya kalau isinya berubah. */
+  function refresh(keys) {
+    const t = performance.now(), tab = state.tab;
+    state.quiet = Promise.all(keys.map((k) => load[k]())).then(() => null, (e) => e).then(async (e) => {
+      if (e) return toast(e.message);
+      await jeda(Math.max(0, 460 - (performance.now() - t))); // jangan mengganti isi di tengah gerakan
+      if (state.tab !== tab || (!$("#sheet").hidden && tab !== "home")) return;
+      if (RENDER[tab]() !== state.html) rerender(); else renderTabs();
+    });
+    return state.quiet;
+  }
+  /** Siapkan tab lain setelah layar pertama tenang, supaya perpindahan pertama pun langsung. */
+  function prefetch() {
+    clearTimeout(prefetch.t);
+    prefetch.t = setTimeout(() => { if (!act.busy) state.quiet = Promise.all(["events", "duties", "bills"].filter((k) => !state[k]).map((k) => load[k]().catch(() => {}))); }, 900);
+  }
+  /** Tugas/kehadiran di antrean sudah dijawab server: langsung pindahkan kartunya, data lengkap menyusul. */
+  async function settled(list, id, ...keys) {
+    if (!apple() || state.tab !== "home") return reloadAll(...keys);
+    const before = todo(), P = state.home.pending; P[list] = P[list].filter((x) => x.id !== id);
+    const left = todo(), gone = before.find((q) => !left.some((x) => x.key === q.key));
+    if (!gone) return reloadAll(...keys);
+    state.justDone = gone; state.events = null; if (keys.includes("duties")) state.duties = null;
+    await swapHome(before.length, left.length);
+    setTimeout(() => { if (!act.busy) refresh(["home"]).then(prefetch); }, 0);
   }
   async function reloadAll(...keys) {
     const before = apple() && state.tab === "home" && state.home ? todo() : null;
@@ -615,23 +646,25 @@
   /** Satu hal beres: tulisan memudar, wajah berpindah ke kartu berikutnya, angka berganti, tulisan baru menajam. */
   async function swapHome(n0, n1) {
     if (reduceMotion || !view.animate) return rerender();
-    const at = (el) => { const b = el.getBoundingClientRect(); return { x: b.left + scrollX, y: b.top + scrollY, w: b.width }; };
+    const at = (el) => { const b = el.getBoundingClientRect(); return { x: b.left + scrollX, y: b.top + scrollY, w: b.width, bg: getComputedStyle(el).backgroundColor }; };
     const old = new Map($$("[data-tok]", view).map((el) => [el.dataset.tok, at(el)]));
-    await Promise.all($$(".q-t", view).map((el) => el.animate([{ opacity: 1, filter: `${MONO} blur(0)` }, { opacity: 0, filter: `${MONO} blur(5px)` }], { duration: 200, easing: EASE_OUT, fill: "forwards" }).finished.catch(() => {})));
+    const pudar = $$(".hero, .mini", view).flatMap((c) => $$(".q-t", c));
+    pudar.forEach((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, easing: "ease-out", fill: "forwards" }));
+    await jeda(130);
     if (state.tab !== "home") return;
     rerender();
-    const D = 480; // perjalanan sepanjang layar: lebih lama dari 300 ms, masih di bawah batas 500 ms
-    for (const el of $$("[data-tok]", view)) {
-      const a = old.get(el.dataset.tok), b = at(el);
-      if (!a || (Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2)) continue;
-      const f = el.cloneNode(true); f.removeAttribute("data-tok"); f.classList.add("fly");
-      f.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.w}px;background:${getComputedStyle(el).backgroundColor}`;
+    const D = 460, baru = $$("[data-tok]", view).map((el) => [el, old.get(el.dataset.tok), at(el)]);
+    for (const [el, a, b] of baru) {
+      if (!a || (Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2) || Math.min(a.y, b.y) > scrollY + innerHeight) continue;
+      // dua lapis: mendatar & tegak punya kurva sendiri, jadi lintasannya melengkung tanpa patah di tengah
+      const f = document.createElement("span"), w = el.cloneNode(true); w.removeAttribute("data-tok"); f.className = "fly";
+      f.style.cssText = `left:${b.x}px;top:${b.y}px`; w.style.cssText = `width:${b.w}px;height:${b.w}px;background:${b.bg};transform-origin:0 0`; f.append(w);
       document.body.appendChild(f); el.style.visibility = "hidden";
-      const dx = a.x - b.x, dy = a.y - b.y, k = a.w / b.w, bow = Math.sign(dx || 1) * Math.min(28, Math.abs(dy) / 5);
-      f.animate([{ transform: `translate(${dx}px,${dy}px) scale(${k})` }, { transform: `translate(${dx * .45 + bow}px,${dy * .55}px) scale(${(k + 1) / 2})`, offset: .4 }, { transform: "none" }], { duration: D, easing: "ease-out", fill: "both" });
-      setTimeout(() => { f.remove(); el.style.visibility = ""; }, D);
+      if (a.bg !== b.bg) w.animate([{ backgroundColor: a.bg }, { backgroundColor: b.bg }], { duration: D });
+      f.animate([{ transform: `translateX(${a.x - b.x}px)` }, { transform: "none" }], { duration: D, easing: "cubic-bezier(.45,.05,.2,1)", fill: "both" });
+      w.animate([{ transform: `translateY(${a.y - b.y}px) scale(${a.w / b.w})` }, { transform: "none" }], { duration: D, easing: GLIDE, fill: "both" }).onfinish = () => { el.style.visibility = ""; f.remove(); };
     }
-    $$(".hero .q-t, .mini .q-t", view).forEach((el, i) => el.animate([{ opacity: 0, filter: `${MONO} blur(6px)` }, { opacity: 1, filter: `${MONO} blur(0)` }], { duration: 260, delay: 200 + Math.min(i, 9) * 50, easing: EASE_OUT, fill: "backwards" }));
+    $$(".hero .q-t, .mini .q-t", view).forEach((el, i) => up(el, 140 + Math.min(i, 6) * 40, 6, 260));
     const n = $(".q-n", view);
     if (n && n0 !== n1) {
       n.innerHTML = `<span class="q-old" aria-hidden="true">${n0}</span><span>${n1}</span>`;
@@ -639,6 +672,7 @@
       n.lastChild.animate([{ translate: "0 100%", opacity: 0 }, { translate: "0 0", opacity: 1 }], { duration: 300, easing: EASE_OUT });
       setTimeout(() => { if (n.isConnected) n.textContent = n1; }, 300);
     }
+    await jeda(D + 40); // aksi berikutnya (mis. dialog myJPCC) menunggu kartu mendarat
   }
 
   RENDER.home = () => {
@@ -1993,7 +2027,7 @@
       case "copy": return copy(el.dataset.text);
       case "absen": return openLink(el.dataset.url);
       case "theme":
-        applyTheme(el.dataset.key); if (state.home) rerender(); // beranda & kepala halaman tema Apple berbeda susunannya
+        applyTheme(el.dataset.key); if (state.home) rerender(); monoEmoji(document.body); // beranda & kepala halaman tema Apple berbeda susunannya
         $$("#menu [data-act=theme]").forEach((c) => c.setAttribute("aria-pressed", c === el));
         return act(() => api("profile.update", { theme: el.dataset.key }), () => { me().theme = el.dataset.key; });
       case "lang": return setLang(el.dataset.key);
@@ -2017,7 +2051,7 @@
         return act(async () => {
           const r = await api("rsvp.set", { event_id: id, status: el.dataset.status, reason });
           hapticN("success");
-          await reloadAll("home", ...(state.tab === "events" ? ["events"] : []));
+          await settled("unconfirmed", id, "home", ...(state.tab === "events" ? ["events"] : []));
           const link = r.absen_url || CFG.myjpccUrl;
           if (el.dataset.status === "hadir" && link && (await confirmBox(T("Tercatat hadir ✅\nLanjut isi absen di myJPCC sekarang?", "You're marked as going ✅\nCheck in on myJPCC now?")))) openLink(link);
           else toast(el.dataset.status === "hadir" ? T("Tercatat hadir ✅", "You're marked as going ✅") : T("Tercatat tidak hadir", "You're marked as not going"));
@@ -2027,14 +2061,14 @@
         return act(async () => {
           await api("duties.respond", { duty_id: id, status: "confirmed" });
           hapticN("success"); toast(T("Siap, tugas dikonfirmasi 👍", "Duty confirmed 👍"));
-          await reloadAll("home", "duties");
+          await settled("dutiesPending", id, "home", "duties");
         });
       case "duty-no": {
         const reason = await promptBox(T("Kenapa tidak bisa? (opsional, untuk DL/CT supaya bisa cari pengganti)", "Why not? (optional, helps DL/CT find a replacement)"), { title: T("Tidak bisa bertugas", "Can't do the duty"), ok: T("Kirim", "Send") });
         if (reason === null) return;
         return act(async () => {
           await api("duties.respond", { duty_id: id, status: "declined", reason });
-          toast(T("Tercatat. DL/CT dikabari untuk cari pengganti.", "Noted. DL/CT have been told to find a replacement.")); await reloadAll("home", "duties");
+          toast(T("Tercatat. DL/CT dikabari untuk cari pengganti.", "Noted. DL/CT have been told to find a replacement.")); await settled("dutiesPending", id, "home", "duties");
         });
       }
       case "chat": return act(() => chatSheet(id));

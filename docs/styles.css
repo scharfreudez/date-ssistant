@@ -253,9 +253,9 @@ html[data-theme="apple"] {
 /* tab: isi menggulir di bawah bahan tembus pandang; tepinya memudar, bukan garis */
 [data-theme="apple"] .tabs { background: transparent; border-bottom: 0; overflow: visible; }
 [data-theme="apple"] .tabs::before { content: ""; position: absolute; inset: 0 0 -10px; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .2s var(--ease-out);
-  background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  background: var(--glass);
   -webkit-mask: linear-gradient(#000 calc(100% - 14px), transparent); mask: linear-gradient(#000 calc(100% - 14px), transparent); }
-[data-theme="apple"] .tabs.stuck::before { opacity: 1; }
+[data-theme="apple"] .tabs.stuck::before { opacity: 1; -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 [data-theme="apple"] .tabs .seg-wrap, [data-theme="apple"] .seg { border: 0; padding: 3px; border-radius: 12px; }
 [data-theme="apple"] .tab, [data-theme="apple"] .seg button { border-radius: 9px; font-weight: 600; }
 [data-theme="apple"] .tab[aria-selected="true"], [data-theme="apple"] .seg button.active { box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 3px 8px rgba(0, 0, 0, .1); }
@@ -301,12 +301,14 @@ html[data-theme="apple"] {
 [data-theme="apple"] .stepper .st.done span { background: #E6E6E6; }
 [data-theme="apple"] .progress-line.ok, [data-theme="apple"] .issue.ok { border-color: transparent; background: #E6E6E6; color: var(--text); }
 /* emoji ikut monokrom; foto bukti & struk tetap berwarna */
-[data-theme="apple"] :is(#app, .menu, .toast, .sheet-head, .fx-stamp), [data-theme="apple"] [id="sheet-body"] > :not(.proof-img, :has(.proof-img)) { filter: grayscale(1); }
-[data-theme="apple"] .av { filter: grayscale(1); } /* foto diri ikut monokrom */
-[data-theme="apple"] #app { position: relative; overflow-x: clip; scale: 1; transition: scale .3s var(--ease-out); }
-html[data-theme="apple"].sheet-on #app { scale: .95; } /* layar di belakang mundur saat sheet naik */
+[data-theme="apple"] :is(.emo, .av img) { filter: grayscale(1); } /* foto diri ikut monokrom */
+[data-theme="apple"] #app { position: relative; overflow-x: clip; }
 [data-theme="apple"] .view-ghost { position: absolute; left: 0; right: 0; padding: 8px 14px 16px; pointer-events: none; }
-.av.fly { position: absolute; z-index: 45; pointer-events: none; margin: 0; }
+.fly { position: absolute; z-index: 45; pointer-events: none; will-change: transform; } .fly .av { will-change: transform; }
+[data-theme="apple"] body.busy :is(.btn, .metric) { opacity: 1; }
+[data-theme="apple"] body.busy .btn.wait { opacity: .6; transition: opacity .2s ease; }
+[data-theme="apple"] .sheet-panel { animation: drawer-in .42s cubic-bezier(.32,.72,0,1); will-change: translate; }
+[data-theme="apple"] .sheet-backdrop { animation: fade-in .3s ease; }
 .rise { display: inline-block; overflow: hidden; vertical-align: bottom; } .rise > span { display: inline-block; }
 /* beranda: satu kartu utama + dua kartu kecil */
 [data-theme="apple"] .q-count { font-size: 19px; line-height: 1.25; letter-spacing: -.015em; margin: 14px 2px 12px; font-weight: 700; }
